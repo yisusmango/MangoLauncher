@@ -20,6 +20,9 @@ interface AppState {
   downloadPhase: string
   downloadFile: string
   downloadRemaining: string
+  assetsCompleted: number
+  assetsTotal: number
+  assetsRemaining: number
   isDownloading: boolean
 }
 
@@ -43,6 +46,9 @@ function App(): React.JSX.Element {
     downloadPhase: '',
     downloadFile: '',
     downloadRemaining: '',
+    assetsCompleted: 0,
+    assetsTotal: 0,
+    assetsRemaining: 0,
     isDownloading: false
   })
 
@@ -80,9 +86,11 @@ function App(): React.JSX.Element {
 
     if (typeof window !== 'undefined' && window.api) {
       window.api.onDownloadProgress((data: any) => {
-        const remaining = typeof data.remainingBytes === 'number' && typeof data.totalBytes === 'number'
-          ? `${(data.remainingBytes / (1024 * 1024)).toFixed(2)} MB faltantes de ${(data.totalBytes / (1024 * 1024)).toFixed(2)} MB`
-          : ''
+        const remaining = typeof data.assetsRemaining === 'number' && typeof data.assetsTotal === 'number'
+          ? `Faltan ${data.assetsRemaining} de ${data.assetsTotal} assets`
+          : typeof data.remainingBytes === 'number' && typeof data.totalBytes === 'number'
+            ? `${(data.remainingBytes / (1024 * 1024)).toFixed(2)} MB faltantes de ${(data.totalBytes / (1024 * 1024)).toFixed(2)} MB`
+            : ''
 
         setAppState((prevState) => ({
           ...prevState,
@@ -90,6 +98,9 @@ function App(): React.JSX.Element {
           downloadSpeed: data.speed,
           downloadPhase: data.phase || 'Descargando...',
           downloadFile: data.downloadFile || '',
+          assetsCompleted: typeof data.assetsCompleted === 'number' ? data.assetsCompleted : prevState.assetsCompleted,
+          assetsTotal: typeof data.assetsTotal === 'number' ? data.assetsTotal : prevState.assetsTotal,
+          assetsRemaining: typeof data.assetsRemaining === 'number' ? data.assetsRemaining : prevState.assetsRemaining,
           downloadRemaining: remaining,
           isDownloading: data.isDownloading !== false 
         }))
@@ -191,32 +202,36 @@ function App(): React.JSX.Element {
               {appState.downloadSpeed}
             </span>
           </div>
-          {appState.downloadFile ? (
-            <>
-              <div className="text-sm text-zinc-300 break-words mb-2">
-                Descargando archivo: <span className="font-semibold text-zinc-100">{appState.downloadFile}</span>
-              </div>
-              {appState.downloadRemaining && (
-                <div className="text-xs text-zinc-400">{appState.downloadRemaining}</div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="w-full bg-zinc-800/50 rounded-full h-2.5 mb-2 overflow-hidden border border-zinc-800">
-                <div
-                  className="bg-indigo-500 h-full rounded-full transition-all duration-300 relative overflow-hidden"
-                  style={{ width: `${appState.downloadProgress}%` }}
-                >
-                  <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="text-xs font-medium text-zinc-500">
-                  {appState.downloadProgress}% completado
-                </span>
-              </div>
-            </>
+
+          {appState.downloadFile && (
+            <div className="text-sm text-zinc-300 break-words mb-2">
+              Descargando archivo: <span className="font-semibold text-zinc-100">{appState.downloadFile}</span>
+            </div>
           )}
+
+          {appState.assetsTotal > 0 && (
+            <div className="text-xs text-zinc-400 mb-3">
+              Faltan <span className="font-semibold text-zinc-100">{appState.assetsRemaining}</span> de <span className="font-semibold text-zinc-100">{appState.assetsTotal}</span> assets
+            </div>
+          )}
+
+          {appState.downloadRemaining && appState.assetsTotal === 0 && (
+            <div className="text-xs text-zinc-400 mb-3">{appState.downloadRemaining}</div>
+          )}
+
+          <div className="w-full bg-zinc-800/50 rounded-full h-2.5 mb-2 overflow-hidden border border-zinc-800">
+            <div
+              className="bg-indigo-500 h-full rounded-full transition-all duration-300 relative overflow-hidden"
+              style={{ width: `${appState.downloadProgress}%` }}
+            >
+              <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="text-xs font-medium text-zinc-500">
+              {appState.downloadProgress}% completado
+            </span>
+          </div>
         </div>
       )}
     </div>

@@ -1019,22 +1019,60 @@ app.whenReady().then(() => {
       }
 
       launcher.on('debug', (msg: string) => {
-        console.log(`[MCLC] ${msg}`) 
+        console.log(`[MCLC] ${msg}`)
         event.sender.send('minecraft-log', `[LAUNCHER] ${msg}`)
       })
 
       let hasStarted = false;
-      let sessionStartTime = 0; 
+      let sessionStartTime = 0;
+      let assetCount = 0;
+      let assetTotal = 0;
+      let assetFileName: string | undefined;
+      const assetPhaseNames: Record<string, string> = {
+        classes: 'Librerías',
+        jar: 'Cliente',
+        natives: 'Nativos',
+        assets: 'Sonidos y texturas',
+        libraries: 'Librerías',
+        metadata: 'Metadatos',
+        resources: 'Recursos',
+        client: 'Cliente'
+      }
+
+      launcher.on('progress', (status: Record<string, unknown>) => {
+        try {
+          const type = (status.type as string) || ''
+          if (type !== 'assets') return
+
+          assetCount = Number(status.task) || 0
+          assetTotal = Number(status.total) || 0
+          const remaining = Math.max(assetTotal - assetCount, 0)
+          const percentage = assetTotal > 0 ? Math.round((assetCount / assetTotal) * 100) : 0
+
+          event.sender.send('download-progress', {
+            percentage,
+            speed: '',
+            phase: `Descargando ${assetPhaseNames[type].toLowerCase()}...`,
+            isDownloading: true,
+            assetsCompleted: assetCount,
+            assetsTotal: assetTotal,
+            assetsRemaining: remaining,
+            downloadFile: assetFileName
+          })
+        } catch (err) {
+          console.error('Error procesando progreso de assets:', err)
+        }
+      })
 
       launcher.on('data', (msg: string) => {
         if (!hasStarted) {
           hasStarted = true;
-          sessionStartTime = Date.now(); 
+          sessionStartTime = Date.now();
           event.sender.send('download-progress', {
             percentage: 100, speed: '', phase: '¡Listo!', isDownloading: false
           });
         }
-        console.log(`[MINECRAFT] ${msg}`) 
+        console.log(`[MINECRAFT] ${msg}`)
         event.sender.send('minecraft-log', msg)
       })
 
@@ -1075,17 +1113,7 @@ app.whenReady().then(() => {
             downloadTracker.lastTimestamp = currentTimestamp;
           }
 
-          const phaseNames: Record<string, string> = {
-            classes: 'Librerías',
-            jar: 'Cliente',
-            natives: 'Nativos',
-            assets: 'Sonidos y texturas',
-            libraries: 'Librerías',
-            metadata: 'Metadatos',
-            resources: 'Recursos',
-            client: 'Cliente'
-          };
-          const phaseName = phaseNames[type] || type;
+          const phaseName = assetPhaseNames[type] || type;
 
           let percentage = total > 0 ? Math.round((current / total) * 100) : 0;
           let speed = '';
@@ -1094,11 +1122,13 @@ app.whenReady().then(() => {
           let remainingBytes: number | undefined
           let totalBytes: number | undefined
 
-          if (type === 'assets' && currentFile) {
-            const fileLabel = assetMetadata?.hashToAssetPath[currentFile]
-            downloadFile = fileLabel || `assets/objects/${currentFile.slice(0, 2)}/${currentFile}`
-            totalBytes = assetMetadata?.missingBytes
-            remainingBytes = assetMetadata ? Math.max(assetMetadata.missingBytes - current, 0) : undefined
+          if (type === 'assets') {
+            downloadFile = currentFile && assetMetadata?.hashToAssetPath[currentFile]
+              ? assetMetadata.hashToAssetPath[currentFile]
+              : currentFile
+            if (assetTotal > 0) {
+              percentage = Math.round((assetCount / assetTotal) * 100)
+            }
           }
 
           if (total > 0) {
@@ -1113,12 +1143,20 @@ app.whenReady().then(() => {
             }
           }
 
+          if (assetTotal > 0) {
+            remainingBytes = Math.max(assetTotal - assetCount, 0)
+            totalBytes = assetTotal
+          }
+
           event.sender.send('download-progress', {
             percentage,
             speed,
             phase: `Descargando ${phaseName.toLowerCase()}...`,
             isDownloading: true,
             downloadFile,
+            assetsCompleted: assetCount,
+            assetsTotal: assetTotal,
+            assetsRemaining: Math.max(assetTotal - assetCount, 0),
             remainingBytes,
             totalBytes
           });

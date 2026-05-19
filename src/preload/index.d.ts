@@ -6,6 +6,9 @@ interface DownloadProgressData {
   phase?: string
   isDownloading?: boolean
   downloadFile?: string
+  assetsCompleted?: number
+  assetsTotal?: number
+  assetsRemaining?: number
   remainingBytes?: number
   totalBytes?: number
 }
