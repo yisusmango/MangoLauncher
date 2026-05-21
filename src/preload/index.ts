@@ -4,18 +4,26 @@ import { electronAPI } from '@electron-toolkit/preload'
 interface DownloadProgressData { percentage: number; speed: string; phase?: string; isDownloading?: boolean; downloadFile?: string; assetsCompleted?: number; assetsTotal?: number; assetsRemaining?: number; remainingBytes?: number; totalBytes?: number }
 interface MinecraftInstance { id: string; name: string; version: string; loader: string; loaderVersion?: string; playtime: number; icon: string }
 interface CreateInstanceData { name: string; version: string; loader?: string; loaderVersion?: string; icon?: string }
+interface ImportInstanceData extends CreateInstanceData { sourcePath: string }
+type MinecraftVersionType = 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
+interface MinecraftVersionInfo { id: string; type: MinecraftVersionType; url: string; releaseTime: string }
 interface AppSettings { javaMinMemory: string; javaMaxMemory: string; theme: string; autoUpdate: boolean }
 interface UserAccount { type: 'microsoft' | 'offline' | 'premium'; username: string; uuid: string; access_token?: string; client_token?: string; profile?: any }
 interface AuthData { selectedId: string | null; accounts: UserAccount[] }
 interface ScreenshotData { name: string; path: string; url: string; date: number }
 interface CleanLogsResult { success: boolean; mbFreed: number; message: string }
 interface FabricLoaderInfo { version: string; stable: boolean }
+interface ImportSourceSummary { sourcePath: string; suggestedName: string; detectedVersion?: string; detectedLoader?: string; detectedLoaderVersion?: string; contentCounts: { mods: number; worlds: number; resourcepacks: number; shaderpacks: number; screenshots: number }; contentEntries: string[] }
+interface ModrinthProject { project_id: string; slug: string; title: string; description: string; icon_url: string; downloads: number; author: string; versions?: string[]; categories?: string[]; project_type?: string }
+interface ModrinthProjectVersion { id: string; name: string; version_number: string; game_versions: string[]; loaders: string[]; date_published: string }
 
 const api = {
   launchInstance: (instance: MinecraftInstance): void => { ipcRenderer.send('launch-instance', instance) },
   getInstances: async (): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('get-instances') },
   createInstance: async (data: CreateInstanceData): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('create-instance', data) },
-  getMinecraftVersions: async (): Promise<string[]> => { return await ipcRenderer.invoke('get-minecraft-versions') },
+  selectImportSource: async (): Promise<ImportSourceSummary | null> => { return await ipcRenderer.invoke('select-import-source') },
+  importInstance: async (data: ImportInstanceData): Promise<{ instances: MinecraftInstance[]; importedEntries: string[] }> => { return await ipcRenderer.invoke('import-instance', data) },
+  getMinecraftVersions: async (): Promise<MinecraftVersionInfo[]> => { return await ipcRenderer.invoke('get-minecraft-versions') },
   getFabricLoaders: async (mcVersion: string): Promise<FabricLoaderInfo[]> => { return await ipcRenderer.invoke('get-fabric-loaders', mcVersion) },
   getQuiltLoaders: async (mcVersion: string): Promise<FabricLoaderInfo[]> => { return await ipcRenderer.invoke('get-quilt-loaders', mcVersion) },
   getForgeLoaders: async (mcVersion: string): Promise<FabricLoaderInfo[]> => { return await ipcRenderer.invoke('get-forge-loaders', mcVersion) },
@@ -42,7 +50,11 @@ const api = {
   installMod: async (projectId: string, instanceId: string, mcVersion: string, loader: string) => { 
   return await ipcRenderer.invoke('install-mod', projectId, instanceId, mcVersion, loader) 
 },
-  searchMods: async (query: string, mcVersion?: string, loader?: string) => { return await ipcRenderer.invoke('search-mods', query, mcVersion, loader) },
+  searchMods: async (query: string, mcVersion?: string, loader?: string): Promise<ModrinthProject[]> => { return await ipcRenderer.invoke('search-mods', query, mcVersion, loader) },
+  searchModpacks: async (query: string, mcVersion?: string, loader?: string): Promise<ModrinthProject[]> => { return await ipcRenderer.invoke('search-modpacks', query, mcVersion, loader) },
+  getModpackVersions: async (projectId: string): Promise<ModrinthProjectVersion[]> => { return await ipcRenderer.invoke('get-modpack-versions', projectId) },
+  installModpack: async (data: { projectId: string; versionId: string; name?: string; icon?: string }): Promise<{ instances: MinecraftInstance[]; installedFiles: number; instanceId: string }> => { return await ipcRenderer.invoke('install-modpack', data) },
+  openExternalUrl: async (url: string): Promise<boolean> => { return await ipcRenderer.invoke('open-external-url', url) },
   getInstalledMods: async (instanceId: string) => { return await ipcRenderer.invoke('get-installed-mods', instanceId) },
   toggleMod: async (instanceId: string, fileName: string) => { return await ipcRenderer.invoke('toggle-mod', instanceId, fileName) },
   deleteMod: async (instanceId: string, fileName: string) => { return await ipcRenderer.invoke('delete-mod', instanceId, fileName) },

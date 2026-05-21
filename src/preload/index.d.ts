@@ -31,6 +31,19 @@ interface CreateInstanceData {
   icon?: string
 }
 
+interface ImportInstanceData extends CreateInstanceData {
+  sourcePath: string
+}
+
+type MinecraftVersionType = 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
+
+interface MinecraftVersionInfo {
+  id: string
+  type: MinecraftVersionType
+  url: string
+  releaseTime: string
+}
+
 interface AppSettings {
   javaMinMemory: string
   javaMaxMemory: string
@@ -70,6 +83,44 @@ interface FabricLoaderInfo {
   stable: boolean
 }
 
+interface ImportSourceSummary {
+  sourcePath: string
+  suggestedName: string
+  detectedVersion?: string
+  detectedLoader?: string
+  detectedLoaderVersion?: string
+  contentCounts: {
+    mods: number
+    worlds: number
+    resourcepacks: number
+    shaderpacks: number
+    screenshots: number
+  }
+  contentEntries: string[]
+}
+
+interface ModrinthProject {
+  project_id: string
+  slug: string
+  title: string
+  description: string
+  icon_url: string
+  downloads: number
+  author: string
+  versions?: string[]
+  categories?: string[]
+  project_type?: string
+}
+
+interface ModrinthProjectVersion {
+  id: string
+  name: string
+  version_number: string
+  game_versions: string[]
+  loaders: string[]
+  date_published: string
+}
+
 declare global {
   interface Window {
     electron: ElectronAPI
@@ -77,7 +128,9 @@ declare global {
       launchInstance: (instance: MinecraftInstance) => void
       getInstances: () => Promise<MinecraftInstance[]>
       createInstance: (data: CreateInstanceData) => Promise<MinecraftInstance[]>
-      getMinecraftVersions: () => Promise<string[]>
+      selectImportSource: () => Promise<ImportSourceSummary | null>
+      importInstance: (data: ImportInstanceData) => Promise<{ instances: MinecraftInstance[]; importedEntries: string[] }>
+      getMinecraftVersions: () => Promise<MinecraftVersionInfo[]>
       getFabricLoaders: (mcVersion: string) => Promise<FabricLoaderInfo[]>
       getQuiltLoaders: (mcVersion: string) => Promise<FabricLoaderInfo[]>
       getForgeLoaders: (mcVersion: string) => Promise<FabricLoaderInfo[]>
@@ -92,6 +145,11 @@ declare global {
       switchAccount: (uuid: string) => Promise<AuthData>
       removeAccount: (uuid: string) => Promise<AuthData>
       installMod: (projectId: string, instanceId: string, mcVersion: string, loader: string) => Promise<{success: boolean, message: string, downloadedFiles?: string[]}>;
+      searchMods: (query: string, mcVersion?: string, loader?: string) => Promise<ModrinthProject[]>;
+      searchModpacks: (query: string, mcVersion?: string, loader?: string) => Promise<ModrinthProject[]>;
+      getModpackVersions: (projectId: string) => Promise<ModrinthProjectVersion[]>;
+      installModpack: (data: { projectId: string; versionId: string; name?: string; icon?: string }) => Promise<{ instances: MinecraftInstance[]; installedFiles: number; instanceId: string }>;
+      openExternalUrl: (url: string) => Promise<boolean>;
       openModsFolder: (instanceId: string) => void;
       getInstalledMods: (instanceId: string) => Promise<{fileName: string, isEnabled: boolean}[]>;
       toggleMod: (instanceId: string, fileName: string) => Promise<{success: boolean, newFileName?: string, message?: string}>;

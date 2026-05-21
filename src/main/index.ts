@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, protocol, net } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, type OpenDialogOptions } from 'electron'
 import { join } from 'path'
 import path from 'path'
 import { promises as fs } from 'fs'
@@ -14,8 +14,46 @@ import { autoUpdater } from 'electron-updater'
 import DiscordRPC from 'discord-rpc'
 // Importa el archivo package.json para obtener la versión dinámica
 import packageInfo from '../../package.json'
+const MclcHandler = require('minecraft-launcher-core/components/handler')
 
 const execAsync = promisify(exec)
+
+function patchMinecraftLauncherCoreForgeSupport(): void {
+  const handlerPrototype = MclcHandler?.prototype as { isModernForge?: (json: any) => boolean } | undefined
+  if (!handlerPrototype || typeof handlerPrototype.isModernForge !== 'function') return
+
+  const originalIsModernForge = handlerPrototype.isModernForge
+  handlerPrototype.isModernForge = function patchedIsModernForge(json: any): boolean {
+    const inheritsFrom = typeof json?.inheritsFrom === 'string' ? json.inheritsFrom : ''
+    const id = typeof json?.id === 'string' ? json.id : ''
+
+    const parts = inheritsFrom.split('.').map((part: string) => parseInt(part, 10))
+    const first = parts[0] || 0
+    const second = parts[1] || 0
+
+    if (first > 1) {
+      return true
+    }
+
+    if (first === 1 && second >= 13) {
+      if (inheritsFrom === '1.12.2' && id.split('.').at(-1) === '2847') {
+        return false
+      }
+      return true
+    }
+
+    return originalIsModernForge.call(this, json)
+  }
+}
+
+function shouldRetryForgePatchedClientBootstrap(logLines: string[]): boolean {
+  const sawPatchedClientOutput = logLines.some(
+    (line) => line.includes('Output:') && line.includes('-client.jar') && line.includes('Checksum Validated')
+  )
+  const sawMissingPatchedMarker = logLines.some((line) => line.includes('Could not find .forge_patched_minecraft'))
+
+  return sawPatchedClientOutput && sawMissingPatchedMarker
+}
 
 // --- REGISTRAR ESQUEMA PRIVILEGIADO PARA PROTOCOLO CUSTOM ---
 protocol.registerSchemesAsPrivileged([
@@ -105,15 +143,51 @@ interface MinecraftInstance {
   icon: string
 }
 
+interface ModrinthSearchHit {
+  project_id: string
+  slug: string
+  title: string
+  description: string
+  icon_url: string
+  downloads: number
+  author: string
+  versions?: string[]
+  categories?: string[]
+  project_type?: string
+  client_side?: string
+  server_side?: string
+}
+
+interface ModrinthVersionFile {
+  url: string
+  filename: string
+  primary?: boolean
+}
+
+interface ModrinthProjectVersion {
+  id: string
+  name: string
+  version_number: string
+  game_versions: string[]
+  loaders: string[]
+  date_published: string
+  files: ModrinthVersionFile[]
+}
+
+interface ModrinthPackIndex {
+  files?: Array<{
+    path: string
+    downloads?: string[]
+    env?: {
+      client?: string
+      server?: string
+    }
+  }>
+  dependencies?: Record<string, string>
+}
+
 interface ModrinthSearchResult {
-  hits: Array<{
-    project_id: string;
-    title: string;
-    description: string;
-    icon_url: string;
-    downloads: number;
-    author: string;
-  }>;
+  hits: ModrinthSearchHit[]
 }
 
 interface AppSettings {
@@ -123,6 +197,15 @@ interface AppSettings {
   autoUpdate: boolean
   windowWidth?: number
   windowHeight?: number
+}
+
+type MinecraftVersionType = 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
+
+interface MinecraftVersionInfo {
+  id: string
+  type: MinecraftVersionType
+  url: string
+  releaseTime: string
 }
 
 interface UserAccount {
@@ -139,14 +222,129 @@ interface AuthData {
   accounts: UserAccount[]
 }
 
+interface ImportSourceSummary {
+  sourcePath: string
+  suggestedName: string
+  detectedVersion?: string
+  detectedLoader?: string
+  detectedLoaderVersion?: string
+  contentCounts: {
+    mods: number
+    worlds: number
+    resourcepacks: number
+    shaderpacks: number
+    screenshots: number
+  }
+  contentEntries: string[]
+}
+
 const instancesFile = path.join(app.getPath('userData'), 'instances.json')
 const settingsFile = path.join(app.getPath('userData'), 'settings.json') 
 const authFile = path.join(app.getPath('userData'), 'auth.json')
+const importableDirectories = ['mods', 'config', 'defaultconfigs', 'resourcepacks', 'shaderpacks', 'saves', 'screenshots', 'kubejs']
+const importableFiles = ['options.txt', 'optionsof.txt', 'optionsshaders.txt', 'servers.dat']
 
 const sanitizeFolderName = (name: string) => {
   return name.toLowerCase()
     .replace(/\s+/g, '_')
     .replace(/[^a-z0-9_]/g, ''); 
+}
+
+function normalizeModrinthVersion(mcVersion?: string): string | undefined {
+  if (!mcVersion) return undefined
+
+  const versionMap: Record<string, string> = {
+    '26.1': '1.21.1'
+  }
+
+  return versionMap[mcVersion] || mcVersion
+}
+
+function normalizeModrinthLoader(loader?: string): string | undefined {
+  if (!loader) return undefined
+
+  const loaderString = loader.toLowerCase()
+
+  if (loaderString.includes('neoforge')) return 'neoforge'
+  if (loaderString.includes('fabric')) return 'fabric'
+  if (loaderString.includes('quilt')) return 'quilt'
+  if (loaderString.includes('forge')) return 'forge'
+  if (loaderString.includes('babric')) return 'babric'
+
+  return undefined
+}
+
+async function pathExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.access(targetPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function countChildEntries(targetPath: string): Promise<number> {
+  try {
+    const entries = await fs.readdir(targetPath)
+    return entries.length
+  } catch {
+    return 0
+  }
+}
+
+async function downloadUrlToFile(url: string, filePath: string): Promise<void> {
+  const response = await fetch(url)
+  if (!response.ok || !response.body) {
+    throw new Error(`No se pudo descargar ${url}: ${response.status}`)
+  }
+
+  await fs.mkdir(path.dirname(filePath), { recursive: true })
+  const fileStream = fsSync.createWriteStream(filePath)
+  const body = Readable.fromWeb(response.body as any)
+  body.pipe(fileStream)
+  await finished(fileStream)
+}
+
+async function extractZipArchive(archivePath: string, destination: string): Promise<void> {
+  await fs.mkdir(destination, { recursive: true })
+
+  if (process.platform === 'win32') {
+    const quotedArchive = `"${archivePath.replace(/"/g, '""')}"`
+    const quotedDestination = `"${destination.replace(/"/g, '""')}"`
+    await execAsync(`powershell -NoProfile -Command Expand-Archive -LiteralPath ${quotedArchive} -DestinationPath ${quotedDestination} -Force`)
+    return
+  }
+
+  await execAsync(`unzip -o "${archivePath}" -d "${destination}"`)
+}
+
+async function copyDirectoryContents(sourceDir: string, destinationDir: string): Promise<void> {
+  if (!(await pathExists(sourceDir))) return
+
+  await fs.mkdir(destinationDir, { recursive: true })
+  const entries = await fs.readdir(sourceDir, { withFileTypes: true })
+
+  for (const entry of entries) {
+    const sourcePath = path.join(sourceDir, entry.name)
+    const targetPath = path.join(destinationDir, entry.name)
+    await fs.cp(sourcePath, targetPath, { recursive: true, force: true })
+  }
+}
+
+async function resolveImportContentRoot(sourcePath: string): Promise<string> {
+  const candidatePaths = [
+    path.join(sourcePath, 'minecraft'),
+    path.join(sourcePath, '.minecraft'),
+    sourcePath
+  ]
+
+  for (const candidatePath of candidatePaths) {
+    if (await pathExists(candidatePath)) {
+      return candidatePath
+    }
+  }
+
+  return sourcePath
 }
 
 const defaultSettings: AppSettings = {
@@ -158,8 +356,47 @@ const defaultSettings: AppSettings = {
   windowHeight: 670  // Alto por defecto
 }
 
+let minecraftVersionManifestCache: MinecraftVersionInfo[] | null = null
+const javaVersionCache = new Map<string, number>()
+
+async function fetchMinecraftVersionManifest(forceRefresh = false): Promise<MinecraftVersionInfo[]> {
+  if (!forceRefresh && minecraftVersionManifestCache) {
+    return minecraftVersionManifestCache
+  }
+
+  const response = await fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json')
+  if (!response.ok) {
+    throw new Error(`Error al consultar version_manifest_v2: ${response.status}`)
+  }
+
+  const manifest = await response.json() as { versions: MinecraftVersionInfo[] }
+  minecraftVersionManifestCache = manifest.versions
+  return manifest.versions
+}
+
 // --- SISTEMA INTELIGENTE DE JAVA ---
 async function getJavaMajorVersion(mcVersion: string): Promise<number> {
+  const cached = javaVersionCache.get(mcVersion)
+  if (cached) return cached
+
+  try {
+    const manifestVersions = await fetchMinecraftVersionManifest()
+    const versionEntry = manifestVersions.find((version) => version.id === mcVersion)
+    if (versionEntry?.url) {
+      const versionResponse = await fetch(versionEntry.url)
+      if (versionResponse.ok) {
+        const versionJson = await versionResponse.json() as { javaVersion?: { majorVersion?: number } }
+        const resolvedMajor = versionJson.javaVersion?.majorVersion
+        if (typeof resolvedMajor === 'number' && resolvedMajor > 0) {
+          javaVersionCache.set(mcVersion, resolvedMajor)
+          return resolvedMajor
+        }
+      }
+    }
+  } catch (error) {
+    console.warn(`[Java] No se pudo resolver javaVersion desde metadata para ${mcVersion}:`, error)
+  }
+
   const parts = mcVersion.split('.').map((part) => parseInt(part, 10) || 0)
   let major = parts[0]
   let minor = parts[1] || 0
@@ -169,12 +406,15 @@ async function getJavaMajorVersion(mcVersion: string): Promise<number> {
     minor = parts[2] || 0
   }
 
-  if (major <= 16) return 8
-  if (major >= 17 && major <= 19) return 17
-  if (major === 20) return 20
-  if (major >= 21 && major <= 25) return major
-  if (major >= 26) return 25
-  return 17
+  let fallbackMajor = 17
+  if (major <= 16) fallbackMajor = 8
+  else if (major >= 17 && major <= 19) fallbackMajor = 17
+  else if (major === 20) fallbackMajor = 20
+  else if (major >= 21 && major <= 25) fallbackMajor = major
+  else if (major >= 26) fallbackMajor = 25
+
+  javaVersionCache.set(mcVersion, fallbackMajor)
+  return fallbackMajor
 }
 
 function parseJavaMajorVersion(output: string): number | null {
@@ -257,14 +497,77 @@ interface AssetDownloadMetadata {
   missingAssets: number
 }
 
+async function resolveVersionJsonForAssets(
+  instancePath: string,
+  versionNumber: string,
+  customVersion?: string
+): Promise<any | null> {
+  const candidateFolders = customVersion ? [customVersion, versionNumber] : [versionNumber]
+
+  for (const versionFolder of candidateFolders) {
+    const versionJsonPath = path.join(instancePath, 'versions', versionFolder, `${versionFolder}.json`)
+    if (!fsSync.existsSync(versionJsonPath)) continue
+
+    try {
+      const versionJsonRaw = await fs.readFile(versionJsonPath, 'utf8')
+      return JSON.parse(versionJsonRaw)
+    } catch (error) {
+      console.warn(`[Asset Metadata] No se pudo leer ${versionJsonPath}:`, error)
+    }
+  }
+
+  try {
+    const manifestVersions = await fetchMinecraftVersionManifest()
+    const versionEntry = manifestVersions.find((version) => version.id === versionNumber)
+    if (!versionEntry?.url) return null
+
+    const response = await fetch(versionEntry.url)
+    if (!response.ok) {
+      console.warn(`[Asset Metadata] No se pudo descargar metadata de la versión ${versionNumber}: ${response.status}`)
+      return null
+    }
+
+    const versionJson = await response.json()
+    const versionDir = path.join(instancePath, 'versions', versionNumber)
+    const versionJsonPath = path.join(versionDir, `${versionNumber}.json`)
+    await fs.mkdir(versionDir, { recursive: true })
+    await fs.writeFile(versionJsonPath, JSON.stringify(versionJson, null, 2), 'utf8')
+    return versionJson
+  } catch (error) {
+    console.warn(`[Asset Metadata] Error descargando metadata remota para ${versionNumber}:`, error)
+    return null
+  }
+}
+
+function resolveAssetDisplayName(currentFile: string | undefined, assetMetadata: AssetDownloadMetadata | null): string | undefined {
+  if (!currentFile) return undefined
+
+  const normalizedFile = currentFile.replace(/\\/g, '/').trim()
+  const directMatch = assetMetadata?.hashToAssetPath[normalizedFile]
+  if (directMatch) return directMatch
+
+  const segments = normalizedFile.split('/').filter(Boolean)
+  const trailingHash = segments.at(-1)
+  if (trailingHash && assetMetadata?.hashToAssetPath[trailingHash]) {
+    return assetMetadata.hashToAssetPath[trailingHash]
+  }
+
+  if (/^[a-f0-9]{32,64}$/i.test(normalizedFile)) {
+    return `asset desconocido (${normalizedFile.slice(0, 12)}...)`
+  }
+
+  if (trailingHash && /^[a-f0-9]{32,64}$/i.test(trailingHash)) {
+    return `asset desconocido (${trailingHash.slice(0, 12)}...)`
+  }
+
+  return normalizedFile
+}
+
 async function buildAssetDownloadMetadata(instancePath: string, versionNumber: string, customVersion?: string): Promise<AssetDownloadMetadata | null> {
   try {
-    const versionFolder = customVersion || versionNumber
-    const versionJsonPath = path.join(instancePath, 'versions', versionFolder, `${versionFolder}.json`)
-    if (!fsSync.existsSync(versionJsonPath)) return null
+    const versionJson = await resolveVersionJsonForAssets(instancePath, versionNumber, customVersion)
+    if (!versionJson) return null
 
-    const versionJsonRaw = await fs.readFile(versionJsonPath, 'utf8')
-    const versionJson = JSON.parse(versionJsonRaw) as any
     const assetIndex = versionJson.assetIndex
     if (!assetIndex || !assetIndex.id) return null
 
@@ -302,6 +605,8 @@ async function buildAssetDownloadMetadata(instancePath: string, versionNumber: s
       const hash = object.hash
       const size = Number(object.size) || 0
       hashToAssetPath[hash] = assetPath
+      hashToAssetPath[`objects/${hash.slice(0, 2)}/${hash}`] = assetPath
+      hashToAssetPath[`${hash.slice(0, 2)}/${hash}`] = assetPath
       hashToSize[hash] = size
       totalBytes += size
       totalAssets += 1
@@ -503,6 +808,273 @@ async function saveInstancesToFile(instances: MinecraftInstance[]): Promise<void
   await fs.writeFile(instancesFile, JSON.stringify(instances, null, 2))
 }
 
+async function createInstanceRecord(data: {
+  name: string
+  version: string
+  loader?: string
+  loaderVersion?: string
+  icon?: string
+}): Promise<{ instances: MinecraftInstance[]; newInstance: MinecraftInstance }> {
+  const instances = await getInstancesFromFile()
+
+  const baseFolderName = sanitizeFolderName(data.name) || 'instancia'
+
+  let uniqueId = baseFolderName
+  let counter = 2
+
+  while (instances.some((instance) => instance.id === uniqueId)) {
+    uniqueId = `${baseFolderName}_${counter}`
+    counter++
+  }
+
+  const newInstance: MinecraftInstance = {
+    id: uniqueId,
+    name: data.name,
+    version: data.version,
+    loader: data.loader || 'Vanilla',
+    loaderVersion: data.loaderVersion,
+    playtime: 0,
+    icon: data.icon || '📦'
+  }
+
+  instances.push(newInstance)
+  await saveInstancesToFile(instances)
+
+  return { instances, newInstance }
+}
+
+async function removeInstanceRecord(instanceId: string): Promise<void> {
+  const instances = await getInstancesFromFile()
+  const nextInstances = instances.filter((instance) => instance.id !== instanceId)
+  await saveInstancesToFile(nextInstances)
+}
+
+async function inspectImportSource(sourcePath: string): Promise<ImportSourceSummary> {
+  const contentRoot = await resolveImportContentRoot(sourcePath)
+  const suggestedName = path.basename(sourcePath)
+  const summary: ImportSourceSummary = {
+    sourcePath,
+    suggestedName,
+    contentCounts: {
+      mods: await countChildEntries(path.join(contentRoot, 'mods')),
+      worlds: await countChildEntries(path.join(contentRoot, 'saves')),
+      resourcepacks: await countChildEntries(path.join(contentRoot, 'resourcepacks')),
+      shaderpacks: await countChildEntries(path.join(contentRoot, 'shaderpacks')),
+      screenshots: await countChildEntries(path.join(contentRoot, 'screenshots'))
+    },
+    contentEntries: []
+  }
+
+  if (summary.contentCounts.mods > 0) summary.contentEntries.push('mods')
+  if (summary.contentCounts.worlds > 0) summary.contentEntries.push('mundos')
+  if (summary.contentCounts.resourcepacks > 0) summary.contentEntries.push('resourcepacks')
+  if (summary.contentCounts.shaderpacks > 0) summary.contentEntries.push('shaderpacks')
+  if (summary.contentCounts.screenshots > 0) summary.contentEntries.push('screenshots')
+
+  const instanceCfgPath = path.join(sourcePath, 'instance.cfg')
+  if (await pathExists(instanceCfgPath)) {
+    const instanceCfg = await fs.readFile(instanceCfgPath, 'utf-8')
+    const nameMatch = instanceCfg.match(/^name=(.+)$/m)
+    if (nameMatch?.[1]) {
+      summary.suggestedName = nameMatch[1].trim()
+    }
+  }
+
+  const mmcPackPath = path.join(sourcePath, 'mmc-pack.json')
+  if (await pathExists(mmcPackPath)) {
+    try {
+      const mmcPack = JSON.parse(await fs.readFile(mmcPackPath, 'utf-8')) as {
+        components?: Array<{ uid?: string; version?: string }>
+      }
+
+      for (const component of mmcPack.components ?? []) {
+        if (component.uid === 'net.minecraft' && component.version) {
+          summary.detectedVersion = component.version
+        }
+
+        if (component.uid === 'net.fabricmc.fabric-loader' && component.version) {
+          summary.detectedLoader = 'Fabric'
+          summary.detectedLoaderVersion = component.version
+        }
+
+        if (component.uid === 'org.quiltmc.quilt-loader' && component.version) {
+          summary.detectedLoader = 'Quilt'
+          summary.detectedLoaderVersion = component.version
+        }
+
+        if (component.uid === 'net.neoforged' && component.version) {
+          summary.detectedLoader = 'NeoForge'
+          summary.detectedLoaderVersion = component.version
+        }
+
+        if (component.uid === 'net.minecraftforge' && component.version) {
+          summary.detectedLoader = 'Forge'
+          summary.detectedLoaderVersion = component.version
+        }
+      }
+    } catch (error) {
+      console.warn('[Import] No se pudo leer mmc-pack.json:', error)
+    }
+  }
+
+  return summary
+}
+
+async function importInstanceFromSource(data: {
+  sourcePath: string
+  name: string
+  version: string
+  loader?: string
+  loaderVersion?: string
+  icon?: string
+}): Promise<{ instances: MinecraftInstance[]; importedEntries: string[] }> {
+  if (!(await pathExists(data.sourcePath))) {
+    throw new Error('La carpeta seleccionada ya no existe.')
+  }
+
+  const contentRoot = await resolveImportContentRoot(data.sourcePath)
+  const { instances, newInstance } = await createInstanceRecord(data)
+  const instancePath = path.join(app.getPath('userData'), 'instances', newInstance.id)
+  await fs.mkdir(instancePath, { recursive: true })
+
+  const importedEntries: string[] = []
+
+  for (const directoryName of importableDirectories) {
+    const sourceDir = path.join(contentRoot, directoryName)
+    const destinationDir = path.join(instancePath, directoryName)
+
+    if (await pathExists(sourceDir)) {
+      await fs.cp(sourceDir, destinationDir, { recursive: true, force: true })
+      importedEntries.push(directoryName)
+    }
+  }
+
+  for (const fileName of importableFiles) {
+    const sourceFile = path.join(contentRoot, fileName)
+    const destinationFile = path.join(instancePath, fileName)
+
+    if (await pathExists(sourceFile)) {
+      await fs.copyFile(sourceFile, destinationFile)
+      importedEntries.push(fileName)
+    }
+  }
+
+  return { instances, importedEntries }
+}
+
+async function installModpackFromVersion(data: {
+  projectId: string
+  versionId: string
+  name?: string
+  icon?: string
+}): Promise<{ instances: MinecraftInstance[]; installedFiles: number; instanceId: string }> {
+  const versionResponse = await fetch(`https://api.modrinth.com/v2/version/${data.versionId}`)
+  if (!versionResponse.ok) {
+    throw new Error(`No se pudo obtener la version del modpack: ${versionResponse.status}`)
+  }
+
+  const versionData = (await versionResponse.json()) as ModrinthProjectVersion
+  const projectResponse = await fetch(`https://api.modrinth.com/v2/project/${data.projectId}`)
+  if (!projectResponse.ok) {
+    throw new Error(`No se pudo obtener el proyecto del modpack: ${projectResponse.status}`)
+  }
+
+  const projectData = (await projectResponse.json()) as { title?: string; slug?: string }
+  const primaryPackFile =
+    versionData.files.find((file) => file.primary && file.filename.toLowerCase().endsWith('.mrpack')) ||
+    versionData.files.find((file) => file.filename.toLowerCase().endsWith('.mrpack')) ||
+    versionData.files[0]
+
+  if (!primaryPackFile?.url) {
+    throw new Error('El modpack no tiene un archivo descargable valido.')
+  }
+
+  const tempRoot = path.join(app.getPath('temp'), `mango-modpack-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+  const archivePath = path.join(tempRoot, primaryPackFile.filename.toLowerCase().endsWith('.zip') ? primaryPackFile.filename : 'modpack.zip')
+  const extractedPath = path.join(tempRoot, 'extracted')
+
+  let newInstance: MinecraftInstance | null = null
+
+  try {
+    await fs.mkdir(tempRoot, { recursive: true })
+    await downloadUrlToFile(primaryPackFile.url, archivePath)
+    await extractZipArchive(archivePath, extractedPath)
+
+    const indexPath = path.join(extractedPath, 'modrinth.index.json')
+    if (!(await pathExists(indexPath))) {
+      throw new Error('No se encontro modrinth.index.json dentro del modpack.')
+    }
+
+    const packIndex = JSON.parse(await fs.readFile(indexPath, 'utf-8')) as ModrinthPackIndex
+    const dependencies = packIndex.dependencies ?? {}
+    const mcVersion = dependencies.minecraft || versionData.game_versions[0]
+    if (!mcVersion) {
+      throw new Error('No se pudo detectar la version de Minecraft del modpack.')
+    }
+
+    const loader =
+      dependencies['neoforge']
+        ? 'NeoForge'
+        : dependencies['quilt-loader']
+        ? 'Quilt'
+        : dependencies['fabric-loader']
+        ? 'Fabric'
+        : dependencies['forge']
+        ? 'Forge'
+        : 'Vanilla'
+
+    const loaderVersion =
+      dependencies['neoforge'] ||
+      dependencies['quilt-loader'] ||
+      dependencies['fabric-loader'] ||
+      dependencies['forge'] ||
+      undefined
+
+    const instanceName = data.name?.trim() || projectData.title || versionData.name || projectData.slug || 'Modpack'
+    const created = await createInstanceRecord({
+      name: instanceName,
+      version: mcVersion,
+      loader,
+      loaderVersion,
+      icon: data.icon || '📦'
+    })
+    const { instances } = created
+    newInstance = created.newInstance
+
+    const instancePath = path.join(app.getPath('userData'), 'instances', newInstance.id)
+    await fs.mkdir(instancePath, { recursive: true })
+
+    await copyDirectoryContents(path.join(extractedPath, 'overrides'), instancePath)
+    await copyDirectoryContents(path.join(extractedPath, 'client-overrides'), instancePath)
+
+    let installedFiles = 0
+
+    for (const entry of packIndex.files ?? []) {
+      if (!entry.path || !Array.isArray(entry.downloads) || entry.downloads.length === 0) continue
+      if (entry.env?.client === 'unsupported') continue
+
+      const destinationPath = path.resolve(instancePath, entry.path)
+      if (!destinationPath.startsWith(path.resolve(instancePath))) {
+        throw new Error(`Ruta invalida dentro del modpack: ${entry.path}`)
+      }
+
+      await downloadUrlToFile(entry.downloads[0], destinationPath)
+      installedFiles++
+    }
+
+    return { instances, installedFiles, instanceId: newInstance.id }
+  } catch (error) {
+    if (newInstance) {
+      await removeInstanceRecord(newInstance.id)
+      const instancePath = path.join(app.getPath('userData'), 'instances', newInstance.id)
+      await fs.rm(instancePath, { recursive: true, force: true }).catch(() => undefined)
+    }
+    throw error
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
 function parseVersion(version: string): number[] {
   return version
     .split('.')
@@ -528,18 +1100,15 @@ function isVersionLessOrEqual(version: string, limit: string): boolean {
   return compareVersionStrings(version, limit) <= 0
 }
 
-async function fetchMinecraftVersions(): Promise<string[]> {
+async function fetchMinecraftVersions(): Promise<MinecraftVersionInfo[]> {
   try {
-    const response = await fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json')
-    const manifest = await response.json() as { versions: Array<{ id: string; type: string }> }
-
-    const releaseVersions = manifest.versions
-      .filter((version) => version.type === 'release')
-      .map((version) => version.id)
-      .filter((version) => isVersionLessOrEqual(version, '26.2'))
-      .sort((a, b) => compareVersionStrings(b, a))
-
-    return releaseVersions
+    const manifestVersions = await fetchMinecraftVersionManifest()
+    return manifestVersions
+      .filter((version) => {
+        if (version.type !== 'release') return true
+        return isVersionLessOrEqual(version.id, '26.2')
+      })
+      .sort((a, b) => new Date(b.releaseTime).getTime() - new Date(a.releaseTime).getTime())
   } catch (error) {
     console.error('[Main Process] Error fetching Minecraft versions:', error)
     return []
@@ -803,27 +1372,50 @@ async function setupFabric(instancePath: string, mcVersion: string, requestedLoa
   }
 }
 
-// Stub functions for other loaders - full implementation would require additional research
 async function setupQuilt(instancePath: string, mcVersion: string): Promise<string | null> {
   try {
-    console.log(`[Quilt Setup] Preparando Quilt para ${mcVersion}...`)
+    console.warn(`[Quilt Setup] Aun no hay instalacion automatica real para Quilt en ${mcVersion}.`)
     const modsPath = path.join(instancePath, 'mods')
     await fs.mkdir(modsPath, { recursive: true })
-    console.log('[Quilt Setup] Configurado correctamente')
-    return `quilt-${mcVersion}`
+    return null
   } catch (err) {
     console.error('[Quilt Setup] Error:', err)
     return null
   }
 }
 
-async function setupForge(instancePath: string, mcVersion: string): Promise<string | null> {
+async function setupForge(instancePath: string, mcVersion: string, requestedLoaderVersion?: string): Promise<string | null> {
   try {
     console.log(`[Forge Setup] Preparando Forge para ${mcVersion}...`)
     const modsPath = path.join(instancePath, 'mods')
     await fs.mkdir(modsPath, { recursive: true })
-    console.log('[Forge Setup] Configurado correctamente')
-    return `forge-${mcVersion}`
+
+    if (!requestedLoaderVersion) {
+      console.warn('[Forge Setup] No se proporciono version de Forge.')
+      return null
+    }
+
+    const forgeMavenVersion = requestedLoaderVersion.startsWith(`${mcVersion}-`)
+      ? requestedLoaderVersion
+      : `${mcVersion}-${requestedLoaderVersion}`
+    const installerDir = path.join(instancePath, 'forge', forgeMavenVersion)
+    const installerPath = path.join(installerDir, `forge-${forgeMavenVersion}-installer.jar`)
+    const generatedForgeMetadataDir = path.join(instancePath, 'forge', mcVersion)
+
+    // MCLC caches its generated Forge version metadata under forge/<mcVersion>/version.json.
+    // If that cache was produced with older logic, modern Forge versions can keep launching
+    // with the wrong mainClass and missing patched client artifacts. Regenerate it every run.
+    await fs.rm(generatedForgeMetadataDir, { recursive: true, force: true })
+
+    if (!fsSync.existsSync(installerPath)) {
+      await fs.mkdir(installerDir, { recursive: true })
+      const installerUrl = `https://maven.minecraftforge.net/net/minecraftforge/forge/${forgeMavenVersion}/forge-${forgeMavenVersion}-installer.jar`
+      console.log(`[Forge Setup] Descargando instalador: ${installerUrl}`)
+      await downloadUrlToFile(installerUrl, installerPath)
+    }
+
+    console.log(`[Forge Setup] Instalador listo: ${installerPath}`)
+    return installerPath
   } catch (err) {
     console.error('[Forge Setup] Error:', err)
     return null
@@ -832,11 +1424,10 @@ async function setupForge(instancePath: string, mcVersion: string): Promise<stri
 
 async function setupNeoForge(instancePath: string, mcVersion: string): Promise<string | null> {
   try {
-    console.log(`[NeoForge Setup] Preparando NeoForge para ${mcVersion}...`)
+    console.warn(`[NeoForge Setup] Aun no hay instalacion automatica real para NeoForge en ${mcVersion}.`)
     const modsPath = path.join(instancePath, 'mods')
     await fs.mkdir(modsPath, { recursive: true })
-    console.log('[NeoForge Setup] Configurado correctamente')
-    return `neoforge-${mcVersion}`
+    return null
   } catch (err) {
     console.error('[NeoForge Setup] Error:', err)
     return null
@@ -927,13 +1518,15 @@ function openCreateInstanceWindow(parentWindow: BrowserWindow): void {
   }
 
   createInstanceWin = new BrowserWindow({
-    width: 1100,
-    height: 600,
+    width: 1160,
+    height: 720,
+    minWidth: 1020,
+    minHeight: 640,
     parent: parentWindow,
     modal: true, // Esto hace que no puedas tocar la ventana principal hasta cerrarla
     show: false,
     autoHideMenuBar: true,
-    resizable: false, // Bloqueamos el tamaño para que el diseño quede perfecto
+    resizable: true,
     icon: path.join(__dirname, '../../resources/icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1070,6 +1663,8 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
+
+  patchMinecraftLauncherCoreForgeSupport()
   
   rpc.login({ clientId }).catch(console.error)
 
@@ -1159,39 +1754,44 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('create-instance', async (_, data) => {
-    const instances = await getInstancesFromFile()
-    
-    const baseFolderName = sanitizeFolderName(data.name) || 'instancia'
-    
-    let uniqueId = baseFolderName
-    let counter = 2
-    
-    while (instances.some(instance => instance.id === uniqueId)) {
-      uniqueId = `${baseFolderName}_${counter}`
-      counter++
-    }
+    const { instances } = await createInstanceRecord(data)
 
-    const newInstance: MinecraftInstance = {
-      id: uniqueId,
-      name: data.name,
-      version: data.version,
-      loader: data.loader || 'Vanilla',
-      loaderVersion: data.loaderVersion,
-      playtime: 0,
-      icon: data.icon || '📦'
-    }
-    instances.push(newInstance)
-    await saveInstancesToFile(instances)
-    
-    // Cerramos la ventana de creación al terminar (si está abierta)
+    // Cerramos la ventana de creacion al terminar (si esta abierta)
     if (createInstanceWin) {
       createInstanceWin.close()
     }
-    
+
     return instances
   })
 
-  // --- NUEVOS LISTENERS PARA LA VENTANA DE CREACIÓN ---
+  ipcMain.handle('select-import-source', async (event) => {
+    const parentWindow = BrowserWindow.fromWebContents(event.sender)
+    const dialogOptions: OpenDialogOptions = {
+      title: 'Selecciona una carpeta para importar',
+      properties: ['openDirectory']
+    }
+    const result = parentWindow
+      ? await dialog.showOpenDialog(parentWindow, dialogOptions)
+      : await dialog.showOpenDialog(dialogOptions)
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null
+    }
+
+    return await inspectImportSource(result.filePaths[0])
+  })
+
+  ipcMain.handle('import-instance', async (_, data) => {
+    const result = await importInstanceFromSource(data)
+
+    if (createInstanceWin) {
+      createInstanceWin.close()
+    }
+
+    return result
+  })
+
+  // --- NUEVOS LISTENERS PARA LA VENTANA DE CREACION ---
   ipcMain.on('open-create-instance-window', (event) => {
     const parent = BrowserWindow.fromWebContents(event.sender)
     if (parent) {
@@ -1223,6 +1823,8 @@ app.whenReady().then(() => {
       const launcher = new Client()
       const currentSettings = await getSettings() 
       const account = await getActiveAccount() 
+      const recentLauncherLogs: string[] = []
+      let hasRetriedForgePatchedClientBootstrap = false
 
       const downloadTracker: DownloadTracker = {
         lastBytesDownloaded: 0,
@@ -1246,13 +1848,14 @@ app.whenReady().then(() => {
       }
 
       let loaderVersion: string | undefined
+      let forgeInstallerPath: string | undefined
 
       if (isFabricInstance) {
         loaderVersion = (await setupFabric(instancePath, instance.version, instance.loaderVersion)) || undefined
       } else if (isQuiltInstance) {
         loaderVersion = (await setupQuilt(instancePath, instance.version)) || undefined
       } else if (isForgeInstance) {
-        loaderVersion = (await setupForge(instancePath, instance.version)) || undefined
+        forgeInstallerPath = (await setupForge(instancePath, instance.version, instance.loaderVersion)) || undefined
       } else if (isNeoForgeInstance) {
         loaderVersion = (await setupNeoForge(instancePath, instance.version)) || undefined
       }
@@ -1263,8 +1866,12 @@ app.whenReady().then(() => {
 
       const assetMetadata = await buildAssetDownloadMetadata(instancePath, instance.version, loaderVersion || undefined)
 
-      if (hasCustomLoader && !loaderVersion) {
+      if ((isFabricInstance || isQuiltInstance || isNeoForgeInstance) && !loaderVersion) {
         throw new Error(`No se pudo configurar ${instance.loader} para la versión seleccionada.`)
+      }
+
+      if (isForgeInstance && !forgeInstallerPath) {
+        throw new Error(`No se pudo configurar ${instance.loader} para la versiÃ³n seleccionada.`)
       }
 
       let auth;
@@ -1293,6 +1900,7 @@ app.whenReady().then(() => {
           min: `${currentSettings.javaMinMemory}G`
         },
         javaPath: customJavaPath,
+        forge: forgeInstallerPath,
         overrides: {
           maxSockets: 8
         },
@@ -1350,6 +1958,11 @@ app.whenReady().then(() => {
       })
 
       launcher.on('data', (msg: string) => {
+        recentLauncherLogs.push(msg)
+        if (recentLauncherLogs.length > 400) {
+          recentLauncherLogs.shift()
+        }
+
         if (!hasStarted) {
           hasStarted = true;
           sessionStartTime = Date.now();
@@ -1362,6 +1975,44 @@ app.whenReady().then(() => {
       })
 
       launcher.on('close', async (code: number) => {
+        if (
+          code === 1 &&
+          isForgeInstance &&
+          !hasRetriedForgePatchedClientBootstrap &&
+          shouldRetryForgePatchedClientBootstrap(recentLauncherLogs)
+        ) {
+          hasRetriedForgePatchedClientBootstrap = true
+          recentLauncherLogs.length = 0
+          hasStarted = false
+          sessionStartTime = 0
+          assetCount = 0
+          assetTotal = 0
+          assetFileName = undefined
+          currentPhase = ''
+          downloadTracker.lastBytesDownloaded = 0
+          downloadTracker.lastTimestamp = Date.now()
+
+          event.sender.send(
+            'minecraft-log',
+            '[SISTEMA] Forge terminó de preparar el cliente parcheado. Reintentando automáticamente...'
+          )
+          event.sender.send('download-progress', {
+            percentage: 100,
+            speed: '',
+            phase: 'Reintentando Forge...',
+            isDownloading: true
+          })
+
+          try {
+            await new Promise((resolve) => setTimeout(resolve, 750))
+            await launcher.launch(opts)
+            return
+          } catch (retryError) {
+            console.error('[Forge Retry] Error al reintentar arranque de Forge:', retryError)
+            event.sender.send('minecraft-log', `[ERROR] Falló el reintento automático de Forge: ${retryError}`)
+          }
+        }
+
         if (sessionStartTime > 0) {
           const sessionTimeSeconds = Math.floor((Date.now() - sessionStartTime) / 1000);
           try {
@@ -1408,9 +2059,7 @@ app.whenReady().then(() => {
           let totalBytes: number | undefined
 
           if (type === 'assets') {
-            downloadFile = currentFile && assetMetadata?.hashToAssetPath[currentFile]
-              ? assetMetadata.hashToAssetPath[currentFile]
-              : currentFile
+            downloadFile = resolveAssetDisplayName(currentFile, assetMetadata)
             if (assetTotal > 0) {
               percentage = Math.round((assetCount / assetTotal) * 100)
             }
@@ -1578,29 +2227,15 @@ app.whenReady().then(() => {
 // --- BUSCAR MODS ---
   ipcMain.handle('search-mods', async (_, query: string, mcVersion?: string, loader?: string) => {
     try {
-      const versionMap: Record<string, string> = {
-        '26.1': '1.21.1'
-      }
       const facets: string[][] = [["categories:fabric"]]
+      const mappedVersion = normalizeModrinthVersion(mcVersion)
+      const loaderCategory = normalizeModrinthLoader(loader)
 
-      if (mcVersion) {
-        const mappedVersion = versionMap[mcVersion] || mcVersion
+      if (mappedVersion) {
         facets.unshift([`versions:${mappedVersion}`])
       }
 
-      if (loader) {
-        const loaderString = loader.toLowerCase()
-        const loaderCategory = loaderString.includes('fabric')
-          ? 'fabric'
-          : loaderString.includes('quilt')
-          ? 'quilt'
-          : loaderString.includes('forge')
-          ? 'forge'
-          : loaderString.includes('neoforge')
-          ? 'neoforge'
-          : loaderString.includes('babric')
-          ? 'babric'
-          : 'fabric'
+      if (loaderCategory) {
         facets.push([`categories:${loaderCategory}`])
       }
 
@@ -1616,17 +2251,7 @@ app.whenReady().then(() => {
       if (!response.ok) throw new Error(`Error: ${response.statusText}`)
       const data: ModrinthSearchResult = await response.json()
 
-      const mappedVersion = mcVersion ? versionMap[mcVersion] || mcVersion : undefined
-      const loaderCategory = loader ? (
-        loader.toLowerCase().includes('fabric') ? 'fabric' :
-        loader.toLowerCase().includes('quilt') ? 'quilt' :
-        loader.toLowerCase().includes('forge') ? 'forge' :
-        loader.toLowerCase().includes('neoforge') ? 'neoforge' :
-        loader.toLowerCase().includes('babric') ? 'babric' :
-        undefined
-      ) : undefined
-
-      const compatibleHits = data.hits.filter((hit: any) => {
+      const compatibleHits = data.hits.filter((hit) => {
         if (mappedVersion && Array.isArray(hit.versions) && !hit.versions.includes(mappedVersion)) {
           return false
         }
@@ -1643,30 +2268,95 @@ app.whenReady().then(() => {
     }
   })
 
+  ipcMain.handle('search-modpacks', async (_, query: string, mcVersion?: string, loader?: string) => {
+    try {
+      const facets: string[][] = [['project_type:modpack']]
+      const mappedVersion = normalizeModrinthVersion(mcVersion)
+      const loaderCategory = normalizeModrinthLoader(loader)
+
+      if (mappedVersion) {
+        facets.unshift([`versions:${mappedVersion}`])
+      }
+
+      if (loaderCategory) {
+        facets.push([`categories:${loaderCategory}`])
+      }
+
+      const params = new URLSearchParams({
+        query: query || '',
+        facets: JSON.stringify(facets),
+        limit: '24',
+        sort: 'downloads'
+      })
+
+      const response = await fetch(`https://api.modrinth.com/v2/search?${params}`)
+      if (!response.ok) throw new Error(`Error: ${response.statusText}`)
+
+      const data: ModrinthSearchResult = await response.json()
+
+      return data.hits.filter((hit) => {
+        if (mappedVersion && Array.isArray(hit.versions) && !hit.versions.includes(mappedVersion)) {
+          return false
+        }
+
+        if (loaderCategory && Array.isArray(hit.categories) && !hit.categories.includes(loaderCategory)) {
+          return false
+        }
+
+        return true
+      })
+    } catch (error) {
+      console.error('[Modrinth Modpacks] Error:', error)
+      throw error
+    }
+  })
+
+  ipcMain.handle('get-modpack-versions', async (_, projectId: string) => {
+    try {
+      const response = await fetch(`https://api.modrinth.com/v2/project/${projectId}/version`)
+      if (!response.ok) throw new Error(`Error: ${response.statusText}`)
+
+      const data = (await response.json()) as ModrinthProjectVersion[]
+      return data.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        version_number: entry.version_number,
+        game_versions: entry.game_versions ?? [],
+        loaders: entry.loaders ?? [],
+        date_published: entry.date_published,
+        files: entry.files ?? []
+      }))
+    } catch (error) {
+      console.error('[Modrinth Modpacks Versions] Error:', error)
+      throw error
+    }
+  })
+
+  ipcMain.handle('install-modpack', async (_, data) => {
+    const result = await installModpackFromVersion(data)
+
+    if (createInstanceWin) {
+      createInstanceWin.close()
+    }
+
+    return result
+  })
+
+  ipcMain.handle('open-external-url', async (_, url: string) => {
+    await shell.openExternal(url)
+    return true
+  })
+
   // --- INSTALAR MOD Y SUS DEPENDENCIAS (RECURSIVO) ---
 // --- INSTALAR MOD Y SUS DEPENDENCIAS (RECURSIVO) ---
   ipcMain.handle('install-mod', async (_, projectId: string, instanceId: string, mcVersion: string, loader: string) => {
     try {
-      const loaderString = loader.toLowerCase()
-      const loaderParam = loaderString.includes('fabric')
-        ? 'fabric'
-        : loaderString.includes('quilt')
-        ? 'quilt'
-        : loaderString.includes('forge')
-        ? 'forge'
-        : loaderString.includes('neoforge')
-        ? 'neoforge'
-        : loaderString.includes('babric')
-        ? 'babric'
-        : 'fabric'
+      const loaderParam = normalizeModrinthLoader(loader) || 'fabric'
       const modsPath = path.join(app.getPath('userData'), 'instances', instanceId, 'mods')
 
       await fsSync.promises.mkdir(modsPath, { recursive: true })
 
-      const versionMap: Record<string, string> = {
-        '26.1': '1.21.1'
-      }
-      const mappedVersion = versionMap[mcVersion] || mcVersion
+      const mappedVersion = normalizeModrinthVersion(mcVersion) || mcVersion
 
       const processedProjects = new Set<string>()
       const downloadedFiles: string[] = []
@@ -1858,3 +2548,4 @@ app.on('window-all-closed', () => {
     app.quit()
   }
 })
+
