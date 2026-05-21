@@ -65,6 +65,11 @@ interface CleanLogsResult {
   message: string
 }
 
+interface FabricLoaderInfo {
+  version: string
+  stable: boolean
+}
+
 declare global {
   interface Window {
     electron: ElectronAPI
@@ -73,6 +78,10 @@ declare global {
       getInstances: () => Promise<MinecraftInstance[]>
       createInstance: (data: CreateInstanceData) => Promise<MinecraftInstance[]>
       getMinecraftVersions: () => Promise<string[]>
+      getFabricLoaders: (mcVersion: string) => Promise<FabricLoaderInfo[]>
+      getQuiltLoaders: (mcVersion: string) => Promise<FabricLoaderInfo[]>
+      getForgeLoaders: (mcVersion: string) => Promise<FabricLoaderInfo[]>
+      getNeoForgeLoaders: (mcVersion: string) => Promise<FabricLoaderInfo[]>
       deleteInstance: (id: string) => Promise<MinecraftInstance[]>
       onDownloadProgress: (callback: (data: DownloadProgressData) => void) => void
       getSettings: () => Promise<AppSettings>

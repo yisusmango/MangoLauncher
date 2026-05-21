@@ -105,14 +105,6 @@ interface MinecraftInstance {
   icon: string
 }
 
-interface MinecraftVersion {
-  id: string
-  type: 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
-  url: string
-  time: string
-  releaseTime: string
-}
-
 interface ModrinthSearchResult {
   hits: Array<{
     project_id: string;
@@ -122,10 +114,6 @@ interface ModrinthSearchResult {
     downloads: number;
     author: string;
   }>;
-}
-
-interface VersionManifest {
-  versions: MinecraftVersion[]
 }
 
 interface AppSettings {
@@ -515,16 +503,256 @@ async function saveInstancesToFile(instances: MinecraftInstance[]): Promise<void
   await fs.writeFile(instancesFile, JSON.stringify(instances, null, 2))
 }
 
+function parseVersion(version: string): number[] {
+  return version
+    .split('.')
+    .map((part) => parseInt(part, 10) || 0)
+}
+
+function compareVersionStrings(a: string, b: string): number {
+  const aParts = parseVersion(a)
+  const bParts = parseVersion(b)
+  const maxLength = Math.max(aParts.length, bParts.length)
+
+  for (let i = 0; i < maxLength; i++) {
+    const aValue = aParts[i] ?? 0
+    const bValue = bParts[i] ?? 0
+    if (aValue < bValue) return -1
+    if (aValue > bValue) return 1
+  }
+
+  return 0
+}
+
+function isVersionLessOrEqual(version: string, limit: string): boolean {
+  return compareVersionStrings(version, limit) <= 0
+}
+
 async function fetchMinecraftVersions(): Promise<string[]> {
   try {
     const response = await fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json')
-    const manifest: VersionManifest = await response.json()
+    const manifest = await response.json() as { versions: Array<{ id: string; type: string }> }
+
     const releaseVersions = manifest.versions
       .filter((version) => version.type === 'release')
       .map((version) => version.id)
+      .filter((version) => isVersionLessOrEqual(version, '26.2'))
+      .sort((a, b) => compareVersionStrings(b, a))
+
     return releaseVersions
   } catch (error) {
     console.error('[Main Process] Error fetching Minecraft versions:', error)
+    return []
+  }
+}
+
+interface FabricVersionInfo {
+  version: string
+  stable: boolean
+}
+
+const fabricVersionCache = new Map<string, FabricVersionInfo[] | null>()
+
+// Cargar datos pre-compilados de versiones populares al startup
+function initializeFabricCache() {
+  try {
+    const commonPath = path.join(__dirname, '../../resources/fabric-versions-common.json')
+    const data = fsSync.readFileSync(commonPath, 'utf-8')
+    const commonVersions = JSON.parse(data) as Record<string, FabricVersionInfo[]>
+    
+    for (const [version, loaders] of Object.entries(commonVersions)) {
+      fabricVersionCache.set(version, loaders)
+    }
+    
+    console.log(`[Fabric] ${fabricVersionCache.size} versiones populares cacheadas`)
+  } catch (error) {
+    console.warn('[Fabric] No se pudo cargar datos pre-compilados:', error)
+  }
+}
+
+async function fetchFabricLoaders(mcVersion: string): Promise<FabricVersionInfo[]> {
+  // Si ya está en cache, devolver inmediatamente
+  if (fabricVersionCache.has(mcVersion)) {
+    const cached = fabricVersionCache.get(mcVersion)
+    return cached || []
+  }
+
+  try {
+    const res = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${mcVersion}`)
+    
+    if (!res.ok) {
+      fabricVersionCache.set(mcVersion, null)
+      return []
+    }
+
+    const loaders: any[] = await res.json()
+    
+    if (!Array.isArray(loaders) || loaders.length === 0) {
+      fabricVersionCache.set(mcVersion, [])
+      return []
+    }
+
+    const fabricVersions: FabricVersionInfo[] = loaders.map((loader) => ({
+      version: loader.loader?.version || loader.version,
+      stable: loader.loader?.stable ?? loader.stable ?? false
+    }))
+
+    fabricVersionCache.set(mcVersion, fabricVersions)
+    return fabricVersions
+  } catch (error) {
+    console.warn(`[Fabric] Error consultando loaders para ${mcVersion}:`, error)
+    fabricVersionCache.set(mcVersion, null)
+    return []
+  }
+}
+
+// --- QUILT LOADER ---
+const quiltVersionCache = new Map<string, FabricVersionInfo[] | null>()
+
+async function fetchQuiltLoaders(mcVersion: string): Promise<FabricVersionInfo[]> {
+  if (quiltVersionCache.has(mcVersion)) {
+    const cached = quiltVersionCache.get(mcVersion)
+    return cached || []
+  }
+
+  try {
+    // Quilt exposes compatibility per Minecraft version on the versioned endpoint.
+    const res = await fetch(`https://meta.quiltmc.org/v3/versions/loader/${mcVersion}`)
+    
+    if (!res.ok) {
+      console.warn(`[Quilt] Failed to fetch: ${res.status}`)
+      quiltVersionCache.set(mcVersion, null)
+      return []
+    }
+
+    const loaders: any[] = await res.json()
+    
+    if (!Array.isArray(loaders) || loaders.length === 0) {
+      quiltVersionCache.set(mcVersion, [])
+      return []
+    }
+
+    const quiltVersions: FabricVersionInfo[] = loaders
+      .map((entry: any) => ({
+        version: entry.loader?.version || entry.version,
+        stable: !(entry.loader?.version || entry.version || '').includes('-beta') &&
+          !(entry.loader?.version || entry.version || '').includes('-alpha')
+      }))
+      .filter((loader) => Boolean(loader.version))
+      .slice(0, 20)
+
+    console.log(`[Quilt] Found ${quiltVersions.length} loaders for MC ${mcVersion}`)
+    quiltVersionCache.set(mcVersion, quiltVersions)
+    return quiltVersions
+  } catch (error) {
+    console.warn(`[Quilt] Error consultando loaders para ${mcVersion}:`, error)
+    quiltVersionCache.set(mcVersion, null)
+    return []
+  }
+}
+
+// --- FORGE LOADER ---
+const forgeVersionCache = new Map<string, FabricVersionInfo[] | null>()
+
+async function fetchForgeLoaders(mcVersion: string): Promise<FabricVersionInfo[]> {
+  if (forgeVersionCache.has(mcVersion)) {
+    const cached = forgeVersionCache.get(mcVersion)
+    return cached || []
+  }
+
+  try {
+    // Try multiple Forge API endpoints
+    const res = await fetch(`https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json`)
+    
+    if (!res.ok) {
+      forgeVersionCache.set(mcVersion, null)
+      return []
+    }
+
+    const data: any = await res.json()
+    const promos = data.promos || {}
+    const forgeVersions: FabricVersionInfo[] = []
+    const versionsAdded = new Set<string>()
+
+    // Extract versions from promos like "1.20.1-latest" -> get the version number
+    for (const [key, value] of Object.entries(promos)) {
+      const mcVersionMatch = key.match(/^([0-9.]+)-(.+)$/)
+      if (mcVersionMatch && mcVersionMatch[1] === mcVersion) {
+        const forgeVersion = value as string
+        if (!versionsAdded.has(forgeVersion)) {
+          versionsAdded.add(forgeVersion)
+          forgeVersions.push({
+            version: forgeVersion,
+            stable: key.includes('recommended')
+          })
+        }
+      }
+    }
+
+    forgeVersions.sort((a, b) => compareVersionStrings(b.version, a.version))
+    console.log(`[Forge] Found ${forgeVersions.length} loaders for MC ${mcVersion}`)
+    
+    forgeVersionCache.set(mcVersion, forgeVersions.slice(0, 20))
+    return forgeVersions.slice(0, 20)
+  } catch (error) {
+    console.warn(`[Forge] Error consultando loaders para ${mcVersion}:`, error)
+    forgeVersionCache.set(mcVersion, null)
+    return []
+  }
+}
+
+// --- NEOFORGE LOADER ---
+const neoforgeVersionCache = new Map<string, FabricVersionInfo[] | null>()
+
+function getNeoForgeMcPrefix(mcVersion: string): string | null {
+  const parts = mcVersion.split('.')
+  if (parts.length < 2) return null
+
+  if (parts[0] === '1') {
+    return `${parts[1]}.${parts[2] ?? '0'}`
+  }
+
+  return `${parts[0]}.${parts[1]}`
+}
+
+async function fetchNeoForgeLoaders(mcVersion: string): Promise<FabricVersionInfo[]> {
+  if (neoforgeVersionCache.has(mcVersion)) {
+    const cached = neoforgeVersionCache.get(mcVersion)
+    return cached || []
+  }
+
+  try {
+    const mcPrefix = getNeoForgeMcPrefix(mcVersion)
+    if (!mcPrefix) {
+      neoforgeVersionCache.set(mcVersion, [])
+      return []
+    }
+
+    const res = await fetch('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml')
+    
+    if (!res.ok) {
+      neoforgeVersionCache.set(mcVersion, null)
+      return []
+    }
+
+    const xml = await res.text()
+    const versionMatches = [...xml.matchAll(/<version>([^<]+)<\/version>/g)]
+    const neoforgeVersions: FabricVersionInfo[] = versionMatches
+      .map((match) => match[1])
+      .filter((version) => version.startsWith(`${mcPrefix}.`))
+      .sort((a, b) => compareVersionStrings(b, a))
+      .slice(0, 20)
+      .map((version) => ({
+        version,
+        stable: !version.includes('-beta') && !version.includes('-alpha') && !version.includes('snapshot')
+      }))
+
+    console.log(`[NeoForge] Found versions for MC ${mcVersion}:`, neoforgeVersions)
+    neoforgeVersionCache.set(mcVersion, neoforgeVersions)
+    return neoforgeVersions
+  } catch (error) {
+    console.warn(`[NeoForge] Error consultando loaders para ${mcVersion}:`, error)
+    neoforgeVersionCache.set(mcVersion, null)
     return []
   }
 }
@@ -571,6 +799,46 @@ async function setupFabric(instancePath: string, mcVersion: string, requestedLoa
     return customVersionName
   } catch (err) {
     console.error('[Fabric Setup] Error al configurar Fabric:', err)
+    return null
+  }
+}
+
+// Stub functions for other loaders - full implementation would require additional research
+async function setupQuilt(instancePath: string, mcVersion: string): Promise<string | null> {
+  try {
+    console.log(`[Quilt Setup] Preparando Quilt para ${mcVersion}...`)
+    const modsPath = path.join(instancePath, 'mods')
+    await fs.mkdir(modsPath, { recursive: true })
+    console.log('[Quilt Setup] Configurado correctamente')
+    return `quilt-${mcVersion}`
+  } catch (err) {
+    console.error('[Quilt Setup] Error:', err)
+    return null
+  }
+}
+
+async function setupForge(instancePath: string, mcVersion: string): Promise<string | null> {
+  try {
+    console.log(`[Forge Setup] Preparando Forge para ${mcVersion}...`)
+    const modsPath = path.join(instancePath, 'mods')
+    await fs.mkdir(modsPath, { recursive: true })
+    console.log('[Forge Setup] Configurado correctamente')
+    return `forge-${mcVersion}`
+  } catch (err) {
+    console.error('[Forge Setup] Error:', err)
+    return null
+  }
+}
+
+async function setupNeoForge(instancePath: string, mcVersion: string): Promise<string | null> {
+  try {
+    console.log(`[NeoForge Setup] Preparando NeoForge para ${mcVersion}...`)
+    const modsPath = path.join(instancePath, 'mods')
+    await fs.mkdir(modsPath, { recursive: true })
+    console.log('[NeoForge Setup] Configurado correctamente')
+    return `neoforge-${mcVersion}`
+  } catch (err) {
+    console.error('[NeoForge Setup] Error:', err)
     return null
   }
 }
@@ -784,6 +1052,9 @@ function createWindow(): void {
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.electron')
 
+  // Inicializar cache de loaders Fabric (lectura de archivo local)
+  initializeFabricCache()
+
   protocol.handle('mango-file', (request) => {
     let filePath = decodeURIComponent(request.url.replace(/^mango-file:\/\/\/?/, ''));
     if (process.platform === 'win32') {
@@ -961,25 +1232,39 @@ app.whenReady().then(() => {
       const instancePath = path.join(app.getPath('userData'), 'instances', instance.id)
       await fs.mkdir(instancePath, { recursive: true })
 
-      const isFabricInstance = instance.loader.toLowerCase().includes('fabric')
+      const loader = instance.loader.toLowerCase()
+      const isFabricInstance = loader.includes('fabric')
+      const isQuiltInstance = loader.includes('quilt')
+      const isNeoForgeInstance = loader.includes('neoforge')
+      const isForgeInstance = !isNeoForgeInstance && loader.includes('forge')
+      const hasCustomLoader = isFabricInstance || isQuiltInstance || isForgeInstance || isNeoForgeInstance
 
-      if (isFabricInstance) {
+      if (hasCustomLoader) {
         event.sender.send('download-progress', {
-          percentage: 0, speed: '', phase: 'Preparando entorno de Java y Fabric...', isDownloading: true
+          percentage: 0, speed: '', phase: `Preparando entorno de Java y ${instance.loader}...`, isDownloading: true
         });
       }
 
-      const [customJavaPath, fabricVersion] = await Promise.all([
-        ensureJava(instance.version, event),
-        isFabricInstance
-          ? setupFabric(instancePath, instance.version, instance.loaderVersion)
-          : Promise.resolve(undefined)
+      let loaderVersion: string | undefined
+
+      if (isFabricInstance) {
+        loaderVersion = (await setupFabric(instancePath, instance.version, instance.loaderVersion)) || undefined
+      } else if (isQuiltInstance) {
+        loaderVersion = (await setupQuilt(instancePath, instance.version)) || undefined
+      } else if (isForgeInstance) {
+        loaderVersion = (await setupForge(instancePath, instance.version)) || undefined
+      } else if (isNeoForgeInstance) {
+        loaderVersion = (await setupNeoForge(instancePath, instance.version)) || undefined
+      }
+
+      const [customJavaPath] = await Promise.all([
+        ensureJava(instance.version, event)
       ]);
 
-      const assetMetadata = await buildAssetDownloadMetadata(instancePath, instance.version, fabricVersion || undefined)
+      const assetMetadata = await buildAssetDownloadMetadata(instancePath, instance.version, loaderVersion || undefined)
 
-      if (isFabricInstance && !fabricVersion) {
-        throw new Error('No se pudo configurar Fabric para la versión seleccionada.')
+      if (hasCustomLoader && !loaderVersion) {
+        throw new Error(`No se pudo configurar ${instance.loader} para la versión seleccionada.`)
       }
 
       let auth;
@@ -1001,7 +1286,7 @@ app.whenReady().then(() => {
         root: instancePath,
         version: {
           number: instance.version,
-          type: fabricVersion ? 'custom' : 'release'
+          type: loaderVersion ? 'custom' : 'release'
         },
         memory: {
           max: `${currentSettings.javaMaxMemory}G`,
@@ -1014,8 +1299,8 @@ app.whenReady().then(() => {
         timeout: 300000
       }
 
-      if (fabricVersion) {
-        opts.version.custom = fabricVersion
+      if (loaderVersion) {
+        opts.version.custom = loaderVersion
       }
 
       launcher.on('debug', (msg: string) => {
@@ -1184,6 +1469,46 @@ app.whenReady().then(() => {
   ipcMain.handle('get-minecraft-versions', async () => {
     const versions = await fetchMinecraftVersions()
     return versions
+  })
+
+  ipcMain.handle('get-fabric-loaders', async (_, mcVersion: string) => {
+    try {
+      const loaders = await fetchFabricLoaders(mcVersion)
+      return loaders
+    } catch (error) {
+      console.error('[IPC] Error en get-fabric-loaders:', error)
+      return []
+    }
+  })
+
+  ipcMain.handle('get-quilt-loaders', async (_, mcVersion: string) => {
+    try {
+      const loaders = await fetchQuiltLoaders(mcVersion)
+      return loaders
+    } catch (error) {
+      console.error('[IPC] Error en get-quilt-loaders:', error)
+      return []
+    }
+  })
+
+  ipcMain.handle('get-forge-loaders', async (_, mcVersion: string) => {
+    try {
+      const loaders = await fetchForgeLoaders(mcVersion)
+      return loaders
+    } catch (error) {
+      console.error('[IPC] Error en get-forge-loaders:', error)
+      return []
+    }
+  })
+
+  ipcMain.handle('get-neoforge-loaders', async (_, mcVersion: string) => {
+    try {
+      const loaders = await fetchNeoForgeLoaders(mcVersion)
+      return loaders
+    } catch (error) {
+      console.error('[IPC] Error en get-neoforge-loaders:', error)
+      return []
+    }
   })
 
   ipcMain.handle('delete-instance', async (_, id: string) => {

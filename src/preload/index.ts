@@ -2,19 +2,24 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
 interface DownloadProgressData { percentage: number; speed: string; phase?: string; isDownloading?: boolean; downloadFile?: string; assetsCompleted?: number; assetsTotal?: number; assetsRemaining?: number; remainingBytes?: number; totalBytes?: number }
-interface MinecraftInstance { id: string; name: string; version: string; loader: string; playtime: number; icon: string }
-interface CreateInstanceData { name: string; version: string; loader?: string; icon?: string }
+interface MinecraftInstance { id: string; name: string; version: string; loader: string; loaderVersion?: string; playtime: number; icon: string }
+interface CreateInstanceData { name: string; version: string; loader?: string; loaderVersion?: string; icon?: string }
 interface AppSettings { javaMinMemory: string; javaMaxMemory: string; theme: string; autoUpdate: boolean }
 interface UserAccount { type: 'microsoft' | 'offline' | 'premium'; username: string; uuid: string; access_token?: string; client_token?: string; profile?: any }
 interface AuthData { selectedId: string | null; accounts: UserAccount[] }
 interface ScreenshotData { name: string; path: string; url: string; date: number }
 interface CleanLogsResult { success: boolean; mbFreed: number; message: string }
+interface FabricLoaderInfo { version: string; stable: boolean }
 
 const api = {
   launchInstance: (instance: MinecraftInstance): void => { ipcRenderer.send('launch-instance', instance) },
   getInstances: async (): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('get-instances') },
   createInstance: async (data: CreateInstanceData): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('create-instance', data) },
   getMinecraftVersions: async (): Promise<string[]> => { return await ipcRenderer.invoke('get-minecraft-versions') },
+  getFabricLoaders: async (mcVersion: string): Promise<FabricLoaderInfo[]> => { return await ipcRenderer.invoke('get-fabric-loaders', mcVersion) },
+  getQuiltLoaders: async (mcVersion: string): Promise<FabricLoaderInfo[]> => { return await ipcRenderer.invoke('get-quilt-loaders', mcVersion) },
+  getForgeLoaders: async (mcVersion: string): Promise<FabricLoaderInfo[]> => { return await ipcRenderer.invoke('get-forge-loaders', mcVersion) },
+  getNeoForgeLoaders: async (mcVersion: string): Promise<FabricLoaderInfo[]> => { return await ipcRenderer.invoke('get-neoforge-loaders', mcVersion) },
   deleteInstance: async (id: string): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('delete-instance', id) },
   onDownloadProgress: (callback: (data: DownloadProgressData) => void): void => { ipcRenderer.on('download-progress', (_, data) => { callback(data) }) },
   getSettings: async (): Promise<AppSettings> => { return await ipcRenderer.invoke('get-settings') },

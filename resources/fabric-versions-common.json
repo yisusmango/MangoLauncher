@@ -1,0 +1,62 @@
+{
+  "1.20.1": [
+    {"version": "0.16.5", "stable": true},
+    {"version": "0.16.4", "stable": true},
+    {"version": "0.16.3", "stable": true},
+    {"version": "0.16.2", "stable": true},
+    {"version": "0.15.11", "stable": false}
+  ],
+  "1.20": [
+    {"version": "0.16.5", "stable": true},
+    {"version": "0.16.4", "stable": true},
+    {"version": "0.16.3", "stable": true}
+  ],
+  "1.19.2": [
+    {"version": "0.15.11", "stable": true},
+    {"version": "0.15.10", "stable": true},
+    {"version": "0.15.9", "stable": true},
+    {"version": "0.14.22", "stable": false}
+  ],
+  "1.19.1": [
+    {"version": "0.15.11", "stable": true},
+    {"version": "0.15.10", "stable": true},
+    {"version": "0.15.9", "stable": true}
+  ],
+  "1.19": [
+    {"version": "0.15.11", "stable": true},
+    {"version": "0.15.10", "stable": true},
+    {"version": "0.15.9", "stable": true}
+  ],
+  "1.18.2": [
+    {"version": "0.14.22", "stable": true},
+    {"version": "0.14.21", "stable": true},
+    {"version": "0.14.20", "stable": true},
+    {"version": "0.13.3", "stable": false}
+  ],
+  "1.18.1": [
+    {"version": "0.14.22", "stable": true},
+    {"version": "0.14.21", "stable": true},
+    {"version": "0.14.20", "stable": true}
+  ],
+  "1.18": [
+    {"version": "0.14.22", "stable": true},
+    {"version": "0.14.21", "stable": true},
+    {"version": "0.14.20", "stable": true}
+  ],
+  "1.17.1": [
+    {"version": "0.13.3", "stable": true},
+    {"version": "0.13.2", "stable": true},
+    {"version": "0.13.1", "stable": true}
+  ],
+  "1.17": [
+    {"version": "0.13.3", "stable": true},
+    {"version": "0.13.2", "stable": true},
+    {"version": "0.13.1", "stable": true}
+  ],
+  "1.16.5": [
+    {"version": "0.11.7", "stable": true},
+    {"version": "0.11.6", "stable": true},
+    {"version": "0.11.5", "stable": true},
+    {"version": "0.10.2", "stable": false}
+  ]
+}
