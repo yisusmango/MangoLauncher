@@ -1,4 +1,11 @@
 import { useEffect, useState } from 'react'
+import {
+  DEFAULT_INSTANCE_ICON,
+  PRESET_INSTANCE_ICONS,
+  getInstanceIconText,
+  resolvePresetInstanceIcon,
+  resolveInstanceIconSource
+} from '../../utils/instanceIcons'
 
 interface CreateInstanceFormData {
   name: string
@@ -164,6 +171,11 @@ function CreateInstanceWindow(): React.JSX.Element {
   const [isLoadingModpackVersions, setIsLoadingModpackVersions] = useState(false)
   const [isInstallingModpack, setIsInstallingModpack] = useState(false)
   const [modpackError, setModpackError] = useState<string | null>(null)
+  const [selectedIcon, setSelectedIcon] = useState<string>(DEFAULT_INSTANCE_ICON)
+  const [isIconPickerOpen, setIsIconPickerOpen] = useState(false)
+  const [pickerSelectedIcon, setPickerSelectedIcon] = useState<string>(DEFAULT_INSTANCE_ICON)
+  const [iconSearch, setIconSearch] = useState('')
+  const [isPickingIconFile, setIsPickingIconFile] = useState(false)
 
   const filteredVersions = versions.filter((version) => {
     return version.type === selectedVersionFilter && version.id.toLowerCase().includes(versionSearch.trim().toLowerCase())
@@ -174,10 +186,20 @@ function CreateInstanceWindow(): React.JSX.Element {
   )
 
   const selectedLoaderOption = LOADER_OPTIONS.find((option) => option.id === formData.loader) ?? LOADER_OPTIONS[0]
-  const selectedVersionInfo = versions.find((version) => version.id === formData.version)
   const hasVisibleSelectedVersion = filteredVersions.some((version) => version.id === formData.version)
   const currentSourceLabel = SOURCE_ITEMS.find((item) => item.id === activeSource)?.label ?? 'Custom'
   const selectedModpackVersion = modpackVersions.find((entry) => entry.id === selectedModpackVersionId) ?? null
+  const selectedIconSource = resolveInstanceIconSource(selectedIcon)
+  const pickerSelectedIconSource = resolveInstanceIconSource(pickerSelectedIcon)
+  const pickerSelectedPresetIcon = resolvePresetInstanceIcon(pickerSelectedIcon)
+  const filteredPresetIcons = PRESET_INSTANCE_ICONS.filter((entry) => {
+    const search = iconSearch.trim().toLowerCase()
+    if (!search) return true
+    return (
+      entry.label.toLowerCase().includes(search) ||
+      entry.keywords.some((keyword) => keyword.toLowerCase().includes(search))
+    )
+  })
 
   const loadVersions = async (): Promise<void> => {
     setIsLoadingVersions(true)
@@ -321,8 +343,45 @@ function CreateInstanceWindow(): React.JSX.Element {
     void loadModpackVersions(selectedModpack.project_id)
   }, [activeSource, selectedModpack?.project_id])
 
+  useEffect(() => {
+    if (!isIconPickerOpen) return
+    setPickerSelectedIcon(selectedIcon)
+  }, [isIconPickerOpen, selectedIcon])
+
   const handleCancel = (): void => {
     window.api.closeCreateInstanceWindow()
+  }
+
+  const handleOpenIconPicker = (): void => {
+    setPickerSelectedIcon(selectedIcon)
+    setIsIconPickerOpen(true)
+  }
+
+  const handleCloseIconPicker = (): void => {
+    setPickerSelectedIcon(selectedIcon)
+    setIsIconPickerOpen(false)
+  }
+
+  const handleApplyIconPicker = (): void => {
+    setSelectedIcon(pickerSelectedIcon)
+    setIsIconPickerOpen(false)
+    setActionMessage({ tone: 'success', text: 'Icono de la instancia actualizado.' })
+  }
+
+  const handlePickCustomIcon = async (): Promise<void> => {
+    setIsPickingIconFile(true)
+
+    try {
+      const iconUrl = await window.api.selectInstanceIcon()
+      if (!iconUrl) return
+
+      setPickerSelectedIcon(iconUrl)
+    } catch (error) {
+      console.error('Error seleccionando icono:', error)
+      setActionMessage({ tone: 'error', text: 'No se pudo cargar la imagen para el icono.' })
+    } finally {
+      setIsPickingIconFile(false)
+    }
   }
 
   const handleLoaderSelect = (loaderId: string): void => {
@@ -421,7 +480,7 @@ function CreateInstanceWindow(): React.JSX.Element {
         projectId: selectedModpack.project_id,
         versionId: selectedModpackVersionId,
         name: formData.name.trim() || selectedModpack.title,
-        icon: '📦'
+        icon: selectedIcon
       })
 
       setActionMessage({
@@ -475,7 +534,7 @@ function CreateInstanceWindow(): React.JSX.Element {
           version: formData.version,
           loader: formData.loader,
           loaderVersion: formData.loader !== 'Vanilla' ? formData.loaderVersion : undefined,
-          icon: selectedVersionInfo?.type === 'snapshot' ? '🧪' : '📦'
+          icon: selectedIcon
         })
 
         setActionMessage({
@@ -490,7 +549,7 @@ function CreateInstanceWindow(): React.JSX.Element {
         version: formData.version,
         loader: formData.loader,
         loaderVersion: formData.loader !== 'Vanilla' ? formData.loaderVersion : undefined,
-        icon: selectedVersionInfo?.type === 'snapshot' ? '🧪' : '📦'
+        icon: selectedIcon
       })
     } catch (error) {
       console.error('Error creando o importando instancia:', error)
@@ -529,15 +588,15 @@ function CreateInstanceWindow(): React.JSX.Element {
       : 'border-amber-300/20 bg-amber-500/10 text-amber-50'
 
   const renderVersionBrowser = (title: string, sideNote?: string): React.JSX.Element => (
-    <div className="border border-white/6 bg-[#1c1f25]/90 rounded-2xl h-[340px] max-h-[46vh] min-h-[260px] shrink-0 flex flex-col shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
-      <div className="px-4 py-3 border-b border-white/5 bg-[linear-gradient(180deg,rgba(255,255,255,0.03),transparent)]">
-        <div className="text-sm font-semibold text-zinc-100">{title}</div>
-        {sideNote && <div className="text-xs text-zinc-500 mt-1">{sideNote}</div>}
+    <div className="flex h-[340px] max-h-[46vh] min-h-[260px] shrink-0 flex-col rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
+      <div className="border-b border-[color:var(--app-border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.03),transparent)] px-4 py-3">
+        <div className="text-sm font-semibold text-[var(--app-text)]">{title}</div>
+        {sideNote && <div className="mt-1 text-xs text-[var(--app-subtle)]">{sideNote}</div>}
       </div>
 
       <div className="flex-1 min-h-0 flex">
         <div className="flex-1 min-w-0 flex flex-col p-3">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wide text-zinc-400 pb-2">
+          <div className="flex items-center justify-between pb-2 text-xs uppercase tracking-wide text-[var(--app-muted)]">
             <span>Version</span>
             <div className="grid grid-cols-[100px_80px] gap-3 pr-4">
               <span>Canal</span>
@@ -545,11 +604,11 @@ function CreateInstanceWindow(): React.JSX.Element {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 border border-white/6 rounded-xl bg-[#101216]/85 overflow-y-auto custom-scrollbar">
+          <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)]">
             {isLoadingVersions ? (
-              <div className="h-full flex items-center justify-center text-sm text-zinc-500">Cargando versiones...</div>
+              <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">Cargando versiones...</div>
             ) : filteredVersions.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-sm text-zinc-500">No se encontraron versiones.</div>
+              <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">No se encontraron versiones.</div>
             ) : (
               filteredVersions.map((version) => {
                 const isSelected = formData.version === version.id
@@ -561,14 +620,14 @@ function CreateInstanceWindow(): React.JSX.Element {
                     className={`w-full grid grid-cols-[minmax(0,1fr)_100px_80px] gap-3 px-3 py-1.5 text-sm text-left border-b border-black/20 transition-colors ${
                       isSelected
                         ? 'bg-[linear-gradient(90deg,#f59e0b_0%,#fb923c_100%)] text-[#1c150b]'
-                        : 'bg-transparent text-zinc-200 hover:bg-white/5'
+                        : 'bg-transparent text-[var(--app-text)] hover:bg-[var(--app-surface-3)]'
                     }`}
                   >
                     <span className="truncate">{version.id}</span>
-                    <span className={isSelected ? 'text-[#2a1908]' : 'text-zinc-400'}>
+                    <span className={isSelected ? 'text-[#2a1908]' : 'text-[var(--app-muted)]'}>
                       {formatVersionType(version.type)}
                     </span>
-                    <span className={isSelected ? 'text-[#2a1908]' : 'text-zinc-400'}>
+                    <span className={isSelected ? 'text-[#2a1908]' : 'text-[var(--app-muted)]'}>
                       {formatReleaseDate(version.releaseTime)}
                     </span>
                   </button>
@@ -583,22 +642,22 @@ function CreateInstanceWindow(): React.JSX.Element {
               value={versionSearch}
               onChange={(e) => setVersionSearch(e.target.value)}
               placeholder="Buscar version"
-              className="flex-1 h-9 px-3 bg-[#101216] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 rounded-lg"
+              className="h-9 flex-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-amber-400 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => void loadVersions()}
-              className="h-9 px-4 bg-[#1f2937] border border-white/10 text-sm text-zinc-100 hover:bg-[#273244] rounded-lg transition-colors"
+              className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)]"
             >
               Refresh
             </button>
           </div>
         </div>
 
-        <aside className="w-44 border-l border-white/5 bg-[#161a20] p-3 flex flex-col gap-3">
-          <div className="text-xs uppercase tracking-wide text-zinc-400">Tipo de version</div>
+        <aside className="flex w-44 flex-col gap-3 border-l border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-3">
+          <div className="text-xs uppercase tracking-wide text-[var(--app-muted)]">Tipo de version</div>
           <div className="space-y-2 text-sm">
-            <label className="flex items-center gap-2 text-zinc-200">
+            <label className="flex items-center gap-2 text-[var(--app-text)]">
               <input
                 type="radio"
                 name="minecraft-version-filter"
@@ -608,7 +667,7 @@ function CreateInstanceWindow(): React.JSX.Element {
               />
               Releases
             </label>
-            <label className="flex items-center gap-2 text-zinc-200">
+            <label className="flex items-center gap-2 text-[var(--app-text)]">
               <input
                 type="radio"
                 name="minecraft-version-filter"
@@ -618,7 +677,7 @@ function CreateInstanceWindow(): React.JSX.Element {
               />
               Snapshots
             </label>
-            <label className="flex items-center gap-2 text-zinc-200">
+            <label className="flex items-center gap-2 text-[var(--app-text)]">
               <input
                 type="radio"
                 name="minecraft-version-filter"
@@ -628,7 +687,7 @@ function CreateInstanceWindow(): React.JSX.Element {
               />
               Betas
             </label>
-            <label className="flex items-center gap-2 text-zinc-200">
+            <label className="flex items-center gap-2 text-[var(--app-text)]">
               <input
                 type="radio"
                 name="minecraft-version-filter"
@@ -640,7 +699,7 @@ function CreateInstanceWindow(): React.JSX.Element {
             </label>
           </div>
           {activeSource === 'Import' && (
-            <div className="pt-3 border-t border-white/5 text-xs leading-6 text-zinc-500">
+            <div className="border-t border-[color:var(--app-border)] pt-3 text-xs leading-6 text-[var(--app-subtle)]">
               Elige la version base con la que Mango recreara la parte descargable de la instancia importada.
             </div>
           )}
@@ -650,25 +709,25 @@ function CreateInstanceWindow(): React.JSX.Element {
   )
 
   const renderLoaderBrowser = (): React.JSX.Element => (
-    <div className="border border-white/6 bg-[#1c1f25]/90 rounded-2xl h-[320px] max-h-[42vh] min-h-[220px] shrink-0 flex min-w-0 overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
+    <div className="flex h-[320px] min-h-[220px] min-w-0 shrink-0 overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
       <div className="flex-1 min-w-0 min-h-0 flex flex-col p-3">
         <div className="flex items-center justify-between pb-2">
           <div>
-            <div className="text-sm font-semibold text-zinc-100">
+            <div className="text-sm font-semibold text-[var(--app-text)]">
               {formData.loader === 'Vanilla' ? 'Mod Loader' : `${formData.loader} para ${formData.version}`}
             </div>
-            <div className="text-xs text-zinc-500 mt-1">
+            <div className="mt-1 text-xs text-[var(--app-subtle)]">
               {formData.loader === 'Vanilla'
                 ? 'Selecciona un mod loader en la barra lateral para ver sus versiones.'
                 : selectedLoaderOption.description}
             </div>
           </div>
           {formData.loader !== 'Vanilla' && (
-            <div className="text-xs text-zinc-500">{filteredLoaderVersions.length} versiones mostradas</div>
+            <div className="text-xs text-[var(--app-subtle)]">{filteredLoaderVersions.length} versiones mostradas</div>
           )}
         </div>
 
-        <div className="flex-1 min-h-0 border border-white/6 rounded-xl bg-[#101216]/85 overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-hidden rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)]">
           {formData.loader === 'Vanilla' ? (
             <div className="h-full flex items-center justify-center p-6">
               <div className="px-6 py-4 bg-[linear-gradient(135deg,#fff7ed_0%,#ffedd5_100%)] text-[#7c2d12] rounded-2xl shadow text-2xl font-semibold border border-amber-200/70">
@@ -676,16 +735,16 @@ function CreateInstanceWindow(): React.JSX.Element {
               </div>
             </div>
           ) : isLoadingLoaderVersions ? (
-            <div className="h-full flex items-center justify-center text-sm text-zinc-500">
+            <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">
               Buscando versiones compatibles...
             </div>
           ) : filteredLoaderVersions.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-sm text-zinc-500 px-6 text-center">
+            <div className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--app-subtle)]">
               No hay versiones de {formData.loader} compatibles con Minecraft {formData.version}.
             </div>
           ) : (
             <div className="h-full overflow-y-auto custom-scrollbar">
-              <div className="grid grid-cols-[minmax(0,1fr)_110px_90px] gap-3 px-3 py-2 border-b border-white/5 text-xs uppercase tracking-wide text-zinc-400 bg-[#181c22] sticky top-0 z-10">
+              <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_110px_90px] gap-3 border-b border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-2 text-xs uppercase tracking-wide text-[var(--app-muted)]">
                 <span>Loader version</span>
                 <span>Compat.</span>
                 <span>Estado</span>
@@ -700,12 +759,12 @@ function CreateInstanceWindow(): React.JSX.Element {
                     className={`w-full grid grid-cols-[minmax(0,1fr)_110px_90px] gap-3 px-3 py-1.5 text-sm text-left border-b border-black/20 transition-colors ${
                       isSelected
                         ? 'bg-[linear-gradient(90deg,#22c55e_0%,#14b8a6_100%)] text-[#081612]'
-                        : 'bg-transparent text-zinc-200 hover:bg-white/5'
+                        : 'bg-transparent text-[var(--app-text)] hover:bg-[var(--app-surface-3)]'
                     }`}
                   >
                     <span className="truncate">{loaderVersion.version}</span>
-                    <span className={isSelected ? 'text-[#08201a]' : 'text-zinc-400'}>MC {formData.version}</span>
-                    <span className={isSelected ? 'text-[#08201a]' : 'text-zinc-400'}>
+                    <span className={isSelected ? 'text-[#08201a]' : 'text-[var(--app-muted)]'}>MC {formData.version}</span>
+                    <span className={isSelected ? 'text-[#08201a]' : 'text-[var(--app-muted)]'}>
                       {loaderVersion.stable ? 'stable' : 'beta'}
                     </span>
                   </button>
@@ -722,21 +781,21 @@ function CreateInstanceWindow(): React.JSX.Element {
             onChange={(e) => setLoaderSearch(e.target.value)}
             placeholder="Buscar loader"
             disabled={formData.loader === 'Vanilla'}
-            className="flex-1 h-9 px-3 bg-[#101216] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-teal-400 rounded-lg disabled:opacity-50"
+            className="h-9 flex-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-teal-400 focus:outline-none disabled:opacity-50"
           />
           <button
             type="button"
             disabled={formData.loader === 'Vanilla'}
             onClick={() => void loadLoaderVersions(formData.loader, formData.version)}
-            className="h-9 px-4 bg-[#1f2937] border border-white/10 text-sm text-zinc-100 hover:bg-[#273244] rounded-lg transition-colors disabled:opacity-50"
+            className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)] disabled:opacity-50"
           >
             Refresh
           </button>
         </div>
       </div>
 
-      <aside className="w-52 min-h-0 border-l border-white/5 bg-[#161a20] p-3 flex flex-col">
-        <div className="text-sm font-semibold text-zinc-100 mb-3">Mod Loader</div>
+      <aside className="flex min-h-0 w-52 flex-col border-l border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-3">
+        <div className="mb-3 text-sm font-semibold text-[var(--app-text)]">Mod Loader</div>
         <div className="space-y-1.5">
           {LOADER_OPTIONS.map((option) => {
             const isSelected = formData.loader === option.id
@@ -748,12 +807,12 @@ function CreateInstanceWindow(): React.JSX.Element {
                 className={`w-full flex items-center gap-3 px-3 py-2.5 text-left rounded-xl border transition-colors ${
                   isSelected
                     ? 'bg-[linear-gradient(180deg,rgba(251,146,60,0.16),rgba(245,158,11,0.08))] border-amber-400/50 shadow-[0_8px_24px_rgba(249,115,22,0.12)]'
-                    : 'bg-transparent border-transparent hover:bg-white/5 hover:border-white/10'
+                    : 'bg-transparent border-transparent hover:bg-[var(--app-surface-3)] hover:border-[color:var(--app-border)]'
                 }`}
               >
                 <span className={`w-3 h-3 rounded-full border border-black/50 shrink-0 ${option.accent}`}></span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block text-sm font-medium ${isSelected ? 'text-white' : 'text-zinc-200'}`}>
+                  <span className={`block text-sm font-medium ${isSelected ? 'text-white' : 'text-[var(--app-text)]'}`}>
                     {option.label}
                   </span>
                 </span>
@@ -774,11 +833,11 @@ function CreateInstanceWindow(): React.JSX.Element {
 
   const renderImportView = (): React.JSX.Element => (
     <>
-      <div className="border border-white/6 bg-[#1c1f25]/90 rounded-2xl p-4 shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
+      <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4 shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="text-sm font-semibold text-zinc-100">Importar contenido local</div>
-            <div className="text-sm text-zinc-500 mt-1">
+            <div className="text-sm font-semibold text-[var(--app-text)]">Importar contenido local</div>
+            <div className="mt-1 text-sm text-[var(--app-subtle)]">
               Mango copiara mods, mundos, packs y configuracion util desde una carpeta existente.
             </div>
           </div>
@@ -792,39 +851,39 @@ function CreateInstanceWindow(): React.JSX.Element {
           </button>
         </div>
 
-        <div className="mt-4 rounded-2xl border border-white/6 bg-[#111319] p-4">
-          {importSource ? (
-            <div className="space-y-4">
-              <div>
-                <div className="text-xs uppercase tracking-wide text-zinc-500">Origen</div>
-                <div className="text-sm text-zinc-100 mt-1 break-all">{importSource.sourcePath}</div>
-              </div>
+          <div className="mt-4 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-4">
+            {importSource ? (
+              <div className="space-y-4">
+                <div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--app-subtle)]">Origen</div>
+                  <div className="mt-1 break-all text-sm text-[var(--app-text)]">{importSource.sourcePath}</div>
+                </div>
 
-              <div className="grid grid-cols-5 gap-3">
-                <div className="rounded-xl border border-white/6 bg-[#171a20] px-3 py-3">
-                  <div className="text-xs text-zinc-500">Mods</div>
-                  <div className="text-lg font-semibold text-zinc-100 mt-1">{importSource.contentCounts.mods}</div>
+                <div className="grid grid-cols-5 gap-3">
+                  <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-3">
+                    <div className="text-xs text-[var(--app-subtle)]">Mods</div>
+                    <div className="mt-1 text-lg font-semibold text-[var(--app-text)]">{importSource.contentCounts.mods}</div>
+                  </div>
+                  <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-3">
+                    <div className="text-xs text-[var(--app-subtle)]">Mundos</div>
+                    <div className="mt-1 text-lg font-semibold text-[var(--app-text)]">{importSource.contentCounts.worlds}</div>
+                  </div>
+                  <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-3">
+                    <div className="text-xs text-[var(--app-subtle)]">Resourcepacks</div>
+                    <div className="mt-1 text-lg font-semibold text-[var(--app-text)]">{importSource.contentCounts.resourcepacks}</div>
+                  </div>
+                  <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-3">
+                    <div className="text-xs text-[var(--app-subtle)]">Shaderpacks</div>
+                    <div className="mt-1 text-lg font-semibold text-[var(--app-text)]">{importSource.contentCounts.shaderpacks}</div>
+                  </div>
+                  <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-3">
+                    <div className="text-xs text-[var(--app-subtle)]">Screenshots</div>
+                    <div className="mt-1 text-lg font-semibold text-[var(--app-text)]">{importSource.contentCounts.screenshots}</div>
+                  </div>
                 </div>
-                <div className="rounded-xl border border-white/6 bg-[#171a20] px-3 py-3">
-                  <div className="text-xs text-zinc-500">Mundos</div>
-                  <div className="text-lg font-semibold text-zinc-100 mt-1">{importSource.contentCounts.worlds}</div>
-                </div>
-                <div className="rounded-xl border border-white/6 bg-[#171a20] px-3 py-3">
-                  <div className="text-xs text-zinc-500">Resourcepacks</div>
-                  <div className="text-lg font-semibold text-zinc-100 mt-1">{importSource.contentCounts.resourcepacks}</div>
-                </div>
-                <div className="rounded-xl border border-white/6 bg-[#171a20] px-3 py-3">
-                  <div className="text-xs text-zinc-500">Shaderpacks</div>
-                  <div className="text-lg font-semibold text-zinc-100 mt-1">{importSource.contentCounts.shaderpacks}</div>
-                </div>
-                <div className="rounded-xl border border-white/6 bg-[#171a20] px-3 py-3">
-                  <div className="text-xs text-zinc-500">Screenshots</div>
-                  <div className="text-lg font-semibold text-zinc-100 mt-1">{importSource.contentCounts.screenshots}</div>
-                </div>
-              </div>
 
               <div className="flex flex-wrap gap-2">
-                <span className="px-3 py-1 rounded-full bg-white/5 text-xs text-zinc-300">
+                <span className="rounded-full bg-[var(--app-surface-3)] px-3 py-1 text-xs text-[var(--app-muted)]">
                   Nombre sugerido: {importSource.suggestedName}
                 </span>
                 {importSource.detectedVersion && (
@@ -840,14 +899,14 @@ function CreateInstanceWindow(): React.JSX.Element {
                 )}
               </div>
 
-              <div className="text-xs leading-6 text-zinc-500">
-                Se importaran carpetas utiles como <span className="text-zinc-300">mods</span>, <span className="text-zinc-300">config</span>, <span className="text-zinc-300">saves</span>, <span className="text-zinc-300">resourcepacks</span>, <span className="text-zinc-300">shaderpacks</span> y algunos archivos clave del perfil.
+              <div className="text-xs leading-6 text-[var(--app-subtle)]">
+                Se importaran carpetas utiles como <span className="text-[var(--app-text)]">mods</span>, <span className="text-[var(--app-text)]">config</span>, <span className="text-[var(--app-text)]">saves</span>, <span className="text-[var(--app-text)]">resourcepacks</span>, <span className="text-[var(--app-text)]">shaderpacks</span> y algunos archivos clave del perfil.
               </div>
             </div>
           ) : (
             <div className="py-10 text-center">
-              <div className="text-lg font-semibold text-zinc-100">Selecciona una carpeta para empezar</div>
-              <div className="text-sm text-zinc-500 mt-2">
+              <div className="text-lg font-semibold text-[var(--app-text)]">Selecciona una carpeta para empezar</div>
+              <div className="mt-2 text-sm text-[var(--app-subtle)]">
                 Funciona muy bien con instancias de Prism, MultiMC o una carpeta local preparada por ti.
               </div>
             </div>
@@ -861,10 +920,10 @@ function CreateInstanceWindow(): React.JSX.Element {
   )
 
   const renderModpacksView = (): React.JSX.Element => (
-    <div className="border border-white/6 bg-[#1c1f25]/90 rounded-2xl min-h-[520px] flex min-w-0 overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
-      <div className="w-[380px] border-r border-white/5 bg-[#171a20] p-4 flex flex-col min-h-0">
-        <div className="text-sm font-semibold text-zinc-100">Explorar modpacks</div>
-        <div className="text-xs text-zinc-500 mt-1">
+    <div className="flex min-h-[520px] min-w-0 overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
+      <div className="flex min-h-0 w-[380px] flex-col border-r border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-4">
+        <div className="text-sm font-semibold text-[var(--app-text)]">Explorar modpacks</div>
+        <div className="mt-1 text-xs text-[var(--app-subtle)]">
           Busca packs de Modrinth e instalalos directo como nueva instancia.
         </div>
 
@@ -1095,34 +1154,206 @@ function CreateInstanceWindow(): React.JSX.Element {
     </div>
   )
 
+  const renderIconPicker = (): React.JSX.Element | null => {
+    if (!isIconPickerOpen) return null
+    return (
+      <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-5 backdrop-blur-md">
+        <div className="flex max-h-[calc(100vh-40px)] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-[color:var(--app-border)] bg-[linear-gradient(180deg,var(--app-surface)_0%,var(--app-bg)_100%)] shadow-[0_32px_90px_rgba(0,0,0,0.5)]">
+          <div className="flex items-center justify-between border-b border-[color:var(--app-border)] px-6 py-4">
+            <div>
+              <div className="text-lg font-semibold text-[var(--app-text)]">Elegir icono de la instancia</div>
+              <div className="mt-1 text-sm text-[var(--app-subtle)]">
+                Usa presets, sube una imagen o busca iconos transparentes desde la web.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleCloseIconPicker}
+              className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 text-sm text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]"
+            >
+              Cerrar
+            </button>
+          </div>
+
+          <div className="grid min-h-0 flex-1 gap-6 overflow-hidden p-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+            <div className="space-y-4 overflow-y-auto pr-1 custom-scrollbar">
+              <div className="rounded-[24px] border border-[color:var(--app-border)] bg-[linear-gradient(180deg,var(--app-surface-2)_0%,var(--app-surface)_100%)] p-5">
+                <div className="text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">Vista previa</div>
+                <div className="mt-4 rounded-[24px] border border-[color:var(--app-border)] bg-[radial-gradient(circle_at_top_left,var(--app-accent-haze),transparent_55%),var(--app-surface)] p-5">
+                  <div className="flex items-center gap-4">
+                    <div
+                      className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-[22px] border border-[color:var(--app-border-soft)] bg-[linear-gradient(135deg,#fff7ed_0%,#f8fafc_100%)] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]"
+                      style={
+                        pickerSelectedIconSource
+                          ? {
+                              backgroundImage: `url("${pickerSelectedIconSource}")`,
+                              backgroundPosition: 'center',
+                              backgroundRepeat: 'no-repeat',
+                              backgroundSize: '82%'
+                            }
+                          : undefined
+                      }
+                    >
+                      {pickerSelectedIconSource ? (
+                        <img
+                          src={pickerSelectedIconSource}
+                          alt={pickerSelectedPresetIcon?.label ?? 'Icono de la instancia'}
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-4xl">{getInstanceIconText(pickerSelectedIcon) || '📦'}</span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[var(--app-text)]">Icono actual</div>
+                      <div className="mt-1 text-sm leading-6 text-[var(--app-subtle)]">
+                        {pickerSelectedPresetIcon?.label ?? 'Este icono se vera en tu lista de instancias y en otras vistas del launcher.'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handlePickCustomIcon()}
+                disabled={isPickingIconFile}
+                className="w-full rounded-2xl border border-amber-300/25 bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] px-4 py-3 text-sm font-semibold text-white transition-all hover:translate-y-[-1px] hover:brightness-110 disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:brightness-100"
+              >
+                {isPickingIconFile ? 'Abriendo selector...' : 'Subir imagen propia'}
+              </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPickerSelectedIcon(DEFAULT_INSTANCE_ICON)}
+                  className="w-full rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-3 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)]"
+                >
+                  Restablecer icono por defecto
+              </button>
+
+              <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-4 text-sm leading-6 text-[var(--app-subtle)]">
+                Usa un preset de Minecraft o sube tu propia imagen desde tu PC. Cuando elijas una, se aplicara tambien en la lista de instancias.
+              </div>
+            </div>
+
+            <div className="flex min-w-0 min-h-0 flex-col">
+              <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-1.5">
+                <div className="rounded-xl bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] px-4 py-2 text-sm font-medium text-white shadow-[0_12px_24px_rgba(249,115,22,0.24)]">
+                  Presets Minecraft
+                </div>
+              </div>
+
+              <div className="mt-4 flex min-h-0 flex-1 flex-col rounded-[24px] border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-4">
+                <input
+                  type="text"
+                  value={iconSearch}
+                  onChange={(e) => setIconSearch(e.target.value)}
+                  placeholder="Buscar presets, por ejemplo: pico, creeper, cofre..."
+                  className="h-11 w-full rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-amber-400 focus:outline-none"
+                />
+
+                <div className="mt-4 grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto pr-1 custom-scrollbar sm:grid-cols-3">
+                  {filteredPresetIcons.map((entry) => {
+                    const value = `preset:${entry.id}`
+                    const isActive = pickerSelectedIcon === value
+
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => setPickerSelectedIcon(value)}
+                        className={`rounded-2xl border p-4 text-left transition-all ${
+                          isActive
+                            ? 'border-amber-300/40 bg-[linear-gradient(180deg,var(--app-accent-soft),transparent)] shadow-[0_16px_34px_var(--app-glow)]'
+                            : 'border-[color:var(--app-border)] bg-[var(--app-surface)] hover:bg-[var(--app-surface-3)]'
+                        }`}
+                      >
+                        <div className="flex h-24 items-center justify-center rounded-2xl border border-[color:var(--app-border-soft)] bg-[linear-gradient(135deg,#fff7ed_0%,#f8fafc_100%)] p-3">
+                          <img src={entry.src} alt={entry.label} className="h-full w-full object-contain" />
+                        </div>
+                        <div className="mt-3 text-sm font-semibold text-[var(--app-text)]">{entry.label}</div>
+                        {isActive && (
+                          <div className="mt-2 text-[11px] font-semibold text-amber-300">Seleccionado</div>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-6 py-4">
+            <div className="text-sm text-[var(--app-subtle)]">
+              Elige un preset o sube tu propia imagen. Cuando te guste la vista previa, confirma el cambio.
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleCloseIconPicker}
+                className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 py-2.5 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-2)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyIconPicker}
+                className="rounded-xl border border-amber-300/25 bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110"
+              >
+                Usar icono seleccionado
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <form
       onSubmit={handlePrimaryAction}
-      className="w-full h-full flex flex-col bg-[#17181c] text-zinc-100 overflow-hidden select-none"
+      className="relative flex h-full w-full select-none flex-col overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]"
     >
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 bg-[linear-gradient(90deg,#1d2228_0%,#20252d_52%,#1a1d23_100%)] drag-region">
-        <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+      <div className="drag-region flex items-center justify-between border-b border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-[var(--app-text)]">
           <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.55)]"></span>
           Nueva Instancia
         </div>
         <button
           type="button"
           onClick={handleCancel}
-          className="no-drag px-2 py-1 text-zinc-400 hover:text-white hover:bg-white/5 transition-colors rounded-sm"
+          className="no-drag rounded-sm px-2 py-1 text-[var(--app-subtle)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
         >
           ×
         </button>
       </div>
 
       <div className="flex flex-1 min-h-0">
-        <aside className="w-36 bg-[#14161a] border-r border-white/5 p-3 flex flex-col gap-2">
-          <div className="w-full aspect-square border border-white/5 bg-[radial-gradient(circle_at_top_left,#f9a826_0%,#f97316_35%,#5b2a11_75%,#22130d_100%)] rounded-xl overflow-hidden relative shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-            <div className="absolute inset-x-3 top-4 h-4 rounded bg-black/12"></div>
-            <div className="absolute left-0 right-0 bottom-0 h-10 bg-[linear-gradient(180deg,transparent_0%,rgba(15,23,42,0.18)_100%)]"></div>
-            <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.18),transparent_35%)]"></div>
-          </div>
+        <aside className="flex w-36 flex-col gap-2 border-r border-[color:var(--app-border)] bg-[var(--app-surface)] p-3">
+            <button
+              type="button"
+              onClick={handleOpenIconPicker}
+              className="group relative w-full aspect-square overflow-hidden rounded-xl border border-[color:var(--app-border)] bg-[radial-gradient(circle_at_top_left,var(--app-accent-haze),transparent_58%),linear-gradient(180deg,var(--app-surface)_0%,var(--app-surface-2)_100%)] p-3 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all hover:border-amber-300/40 hover:shadow-[0_16px_40px_var(--app-glow)]"
+            >
+            <div className="absolute right-2 top-2 rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-overlay)] px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-[var(--app-muted)]">
+              editar
+            </div>
+              <div className="flex h-full items-center justify-center">
+                <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border border-[color:var(--app-border-soft)] bg-[linear-gradient(135deg,#fff7ed_0%,#f8fafc_100%)] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                  {selectedIconSource ? (
+                    <img
+                      src={selectedIconSource}
+                      alt="Icono de la instancia"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <span className="text-6xl">{getInstanceIconText(selectedIcon) || '📦'}</span>
+                  )}
+                </div>
+              </div>
+            </button>
 
-          <div className="mt-1 rounded-xl border border-white/5 bg-[#1a1d22] p-1.5 flex flex-col gap-1">
+          <div className="mt-1 flex flex-col gap-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-1.5">
             {SOURCE_ITEMS.map((item) => {
               const isActive = activeSource === item.id
               return (
@@ -1136,7 +1367,7 @@ function CreateInstanceWindow(): React.JSX.Element {
                   className={`px-3 py-2.5 text-left rounded-lg transition-all ${
                     isActive
                       ? 'bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] text-[#1e160b] font-semibold shadow-[0_10px_24px_rgba(249,115,22,0.22)]'
-                      : 'bg-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-200'
+                      : 'bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]'
                   }`}
                 >
                   <div className="text-sm">{item.label}</div>
@@ -1146,20 +1377,20 @@ function CreateInstanceWindow(): React.JSX.Element {
           </div>
         </aside>
 
-        <div className="flex-1 min-h-0 flex flex-col bg-[radial-gradient(circle_at_top,#21252e_0%,#17181c_52%)]">
-          <div className="p-4 border-b border-white/5 bg-[#1c1f25]/90">
+        <div className="flex min-h-0 flex-1 flex-col bg-[linear-gradient(180deg,var(--app-surface)_0%,var(--app-bg)_100%)]">
+          <div className="border-b border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] p-4">
             <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 items-center">
-              <label className="text-sm text-zinc-100">Nombre:</label>
+              <label className="text-sm text-[var(--app-text)]">Nombre:</label>
               <input
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
                 placeholder={importSource?.suggestedName || selectedModpack?.title || formData.version || 'Mi instancia'}
-                className="h-9 px-3 bg-[#101216] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 rounded-lg transition-colors"
+                className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] transition-colors focus:border-amber-400 focus:outline-none"
                 autoFocus
               />
-              <label className="text-sm text-zinc-100">Grupo:</label>
-              <div className="h-9 px-3 bg-[#101216] border border-white/10 text-sm text-zinc-500 rounded-lg flex items-center justify-between">
+              <label className="text-sm text-[var(--app-text)]">Grupo:</label>
+              <div className="flex h-9 items-center justify-between rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-subtle)]">
                 <span>Sin grupo</span>
                 <span>▾</span>
               </div>
@@ -1178,13 +1409,13 @@ function CreateInstanceWindow(): React.JSX.Element {
             </div>
           </div>
 
-          <div className="px-4 py-3 border-t border-white/5 bg-[#1c1f25]/95 flex items-center justify-between gap-3">
-            <div className="text-xs text-zinc-500">{currentSourceLabel}</div>
+          <div className="flex items-center justify-between gap-3 border-t border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-4 py-3">
+            <div className="text-xs text-[var(--app-subtle)]">{currentSourceLabel}</div>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleCancel}
-                className="h-9 px-5 bg-[#111318] border border-white/10 text-sm text-zinc-200 hover:bg-[#1b1f27] rounded-lg transition-colors"
+                className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-5 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-2)]"
               >
                 Cancel
               </button>
@@ -1199,6 +1430,7 @@ function CreateInstanceWindow(): React.JSX.Element {
           </div>
         </div>
       </div>
+      {renderIconPicker()}
     </form>
   )
 }

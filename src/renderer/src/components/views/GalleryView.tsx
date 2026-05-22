@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Trash2, FolderOpen, Camera, X } from 'lucide-react'
 
 interface MinecraftInstance {
@@ -30,27 +30,24 @@ export default function GalleryView(): React.JSX.Element {
   const [selectedImage, setSelectedImage] = useState<SelectedImage | null>(null)
   const [isDeletingId, setIsDeletingId] = useState<string | null>(null)
 
-  // Cargar instancias al montar el componente
   useEffect(() => {
-    loadInstances()
+    void loadInstances()
   }, [])
 
-  // Cargar screenshots cuando cambie la instancia seleccionada
   useEffect(() => {
     if (selectedInstance) {
-      loadScreenshots(selectedInstance)
+      void loadScreenshots(selectedInstance)
     }
   }, [selectedInstance])
 
   const loadInstances = async (): Promise<void> => {
     try {
       if (typeof window !== 'undefined' && window.api && window.api.getInstances) {
-        const instances = await window.api.getInstances()
-        setInstances(instances)
-        
-        // Seleccionar la primera instancia automáticamente
-        if (instances.length > 0) {
-          setSelectedInstance(instances[0].id)
+        const loadedInstances = await window.api.getInstances()
+        setInstances(loadedInstances)
+
+        if (loadedInstances.length > 0) {
+          setSelectedInstance(loadedInstances[0].id)
         }
       }
     } catch (err) {
@@ -62,8 +59,8 @@ export default function GalleryView(): React.JSX.Element {
     try {
       setIsLoading(true)
       if (typeof window !== 'undefined' && window.api && window.api.getScreenshots) {
-        const screenshots = await window.api.getScreenshots(instanceId)
-        setScreenshots(screenshots)
+        const loadedScreenshots = await window.api.getScreenshots(instanceId)
+        setScreenshots(loadedScreenshots)
       }
     } catch (err) {
       console.error('[GalleryView] Error cargando capturas:', err)
@@ -81,7 +78,6 @@ export default function GalleryView(): React.JSX.Element {
       if (typeof window !== 'undefined' && window.api && window.api.deleteScreenshot) {
         const success = await window.api.deleteScreenshot(selectedInstance, fileName)
         if (success) {
-          // Recargar screenshots después de eliminar
           const updatedScreenshots = screenshots.filter((_, i) => i !== index)
           setScreenshots(updatedScreenshots)
         }
@@ -117,23 +113,21 @@ export default function GalleryView(): React.JSX.Element {
   }
 
   return (
-    <div className="flex flex-col h-full gap-6">
-      {/* Encabezado */}
+    <div className="flex h-full flex-col gap-6">
       <div className="flex items-center gap-3">
-        <Camera className="w-8 h-8 text-indigo-400" />
-        <h1 className="text-3xl font-bold text-zinc-100">Galería de Capturas</h1>
+        <Camera className="h-8 w-8 text-[var(--app-accent)]" />
+        <h1 className="text-3xl font-bold text-[var(--app-text)]">Galeria de Capturas</h1>
       </div>
 
-      {/* Selector de Instancia */}
-      <div className="flex items-center gap-4">
-        <label htmlFor="instance-select" className="text-sm font-medium text-zinc-300">
+      <div className="flex flex-wrap items-center gap-4">
+        <label htmlFor="instance-select" className="text-sm font-medium text-[var(--app-muted)]">
           Instancia:
         </label>
         <select
           id="instance-select"
           value={selectedInstance || ''}
           onChange={(e) => setSelectedInstance(e.target.value)}
-          className="px-4 py-2 bg-zinc-900 border border-zinc-700 rounded-lg text-zinc-100 focus:outline-none focus:border-indigo-500 transition-colors hover:border-zinc-600"
+          className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 py-2 text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] focus:border-[var(--app-accent)] focus:outline-none"
         >
           <option value="">Selecciona una instancia</option>
           {instances.map((instance) => (
@@ -146,80 +140,73 @@ export default function GalleryView(): React.JSX.Element {
         {selectedInstance && (
           <button
             onClick={handleOpenFolder}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600/20 border border-indigo-500/40 rounded-lg text-indigo-300 hover:bg-indigo-600/30 hover:border-indigo-500/60 transition-all duration-200 group"
+            className="group flex items-center gap-2 rounded-lg border border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] px-4 py-2 text-[var(--app-accent)] transition-all duration-200 hover:brightness-105"
             title="Abrir carpeta de capturas"
           >
-            <FolderOpen className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            <FolderOpen className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             <span className="text-sm font-medium">Abrir Carpeta</span>
           </button>
         )}
       </div>
 
-      {/* Grid de Capturas */}
       {selectedInstance ? (
         <>
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-3">
-              <div className="w-12 h-12 border-4 border-zinc-700 border-t-indigo-500 rounded-full animate-spin"></div>
-              <p className="text-zinc-400">Cargando capturas...</p>
+            <div className="flex flex-col items-center justify-center gap-3 py-16">
+              <div className="h-12 w-12 animate-spin rounded-full border-4 border-[color:var(--app-border)] border-t-[var(--app-accent)]" />
+              <p className="text-[var(--app-muted)]">Cargando capturas...</p>
             </div>
           ) : screenshots.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-3">
-              <Camera className="w-16 h-16 text-zinc-700" />
-              <p className="text-zinc-400 text-lg">Sin capturas</p>
-              <p className="text-zinc-500 text-sm">Aún no hay capturas en esta instancia</p>
+            <div className="flex flex-col items-center justify-center gap-3 py-16">
+              <Camera className="h-16 w-16 text-[var(--app-subtle)]" />
+              <p className="text-lg text-[var(--app-muted)]">Sin capturas</p>
+              <p className="text-sm text-[var(--app-subtle)]">Aun no hay capturas en esta instancia</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {screenshots.map((screenshot, index) => (
                 <div
                   key={screenshot.name}
-                  className="group relative bg-zinc-900 rounded-lg overflow-hidden border border-zinc-800 hover:border-indigo-500/50 transition-all duration-200 cursor-pointer"
+                  className="group relative cursor-pointer overflow-hidden rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] transition-all duration-200 hover:border-[color:var(--app-accent)]"
                 >
-                  {/* Imagen */}
                   <div
-                    className="relative w-full aspect-video bg-zinc-950 overflow-hidden"
+                    className="relative aspect-video w-full overflow-hidden bg-[var(--app-surface-3)]"
                     onClick={() => setSelectedImage({ url: screenshot.url, name: screenshot.name })}
                   >
                     <img
                       src={screenshot.url}
                       alt={screenshot.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       onError={(e) => {
                         const target = e.target as HTMLImageElement
                         target.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"%3E%3Crect fill="%23404040" width="400" height="300"/%3E%3C/svg%3E'
                       }}
                     />
-                    {/* Overlay oscuro en hover */}
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-200"></div>
+                    <div className="absolute inset-0 bg-black/30 opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
                   </div>
 
-                  {/* Info y Botones */}
-                  <div className="p-3 flex flex-col gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-zinc-400 truncate" title={screenshot.name}>
+                  <div className="flex flex-col gap-2 p-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs text-[var(--app-muted)]" title={screenshot.name}>
                         {screenshot.name}
                       </p>
-                      <p className="text-xs text-zinc-500">
-                        {formatDate(screenshot.date)}
-                      </p>
+                      <p className="text-xs text-[var(--app-subtle)]">{formatDate(screenshot.date)}</p>
                     </div>
 
-                    {/* Botón de Eliminar */}
                     <button
                       onClick={() => handleDeleteScreenshot(screenshot.name, index)}
                       disabled={isDeletingId === screenshot.name}
-                      className="flex items-center justify-center gap-1 w-full px-2 py-1.5 bg-red-600/20 border border-red-500/40 rounded text-red-400 hover:bg-red-600/30 hover:border-red-500/60 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 text-xs font-medium"
+                      className="flex w-full items-center justify-center gap-1 rounded border border-red-500/40 bg-red-600/20 px-2 py-1.5 text-xs font-medium text-red-400 transition-all duration-200 hover:border-red-500/60 hover:bg-red-600/30 disabled:cursor-not-allowed disabled:opacity-50"
                       title="Eliminar captura"
                     >
                       {isDeletingId === screenshot.name ? (
                         <>
-                          <div className="w-3 h-3 border-2 border-red-400 border-t-transparent rounded-full animate-spin"></div>
+                          <div className="h-3 w-3 animate-spin rounded-full border-2 border-red-400 border-t-transparent" />
                           <span>Eliminando...</span>
                         </>
                       ) : (
                         <>
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" />
                           <span>Borrar</span>
                         </>
                       )}
@@ -231,43 +218,38 @@ export default function GalleryView(): React.JSX.Element {
           )}
         </>
       ) : (
-        <div className="flex flex-col items-center justify-center py-16 gap-3">
-          <Camera className="w-16 h-16 text-zinc-700" />
-          <p className="text-zinc-400 text-lg">Selecciona una instancia</p>
-          <p className="text-zinc-500 text-sm">Elige una instancia para ver sus capturas</p>
+        <div className="flex flex-col items-center justify-center gap-3 py-16">
+          <Camera className="h-16 w-16 text-[var(--app-subtle)]" />
+          <p className="text-lg text-[var(--app-muted)]">Selecciona una instancia</p>
+          <p className="text-sm text-[var(--app-subtle)]">Elige una instancia para ver sus capturas</p>
         </div>
       )}
 
-      {/* Modal de Vista Completa */}
       {selectedImage && (
         <div
-          className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
           onClick={() => setSelectedImage(null)}
         >
           <div
-            className="bg-zinc-900 rounded-lg overflow-hidden shadow-2xl max-w-4xl w-full border border-zinc-800"
+            className="w-full max-w-4xl overflow-hidden rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Encabezado del Modal */}
-            <div className="flex items-center justify-between p-4 border-b border-zinc-800">
-              <h2 className="text-zinc-100 font-semibold truncate pr-4">
-                {selectedImage.name}
-              </h2>
+            <div className="flex items-center justify-between border-b border-[color:var(--app-border)] p-4">
+              <h2 className="truncate pr-4 font-semibold text-[var(--app-text)]">{selectedImage.name}</h2>
               <button
                 onClick={() => setSelectedImage(null)}
-                className="p-1.5 hover:bg-zinc-800 rounded transition-colors"
+                className="rounded p-1.5 transition-colors hover:bg-[var(--app-surface-3)]"
                 title="Cerrar"
               >
-                <X className="w-5 h-5 text-zinc-400" />
+                <X className="h-5 w-5 text-[var(--app-muted)]" />
               </button>
             </div>
 
-            {/* Imagen a tamaño completo */}
             <div className="flex items-center justify-center bg-black/50 p-4">
               <img
                 src={selectedImage.url}
                 alt={selectedImage.name}
-                className="max-w-full max-h-[70vh] rounded"
+                className="max-h-[70vh] max-w-full rounded"
                 onError={(e) => {
                   const target = e.target as HTMLImageElement
                   target.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"%3E%3Crect fill="%23404040" width="400" height="300"/%3E%3C/svg%3E'

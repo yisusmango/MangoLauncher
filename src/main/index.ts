@@ -793,6 +793,42 @@ async function saveSettings(settings: AppSettings): Promise<boolean> {
   }
 }
 
+function toMangoFileUrl(filePath: string): string {
+  return 'mango-file:///' + filePath.replace(/\\/g, '/')
+}
+
+async function selectAndStoreInstanceIcon(parentWindow?: BrowserWindow): Promise<string | null> {
+  const dialogOptions: OpenDialogOptions = {
+    title: 'Selecciona un icono para la instancia',
+    properties: ['openFile'],
+    filters: [
+      {
+        name: 'Imagenes',
+        extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg']
+      }
+    ]
+  }
+
+  const result = parentWindow
+    ? await dialog.showOpenDialog(parentWindow, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions)
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return null
+  }
+
+  const sourcePath = result.filePaths[0]
+  const extension = path.extname(sourcePath) || '.png'
+  const targetDirectory = path.join(app.getPath('userData'), 'instance-icons')
+  const targetFileName = `icon-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension}`
+  const targetPath = path.join(targetDirectory, targetFileName)
+
+  await fs.mkdir(targetDirectory, { recursive: true })
+  await fs.copyFile(sourcePath, targetPath)
+
+  return toMangoFileUrl(targetPath)
+}
+
 async function getInstancesFromFile(): Promise<MinecraftInstance[]> {
   try {
     const data = await fs.readFile(instancesFile, 'utf-8')
@@ -1468,7 +1504,7 @@ async function getScreenshots(instanceId: string): Promise<ScreenshotData[]> {
       
       const filePath = path.join(screenshotsPath, file)
       const stat = await fs.stat(filePath)
-      const fileUrl = 'mango-file:///' + filePath
+      const fileUrl = toMangoFileUrl(filePath)
       
       screenshots.push({
         name: file,
@@ -1559,8 +1595,10 @@ function openModsManagerWindow(parentWindow: BrowserWindow, instanceId: string, 
   }
 
   modsManagerWin = new BrowserWindow({
-    width: 1180,
-    height: 760,
+    width: 1320,
+    height: 860,
+    minWidth: 1120,
+    minHeight: 760,
     parent: parentWindow,
     modal: false,
     show: false,
@@ -1779,6 +1817,11 @@ app.whenReady().then(() => {
     }
 
     return await inspectImportSource(result.filePaths[0])
+  })
+
+  ipcMain.handle('select-instance-icon', async (event) => {
+    const parentWindow = BrowserWindow.fromWebContents(event.sender)
+    return await selectAndStoreInstanceIcon(parentWindow ?? undefined)
   })
 
   ipcMain.handle('import-instance', async (_, data) => {

@@ -58,11 +58,11 @@ function InstancesView(): React.JSX.Element {
     return (
       <div className="w-full">
         <div className="mb-6">
-          <h2 className="text-2xl font-bold text-zinc-50 mb-2">Instancias</h2>
-          <p className="text-zinc-400">Gestiona y lanza tus instancias de Minecraft</p>
+          <h2 className="mb-2 text-2xl font-bold text-[var(--app-text)]">Instancias</h2>
+          <p className="text-[var(--app-muted)]">Gestiona y lanza tus instancias de Minecraft</p>
         </div>
         <div className="flex items-center justify-center py-12">
-          <p className="text-zinc-400">Cargando instancias...</p>
+          <p className="text-[var(--app-muted)]">Cargando instancias...</p>
         </div>
       </div>
     )
@@ -71,18 +71,18 @@ function InstancesView(): React.JSX.Element {
   return (
     <div className="w-full h-full flex flex-col">
       <div className="mb-6">
-        <h2 className="text-2xl font-bold text-zinc-50 mb-2">Instancias</h2>
-        <p className="text-zinc-400">Gestiona y lanza tus instancias de Minecraft</p>
+        <h2 className="mb-2 text-2xl font-bold text-[var(--app-text)]">Instancias</h2>
+        <p className="text-[var(--app-muted)]">Gestiona y lanza tus instancias de Minecraft</p>
       </div>
 
       <div className="flex-1 overflow-y-auto pr-2 pb-4">
         {instances.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 bg-zinc-900/30 border border-zinc-800 rounded-xl border-dashed">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface)]/60 py-20">
             <span className="text-6xl mb-4">📦</span>
-            <p className="text-zinc-400 mb-6 text-lg">No tienes ninguna instancia instalada</p>
+            <p className="mb-6 text-lg text-[var(--app-muted)]">No tienes ninguna instancia instalada</p>
             <button
               onClick={handleOpenCreator}
-              className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-lg transition-colors duration-200"
+              className="rounded-lg bg-[var(--app-accent)] px-6 py-2.5 font-semibold text-[var(--app-accent-contrast)] shadow-[0_14px_32px_var(--app-glow)] transition-transform duration-200 hover:-translate-y-0.5"
             >
               Crear Nueva Instancia
             </button>
@@ -106,10 +106,10 @@ function InstancesView(): React.JSX.Element {
 
             <button
               onClick={handleOpenCreator}
-              className="w-full h-48 border-2 border-dashed border-zinc-700 hover:border-indigo-500 rounded-lg flex flex-col items-center justify-center gap-2 transition-colors duration-200 cursor-pointer group bg-zinc-900/30 hover:bg-zinc-900/50"
+              className="group flex h-48 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[color:var(--app-border)] bg-[var(--app-surface)]/60 transition-colors duration-200 hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-2)]"
             >
-              <span className="text-3xl text-zinc-600 group-hover:text-indigo-400 transition-colors">+</span>
-              <span className="text-sm font-medium text-zinc-400 group-hover:text-indigo-400">
+              <span className="text-3xl text-[var(--app-subtle)] transition-colors group-hover:text-[var(--app-accent)]">+</span>
+              <span className="text-sm font-medium text-[var(--app-muted)] group-hover:text-[var(--app-accent)]">
                 Añadir Instancia
               </span>
             </button>

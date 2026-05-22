@@ -36,7 +36,6 @@ interface MinecraftInstance {
 
 const sidebarItems: SidebarItem[] = [
   { id: 'instances', label: 'Instancias', icon: '📦', tooltip: 'Gestionar instancias de juego' },
-  { id: 'discover', label: 'Descubrir', icon: '🔍', tooltip: 'Explorar mods y contenido' },
   { id: 'gallery', label: 'Galería', icon: '📸', tooltip: 'Ver capturas de pantalla' },
   { id: 'settings', label: 'Ajustes', icon: '⚙️', tooltip: 'Ajustes de la aplicación' }
 ]
@@ -172,35 +171,35 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
   }
 
   return (
-    <aside className="w-16 bg-zinc-900 border-r border-zinc-800 flex flex-col items-center py-4 gap-2 z-40 relative">
+    <aside className="relative z-40 flex w-16 flex-col items-center gap-2 border-r border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] py-4">
       <button
         onClick={() => onNavigate('updates')}
-        className={`w-12 h-12 rounded-lg transition-all duration-200 flex items-center justify-center font-bold text-lg mb-2 group relative ${
+        className={`group relative mb-2 flex h-12 w-12 items-center justify-center rounded-lg text-lg font-bold transition-all duration-200 ${
           activeView === 'updates'
-            ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20'
-            : 'bg-zinc-800 text-indigo-400 hover:bg-zinc-700'
+            ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-[0_16px_34px_var(--app-glow)]'
+            : 'bg-[var(--app-surface-3)] text-[var(--app-accent)] hover:bg-[var(--app-surface)]'
         }`}
       >
         🥭
-        <span className="absolute left-full ml-2 px-2 py-1 bg-zinc-800 text-zinc-50 text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50">
+        <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
           Notas de Versión
         </span>
       </button>
 
-      <div className="w-8 h-px bg-zinc-800 my-2"></div>
+      <div className="my-2 h-px w-8 bg-[color:var(--app-border-soft)]"></div>
 
       {sidebarItems.map((item) => (
         <button
           key={item.id}
           onClick={() => onNavigate(item.id)}
-          className={`w-12 h-12 rounded-lg flex items-center justify-center transition-all duration-200 group relative ${
+          className={`group relative flex h-12 w-12 items-center justify-center rounded-lg transition-all duration-200 ${
             activeView === item.id
-              ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20'
-              : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-50'
+              ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-[0_16px_34px_var(--app-glow)]'
+              : 'bg-[var(--app-surface-3)] text-[var(--app-subtle)] hover:bg-[var(--app-surface)] hover:text-[var(--app-text)]'
           }`}
         >
           <span className="text-xl">{item.icon}</span>
-          <span className="absolute left-full ml-2 px-2 py-1 bg-zinc-800 text-zinc-50 text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50">
+          <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
             {item.label}
           </span>
         </button>
@@ -210,50 +209,50 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
 
       <button
         onClick={onToggleConsole}
-        className={`w-12 h-12 rounded-lg flex items-center justify-center transition-all duration-200 group relative ${
+        className={`group relative flex h-12 w-12 items-center justify-center rounded-lg transition-all duration-200 ${
           isConsoleOpen
             ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/50'
-            : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-50'
+            : 'bg-[var(--app-surface-3)] text-[var(--app-subtle)] hover:bg-[var(--app-surface)] hover:text-[var(--app-text)]'
         }`}
       >
         <span className="text-xl font-mono">{'>_'}</span>
-        <span className="absolute left-full ml-2 px-2 py-1 bg-zinc-800 text-zinc-50 text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50">
+        <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
           Consola de Logs
         </span>
       </button>
 
-      <div className="w-8 h-px bg-zinc-800 my-2"></div>
+      <div className="my-2 h-px w-8 bg-[color:var(--app-border-soft)]"></div>
 
       {/* --- NUEVO: WIDGET DE TIEMPO TOTAL --- */}
-      <div className="w-12 h-12 rounded-lg flex flex-col items-center justify-center bg-zinc-900/50 border border-zinc-800 text-zinc-400 group relative cursor-default hover:border-indigo-500/50 hover:text-indigo-400 transition-colors shadow-sm">
+      <div className="group relative flex h-12 w-12 cursor-default flex-col items-center justify-center rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-[var(--app-subtle)] shadow-sm transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-accent)]">
         <span className="text-xs mb-0.5">⏱️</span>
         <span className="text-[10px] font-bold leading-none tracking-wider">
           {formatPlaytimeMini(totalPlaytime)}
         </span>
         
         {/* Tooltip detallado del Playtime */}
-        <span className="absolute left-full ml-2 p-2 bg-zinc-800 border border-zinc-700 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50 flex flex-col gap-1 shadow-xl">
-          <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider">Tiempo de Juego Total</span>
-          <span className="text-sm font-medium text-zinc-50">{formatPlaytimeDetailed(totalPlaytime)}</span>
+        <span className="pointer-events-none absolute left-full z-50 ml-2 flex flex-col gap-1 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] p-2 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-accent)]">Tiempo de Juego Total</span>
+          <span className="text-sm font-medium text-[var(--app-text)]">{formatPlaytimeDetailed(totalPlaytime)}</span>
         </span>
       </div>
 
-      <div className="w-8 h-px bg-zinc-800 my-2"></div>
+      <div className="my-2 h-px w-8 bg-[color:var(--app-border-soft)]"></div>
 
       {/* WIDGET DE AVATAR */}
       <button
         onClick={() => setIsModalOpen(true)}
-        className={`w-12 h-12 rounded-lg flex items-center justify-center transition-all duration-200 group relative ${
+        className={`group relative flex h-12 w-12 items-center justify-center rounded-lg transition-all duration-200 ${
           activeAccount 
-            ? 'ring-2 ring-indigo-500 ring-offset-2 ring-offset-zinc-900' 
-            : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-50'
+            ? 'ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface-2)]' 
+            : 'bg-[var(--app-surface-3)] text-[var(--app-subtle)] hover:bg-[var(--app-surface)] hover:text-[var(--app-text)]'
         }`}
       >
         {activeAccount ? (
           <img 
             src={getAvatarUrl(activeAccount, 48)} 
             alt={activeAccount.username}
-            className="w-full h-full rounded-lg object-cover bg-zinc-800"
+            className="h-full w-full rounded-lg bg-[var(--app-surface-3)] object-cover"
             onError={(e) => {
               (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="%2327272a"/></svg>'
             }}
@@ -261,7 +260,7 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
         ) : (
           <span className="text-xl">🔒</span>
         )}
-        <span className="absolute left-full ml-2 px-2 py-1 bg-zinc-800 text-zinc-50 text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50">
+        <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
           {activeAccount ? activeAccount.username : 'Iniciar Sesión'}
         </span>
       </button>
@@ -269,7 +268,7 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
       {/* MODAL DE AUTENTICACIÓN */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50" onClick={handleCloseModal}>
-          <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-6 w-full max-w-sm shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             {authData.accounts.length > 0 && !showAddForm ? (
               <div>
                 <div className="flex justify-between items-center mb-4">

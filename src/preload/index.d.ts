@@ -128,6 +128,7 @@ declare global {
       launchInstance: (instance: MinecraftInstance) => void
       getInstances: () => Promise<MinecraftInstance[]>
       createInstance: (data: CreateInstanceData) => Promise<MinecraftInstance[]>
+      selectInstanceIcon: () => Promise<string | null>
       selectImportSource: () => Promise<ImportSourceSummary | null>
       importInstance: (data: ImportInstanceData) => Promise<{ instances: MinecraftInstance[]; importedEntries: string[] }>
       getMinecraftVersions: () => Promise<MinecraftVersionInfo[]>

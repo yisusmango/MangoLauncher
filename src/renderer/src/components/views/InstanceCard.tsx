@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { getInstanceIconText, resolveInstanceIconSource } from '../../utils/instanceIcons'
 
 interface MinecraftInstance {
   id: string
@@ -30,7 +31,7 @@ function getLoaderColor(loader: string): string {
     return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
   }
 
-  return 'bg-zinc-700/20 text-zinc-400 border-zinc-700/30'
+  return 'bg-[var(--app-surface-3)] text-[var(--app-muted)] border-[color:var(--app-border)]'
 }
 
 // Función para convertir segundos a un texto legible
@@ -49,6 +50,8 @@ function formatPlaytime(totalSeconds: number): string {
 function InstanceCard({ instance, onDelete, onConfigure }: InstanceCardProps): React.JSX.Element {
   const [isCleaning, setIsCleaning] = useState<boolean>(false)
   const loaderColorClass = getLoaderColor(instance.loader)
+  const iconSource = resolveInstanceIconSource(instance.icon)
+  const iconText = getInstanceIconText(instance.icon)
 
   const formattedPlaytime = formatPlaytime(instance.playtime)
 
@@ -91,7 +94,7 @@ function InstanceCard({ instance, onDelete, onConfigure }: InstanceCardProps): R
             e.stopPropagation() 
             onConfigure()
           }}
-          className="p-1.5 rounded-md bg-zinc-950/80 text-zinc-400 hover:text-white hover:bg-indigo-600 transition-colors duration-200 shadow-sm"
+          className="rounded-md bg-[var(--app-surface-overlay)] p-1.5 text-[var(--app-muted)] shadow-sm transition-colors duration-200 hover:bg-[var(--app-accent)] hover:text-[var(--app-accent-contrast)]"
           title="Configurar mods e instancia"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -106,7 +109,7 @@ function InstanceCard({ instance, onDelete, onConfigure }: InstanceCardProps): R
             e.stopPropagation() 
             onDelete(instance.id)
           }}
-          className="p-1.5 rounded-md bg-zinc-950/80 text-zinc-400 hover:text-white hover:bg-red-600 transition-colors duration-200 shadow-sm"
+          className="rounded-md bg-[var(--app-surface-overlay)] p-1.5 text-[var(--app-muted)] shadow-sm transition-colors duration-200 hover:bg-red-600 hover:text-white"
           title="Borrar instancia"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -116,11 +119,17 @@ function InstanceCard({ instance, onDelete, onConfigure }: InstanceCardProps): R
       </div>
 
       {/* Contenedor Principal */}
-      <div className="w-full h-48 bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 flex flex-col justify-between transition-all duration-200 group-hover:border-indigo-500 group-hover:bg-zinc-800/30 group-hover:shadow-lg group-hover:shadow-indigo-500/10">
+      <div className="flex h-48 w-full flex-col justify-between rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4 transition-all duration-200 group-hover:border-[color:var(--app-accent)] group-hover:bg-[var(--app-surface-2)] group-hover:shadow-[0_18px_36px_var(--app-glow)]">
         <div className="flex items-start justify-between pr-16"> {/* Aumentado el padding right para no chocar con los botones */}
           <div className="flex flex-col items-start flex-1">
-            <div className="text-3xl mb-2">{instance.icon || '📦'}</div>
-            <h3 className="text-sm font-semibold text-zinc-50 line-clamp-2">
+            <div className="mb-2 flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)] p-1.5">
+              {iconSource ? (
+                <img src={iconSource} alt={instance.name} className="h-full w-full object-contain" />
+              ) : (
+                <span className="text-3xl">{iconText || '📦'}</span>
+              )}
+            </div>
+            <h3 className="line-clamp-2 text-sm font-semibold text-[var(--app-text)]">
               {instance.name}
             </h3>
           </div>
@@ -128,7 +137,7 @@ function InstanceCard({ instance, onDelete, onConfigure }: InstanceCardProps): R
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs bg-zinc-800 text-zinc-400 px-2 py-1 rounded border border-zinc-700">
+            <span className="rounded border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2 py-1 text-xs text-[var(--app-muted)]">
               {instance.version}
             </span>
           </div>
@@ -138,14 +147,14 @@ function InstanceCard({ instance, onDelete, onConfigure }: InstanceCardProps): R
           </div>
 
           <div className="flex items-center justify-between mt-1">
-            <div className="text-xs text-zinc-500 font-medium flex items-center gap-1">
+            <div className="flex items-center gap-1 text-xs font-medium text-[var(--app-subtle)]">
               <span>⏱️ {formattedPlaytime}</span>
             </div>
             
             <button
               onClick={handleCleanLogs}
               disabled={isCleaning}
-              className={`p-1.5 rounded bg-zinc-800/50 text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10 transition-all duration-200 group/clean ${
+              className={`group/clean rounded bg-[var(--app-surface-3)] p-1.5 text-[var(--app-subtle)] transition-all duration-200 hover:bg-emerald-500/10 hover:text-emerald-500 ${
                 isCleaning ? 'opacity-50 cursor-not-allowed' : ''
               }`}
               title="Limpiar archivos de logs (.gz)"

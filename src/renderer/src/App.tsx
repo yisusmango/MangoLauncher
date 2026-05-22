@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import Sidebar from './components/layout/Sidebar'
 import InstancesView from './components/views/InstancesView'
-import DiscoverView from './components/views/DiscoverView'
 import SettingsView from './components/views/SettingsView'
 import UpdatesView from './components/views/UpdatesView'
 import GalleryView from './components/views/GalleryView'
@@ -12,7 +11,9 @@ import LogConsole from './components/layout/LogConsole'
 import CreateInstanceWindow from './components/views/CreateInstanceWindow'
 import ModsManagerWindow from './components/views/ModsManagerWindow'
 
-type ViewType = 'instances' | 'discover' | 'settings' | 'updates' | 'gallery'
+type ViewType = 'instances' | 'settings' | 'updates' | 'gallery'
+type ThemePreference = 'dark' | 'light' | 'warm' | 'auto'
+type ResolvedTheme = Exclude<ThemePreference, 'auto'>
 
 interface AppState {
   downloadProgress: number
@@ -26,11 +27,35 @@ interface AppState {
   isDownloading: boolean
 }
 
+function normalizeThemePreference(theme?: string): ThemePreference {
+  switch (theme) {
+    case 'light':
+    case 'dark':
+    case 'warm':
+    case 'auto':
+      return theme
+    case 'calor':
+      return 'warm'
+    default:
+      return 'dark'
+  }
+}
+
+function resolveThemePreference(theme: ThemePreference, prefersDark: boolean): ResolvedTheme {
+  if (theme === 'auto') {
+    return prefersDark ? 'dark' : 'light'
+  }
+
+  return theme
+}
+
 function App(): React.JSX.Element {
   // === NUEVO: DETECCIÓN DE VENTANA ===
   const [secondaryRoute, setSecondaryRoute] = useState<'create-instance' | 'mods-manager' | null>(null)
 
   const [currentView, setCurrentView] = useState<ViewType>('instances')
+  const [themePreference, setThemePreference] = useState<ThemePreference>('dark')
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('dark')
   
   // === ESTADOS PARA LA CONSOLA ===
   const [logs, setLogs] = useState<string[]>([])
@@ -61,14 +86,42 @@ function App(): React.JSX.Element {
     }
   }, [])
 
+  useEffect(() => {
+    const loadThemePreference = async () => {
+      const savedSettings = await window.api.getSettings()
+      setThemePreference(normalizeThemePreference(savedSettings?.theme))
+    }
+
+    void loadThemePreference()
+  }, [])
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+
+    const applyTheme = () => {
+      const nextTheme = resolveThemePreference(themePreference, mediaQuery.matches)
+      document.documentElement.dataset.theme = nextTheme
+      document.documentElement.style.colorScheme = nextTheme === 'light' ? 'light' : 'dark'
+      setResolvedTheme(nextTheme)
+    }
+
+    applyTheme()
+
+    if (themePreference === 'auto') {
+      mediaQuery.addEventListener('change', applyTheme)
+      return () => mediaQuery.removeEventListener('change', applyTheme)
+    }
+
+    return undefined
+  }, [themePreference])
+
   // === NAVEGACIÓN Y DISCORD RPC ===
   const handleNavigation = (route: string): void => {
-    if (route === 'instances' || route === 'discover' || route === 'settings' || route === 'updates' || route === 'gallery') {
+    if (route === 'instances' || route === 'settings' || route === 'updates' || route === 'gallery') {
       setCurrentView(route as ViewType)
       
       const statusMap: Record<string, string> = {
         instances: 'Gestionando Instancias',
-        discover: 'Explorando Contenido',
         settings: 'Configurando el Motor',
         updates: 'Viendo Notas de Versión',
         gallery: 'Viendo sus Capturas'
@@ -135,11 +188,21 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleThemePreferenceChange = (theme: string) => {
+    setThemePreference(normalizeThemePreference(theme))
+  }
+
   const renderView = (): React.JSX.Element => {
     switch (currentView) {
       case 'instances': return <InstancesView />
-      case 'discover': return <DiscoverView />
-      case 'settings': return <SettingsView />
+      case 'settings':
+        return (
+          <SettingsView
+            currentTheme={themePreference}
+            resolvedTheme={resolvedTheme}
+            onThemeChange={handleThemePreferenceChange}
+          />
+        )
       case 'updates': return <UpdatesView />
       case 'gallery': return <GalleryView />
       default: return <InstancesView />
@@ -149,7 +212,7 @@ function App(): React.JSX.Element {
   // === RENDERIZADO CONDICIONAL PARA VENTANA SECUNDARIA ===
   if (secondaryRoute === 'create-instance') {
     return (
-      <div className="h-screen w-screen bg-zinc-950 text-zinc-200 overflow-hidden">
+      <div className="h-screen w-screen overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
         <CreateInstanceWindow />
       </div>
     )
@@ -157,7 +220,7 @@ function App(): React.JSX.Element {
 
   if (secondaryRoute === 'mods-manager') {
     return (
-      <div className="h-screen w-screen bg-zinc-950 text-zinc-200 overflow-hidden">
+      <div className="h-screen w-screen overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
         <ModsManagerWindow />
       </div>
     )
@@ -165,7 +228,7 @@ function App(): React.JSX.Element {
 
   // === RENDERIZADO NORMAL DEL LAUNCHER ===
   return (
-    <div className="flex h-screen bg-zinc-950 text-zinc-200 select-none overflow-hidden border border-zinc-800/50 relative">
+    <div className="relative flex h-screen select-none overflow-hidden border bg-[var(--app-bg)] text-[var(--app-text)] border-[color:var(--app-border-soft)]">
       <Sidebar 
         activeView={currentView} 
         onNavigate={handleNavigation} 
@@ -173,7 +236,7 @@ function App(): React.JSX.Element {
         isConsoleOpen={isConsoleOpen}
       />
 
-      <main className="flex-1 overflow-auto bg-zinc-950 custom-scrollbar">
+      <main className="custom-scrollbar flex-1 overflow-auto bg-[var(--app-bg)]">
         <div className="p-8">{renderView()}</div>
       </main>
 
@@ -193,42 +256,42 @@ function App(): React.JSX.Element {
       )}
 
       {appState.isDownloading && (
-        <div className="absolute bottom-6 right-6 bg-zinc-900/95 backdrop-blur border border-zinc-800 p-5 rounded-xl shadow-2xl w-80 z-50">
+        <div className="absolute bottom-6 right-6 z-50 w-80 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] p-5 shadow-2xl backdrop-blur">
           <div className="flex justify-between items-center mb-3">
-            <span className="text-sm font-medium text-zinc-50 truncate pr-2">
+            <span className="truncate pr-2 text-sm font-medium text-[var(--app-text)]">
               {appState.downloadPhase}
             </span>
-            <span className="text-xs font-semibold text-indigo-400 whitespace-nowrap">
+            <span className="whitespace-nowrap text-xs font-semibold text-[var(--app-accent)]">
               {appState.downloadSpeed}
             </span>
           </div>
 
           {appState.downloadFile && (
-            <div className="text-sm text-zinc-300 break-words mb-2">
-              Descargando archivo: <span className="font-semibold text-zinc-100">{appState.downloadFile}</span>
+            <div className="mb-2 break-words text-sm text-[var(--app-muted)]">
+              Descargando archivo: <span className="font-semibold text-[var(--app-text)]">{appState.downloadFile}</span>
             </div>
           )}
 
           {appState.assetsTotal > 0 && (
-            <div className="text-xs text-zinc-400 mb-3">
-              Faltan <span className="font-semibold text-zinc-100">{appState.assetsRemaining}</span> de <span className="font-semibold text-zinc-100">{appState.assetsTotal}</span> assets
+            <div className="mb-3 text-xs text-[var(--app-subtle)]">
+              Faltan <span className="font-semibold text-[var(--app-text)]">{appState.assetsRemaining}</span> de <span className="font-semibold text-[var(--app-text)]">{appState.assetsTotal}</span> assets
             </div>
           )}
 
           {appState.downloadRemaining && appState.assetsTotal === 0 && (
-            <div className="text-xs text-zinc-400 mb-3">{appState.downloadRemaining}</div>
+            <div className="mb-3 text-xs text-[var(--app-subtle)]">{appState.downloadRemaining}</div>
           )}
 
-          <div className="w-full bg-zinc-800/50 rounded-full h-2.5 mb-2 overflow-hidden border border-zinc-800">
+          <div className="mb-2 h-2.5 w-full overflow-hidden rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)]">
             <div
-              className="bg-indigo-500 h-full rounded-full transition-all duration-300 relative overflow-hidden"
+              className="relative h-full overflow-hidden rounded-full bg-[var(--app-accent)] transition-all duration-300"
               style={{ width: `${appState.downloadProgress}%` }}
             >
               <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
             </div>
           </div>
           <div className="text-right">
-            <span className="text-xs font-medium text-zinc-500">
+            <span className="text-xs font-medium text-[var(--app-subtle)]">
               {appState.downloadProgress}% completado
             </span>
           </div>

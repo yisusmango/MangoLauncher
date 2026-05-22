@@ -16,11 +16,11 @@ interface FabricLoaderInfo { version: string; stable: boolean }
 interface ImportSourceSummary { sourcePath: string; suggestedName: string; detectedVersion?: string; detectedLoader?: string; detectedLoaderVersion?: string; contentCounts: { mods: number; worlds: number; resourcepacks: number; shaderpacks: number; screenshots: number }; contentEntries: string[] }
 interface ModrinthProject { project_id: string; slug: string; title: string; description: string; icon_url: string; downloads: number; author: string; versions?: string[]; categories?: string[]; project_type?: string }
 interface ModrinthProjectVersion { id: string; name: string; version_number: string; game_versions: string[]; loaders: string[]; date_published: string }
-
 const api = {
   launchInstance: (instance: MinecraftInstance): void => { ipcRenderer.send('launch-instance', instance) },
   getInstances: async (): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('get-instances') },
   createInstance: async (data: CreateInstanceData): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('create-instance', data) },
+  selectInstanceIcon: async (): Promise<string | null> => { return await ipcRenderer.invoke('select-instance-icon') },
   selectImportSource: async (): Promise<ImportSourceSummary | null> => { return await ipcRenderer.invoke('select-import-source') },
   importInstance: async (data: ImportInstanceData): Promise<{ instances: MinecraftInstance[]; importedEntries: string[] }> => { return await ipcRenderer.invoke('import-instance', data) },
   getMinecraftVersions: async (): Promise<MinecraftVersionInfo[]> => { return await ipcRenderer.invoke('get-minecraft-versions') },

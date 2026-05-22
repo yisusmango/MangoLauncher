@@ -2,6 +2,81 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --app-bg: #08090d;
+  --app-surface: #12141b;
+  --app-surface-2: #181b24;
+  --app-surface-3: #232837;
+  --app-border: rgba(255, 255, 255, 0.12);
+  --app-border-soft: rgba(255, 255, 255, 0.08);
+  --app-text: #f7f8fc;
+  --app-muted: #c0c6d7;
+  --app-subtle: #8992ab;
+  --app-accent: #7068ff;
+  --app-accent-contrast: #ffffff;
+  --app-glow: rgba(112, 104, 255, 0.24);
+  --app-accent-soft: rgba(112, 104, 255, 0.12);
+  --app-accent-haze: rgba(112, 104, 255, 0.14);
+  --app-surface-overlay: rgba(18, 20, 27, 0.95);
+}
+
+:root[data-theme='dark'] {
+  --app-bg: #08090d;
+  --app-surface: #12141b;
+  --app-surface-2: #181b24;
+  --app-surface-3: #232837;
+  --app-border: rgba(255, 255, 255, 0.12);
+  --app-border-soft: rgba(255, 255, 255, 0.08);
+  --app-text: #f7f8fc;
+  --app-muted: #c0c6d7;
+  --app-subtle: #8992ab;
+  --app-accent: #7068ff;
+  --app-accent-contrast: #ffffff;
+  --app-glow: rgba(112, 104, 255, 0.24);
+  --app-accent-soft: rgba(112, 104, 255, 0.12);
+  --app-accent-haze: rgba(112, 104, 255, 0.14);
+  --app-surface-overlay: rgba(18, 20, 27, 0.95);
+  color-scheme: dark;
+}
+
+:root[data-theme='warm'] {
+  --app-bg: #130d08;
+  --app-surface: #1e1611;
+  --app-surface-2: #261c16;
+  --app-surface-3: #33251c;
+  --app-border: rgba(255, 216, 181, 0.16);
+  --app-border-soft: rgba(255, 216, 181, 0.1);
+  --app-text: #fff1e3;
+  --app-muted: #dfc3a9;
+  --app-subtle: #b79272;
+  --app-accent: #ff9a3c;
+  --app-accent-contrast: #2f1708;
+  --app-glow: rgba(255, 154, 60, 0.24);
+  --app-accent-soft: rgba(255, 154, 60, 0.14);
+  --app-accent-haze: rgba(255, 154, 60, 0.16);
+  --app-surface-overlay: rgba(30, 22, 17, 0.95);
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --app-bg: #f4efe7;
+  --app-surface: #fffaf2;
+  --app-surface-2: #f1e7da;
+  --app-surface-3: #e8dccd;
+  --app-border: rgba(79, 58, 40, 0.18);
+  --app-border-soft: rgba(79, 58, 40, 0.1);
+  --app-text: #261a12;
+  --app-muted: #685646;
+  --app-subtle: #8a7564;
+  --app-accent: #c76d2d;
+  --app-accent-contrast: #fff8f1;
+  --app-glow: rgba(199, 109, 45, 0.18);
+  --app-accent-soft: rgba(199, 109, 45, 0.12);
+  --app-accent-haze: rgba(199, 109, 45, 0.14);
+  --app-surface-overlay: rgba(255, 250, 242, 0.95);
+  color-scheme: light;
+}
+
 @layer base {
   html,
   body,
@@ -9,7 +84,8 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    @apply bg-zinc-950 text-zinc-50;
+    background: var(--app-bg);
+    color: var(--app-text);
   }
 
   button {
