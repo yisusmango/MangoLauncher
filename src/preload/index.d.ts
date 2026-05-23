@@ -65,6 +65,25 @@ interface AuthData {
   accounts: UserAccount[]
 }
 
+interface SocialUser {
+  id: number
+  username: string
+}
+
+interface SocialSession {
+  token: string
+  user: SocialUser
+  authType: 'premium' | 'offline'
+  linkedUuid: string | null
+  linkedDeviceId: string | null
+}
+
+interface SocialAuthData {
+  backendUrl: string
+  deviceId: string
+  session: SocialSession | null
+}
+
 interface ScreenshotData {
   name: string
   path: string
@@ -143,6 +162,8 @@ declare global {
       loginMicrosoft: () => Promise<AuthData | null>
       loginOffline: (username: string) => Promise<AuthData>
       getAuthData: () => Promise<AuthData>
+      getSocialAuthData: () => Promise<SocialAuthData>
+      saveSocialAuthData: (data: SocialAuthData) => Promise<SocialAuthData>
       switchAccount: (uuid: string) => Promise<AuthData>
       removeAccount: (uuid: string) => Promise<AuthData>
       installMod: (projectId: string, instanceId: string, mcVersion: string, loader: string) => Promise<{success: boolean, message: string, downloadedFiles?: string[]}>;
@@ -161,6 +182,9 @@ declare global {
       installUpdate: () => void
 
       onMinecraftLog: (callback: (log: string) => void) => void
+      onSocialGameActivity: (
+        callback: (data: { state: 'playing' | 'launcher'; instanceName?: string; version?: string; loader?: string }) => void
+      ) => void
 
       updateDiscordStatus: (details: string, state: string) => void
 

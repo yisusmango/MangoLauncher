@@ -4,6 +4,7 @@ import path from 'path'
 import { promises as fs } from 'fs'
 import * as fsSync from 'fs' 
 import { exec } from 'child_process'
+import { randomUUID } from 'crypto'
 import { promisify } from 'util'
 import { Readable } from 'stream'
 import { finished } from 'stream/promises'
@@ -222,6 +223,27 @@ interface AuthData {
   accounts: UserAccount[]
 }
 
+interface SocialUser {
+  id: number
+  username: string
+}
+
+interface SocialSession {
+  token: string
+  user: SocialUser
+  authType: 'premium' | 'offline'
+  linkedUuid: string | null
+  linkedDeviceId: string | null
+}
+
+interface SocialAuthData {
+  backendUrl: string
+  deviceId: string
+  session: SocialSession | null
+}
+
+const DEFAULT_SOCIAL_BACKEND_URL = 'https://social.panastecnicos.live'
+
 interface ImportSourceSummary {
   sourcePath: string
   suggestedName: string
@@ -241,6 +263,7 @@ interface ImportSourceSummary {
 const instancesFile = path.join(app.getPath('userData'), 'instances.json')
 const settingsFile = path.join(app.getPath('userData'), 'settings.json') 
 const authFile = path.join(app.getPath('userData'), 'auth.json')
+const socialAuthFile = path.join(app.getPath('userData'), 'social-auth.json')
 const importableDirectories = ['mods', 'config', 'defaultconfigs', 'resourcepacks', 'shaderpacks', 'saves', 'screenshots', 'kubejs']
 const importableFiles = ['options.txt', 'optionsof.txt', 'optionsshaders.txt', 'servers.dat']
 
@@ -354,6 +377,28 @@ const defaultSettings: AppSettings = {
   autoUpdate: true,
   windowWidth: 900,  // Ancho por defecto
   windowHeight: 670  // Alto por defecto
+}
+
+const defaultSocialAuthData: SocialAuthData = {
+  backendUrl: DEFAULT_SOCIAL_BACKEND_URL,
+  deviceId: randomUUID(),
+  session: null
+}
+
+function normalizeSocialBackendUrl(value?: string): string {
+  const normalized = typeof value === 'string' ? value.trim() : ''
+  if (!normalized) return DEFAULT_SOCIAL_BACKEND_URL
+
+  if (
+    normalized === 'http://localhost:4000' ||
+    normalized === 'http://127.0.0.1:4000' ||
+    normalized === 'https://localhost:4000' ||
+    normalized === 'https://127.0.0.1:4000'
+  ) {
+    return DEFAULT_SOCIAL_BACKEND_URL
+  }
+
+  return normalized
 }
 
 let minecraftVersionManifestCache: MinecraftVersionInfo[] | null = null
@@ -766,6 +811,98 @@ async function saveAuthData(data: AuthData): Promise<void> {
   } catch (error) {
     console.error("Error guardando auth.json:", error)
   }
+}
+
+async function getSocialAuthData(): Promise<SocialAuthData> {
+  try {
+    const data = await fs.readFile(socialAuthFile, 'utf-8')
+    const parsed = JSON.parse(data) as Partial<SocialAuthData>
+    const deviceId =
+      typeof parsed.deviceId === 'string' && parsed.deviceId.trim().length >= 8
+        ? parsed.deviceId.trim()
+        : randomUUID()
+
+    const normalized: SocialAuthData = {
+      backendUrl: normalizeSocialBackendUrl(parsed.backendUrl),
+      deviceId,
+      session:
+        parsed.session &&
+        typeof parsed.session.token === 'string' &&
+        parsed.session.user &&
+        typeof parsed.session.user.id === 'number' &&
+        typeof parsed.session.user.username === 'string' &&
+        (parsed.session.authType === 'premium' || parsed.session.authType === 'offline')
+          ? {
+              token: parsed.session.token,
+              user: {
+                id: parsed.session.user.id,
+                username: parsed.session.user.username
+              },
+              authType: parsed.session.authType,
+              linkedUuid:
+                typeof parsed.session.linkedUuid === 'string' && parsed.session.linkedUuid.trim()
+                  ? parsed.session.linkedUuid
+                  : null,
+              linkedDeviceId:
+                typeof parsed.session.linkedDeviceId === 'string' &&
+                parsed.session.linkedDeviceId.trim()
+                  ? parsed.session.linkedDeviceId
+                  : null
+            }
+          : null
+    }
+
+    if (parsed.deviceId !== normalized.deviceId) {
+      await saveSocialAuthData(normalized)
+    }
+
+    return normalized
+  } catch {
+    return defaultSocialAuthData
+  }
+}
+
+async function saveSocialAuthData(data: SocialAuthData): Promise<SocialAuthData> {
+  const normalized: SocialAuthData = {
+    backendUrl: normalizeSocialBackendUrl(data.backendUrl),
+    deviceId:
+      typeof data.deviceId === 'string' && data.deviceId.trim().length >= 8
+        ? data.deviceId.trim()
+        : randomUUID(),
+    session:
+      data.session &&
+      typeof data.session.token === 'string' &&
+      data.session.user &&
+      typeof data.session.user.id === 'number' &&
+      typeof data.session.user.username === 'string' &&
+      (data.session.authType === 'premium' || data.session.authType === 'offline')
+        ? {
+            token: data.session.token,
+            user: {
+              id: data.session.user.id,
+              username: data.session.user.username
+            },
+            authType: data.session.authType,
+            linkedUuid:
+              typeof data.session.linkedUuid === 'string' && data.session.linkedUuid.trim()
+                ? data.session.linkedUuid
+                : null,
+            linkedDeviceId:
+              typeof data.session.linkedDeviceId === 'string' && data.session.linkedDeviceId.trim()
+                ? data.session.linkedDeviceId
+                : null
+          }
+        : null
+  }
+
+  try {
+    await fs.mkdir(path.dirname(socialAuthFile), { recursive: true })
+    await fs.writeFile(socialAuthFile, JSON.stringify(normalized, null, 2))
+  } catch (error) {
+    console.error('Error guardando social-auth.json:', error)
+  }
+
+  return normalized
 }
 
 async function getActiveAccount(): Promise<UserAccount | null> {
@@ -1711,6 +1848,8 @@ app.whenReady().then(() => {
   ipcMain.handle('get-settings', async () => await getSettings())
   ipcMain.handle('save-settings', async (_, settings) => await saveSettings(settings))
   ipcMain.handle('get-auth-data', async () => await getAuthData())
+  ipcMain.handle('get-social-auth-data', async () => await getSocialAuthData())
+  ipcMain.handle('save-social-auth-data', async (_, data) => await saveSocialAuthData(data))
   
   ipcMain.on('start-update-download', () => {
     autoUpdater.downloadUpdate()
@@ -2073,6 +2212,9 @@ app.whenReady().then(() => {
         }
 
         event.sender.send('minecraft-log', `[SISTEMA] El juego se cerró con el código: ${code}`)
+        event.sender.send('social-game-activity', {
+          state: 'launcher'
+        })
         setDiscordActivity('Navegando en el Launcher', 'Menú Principal', true)
       })
 
@@ -2144,6 +2286,12 @@ app.whenReady().then(() => {
 
       console.log(`[Main Process] Iniciando motor de descarga (MCLC)...`)
       
+      event.sender.send('social-game-activity', {
+        state: 'playing',
+        instanceName: instance.name,
+        version: instance.version,
+        loader: instance.loader
+      })
       setDiscordActivity(`Jugando: ${instance.name}`, `Versión: ${instance.version} [${instance.loader}]`, true)
       
       await launcher.launch(opts)
@@ -2152,6 +2300,9 @@ app.whenReady().then(() => {
       console.error(`[Main Process] Error FATAL al lanzar instancia: ${instance.name}`, error)
       event.sender.send('minecraft-log', `[ERROR] Falló al lanzar: ${error}`)
       
+      event.sender.send('social-game-activity', {
+        state: 'launcher'
+      })
       event.sender.send('download-progress', {
           percentage: 0, speed: '', phase: 'Error al iniciar', isDownloading: false
       });

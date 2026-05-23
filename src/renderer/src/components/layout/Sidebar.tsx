@@ -11,7 +11,8 @@ interface SidebarProps {
   activeView: string
   onNavigate: (route: string) => void
   onToggleConsole: () => void 
-  isConsoleOpen: boolean      
+  isConsoleOpen: boolean
+  isFriendsOpen: boolean
 }
 
 interface UserAccount {
@@ -28,6 +29,10 @@ interface AuthData {
   accounts: UserAccount[]
 }
 
+function emitLauncherAuthChanged(): void {
+  window.dispatchEvent(new CustomEvent('mango-auth-changed'))
+}
+
 // NUEVO: Interfaz para leer el playtime de las instancias
 interface MinecraftInstance {
   id: string
@@ -35,6 +40,7 @@ interface MinecraftInstance {
 }
 
 const sidebarItems: SidebarItem[] = [
+  { id: 'friends', label: 'Amigos', icon: '🤝', tooltip: 'Presencia social y solicitudes' },
   { id: 'instances', label: 'Instancias', icon: '📦', tooltip: 'Gestionar instancias de juego' },
   { id: 'gallery', label: 'Galería', icon: '📸', tooltip: 'Ver capturas de pantalla' },
   { id: 'settings', label: 'Ajustes', icon: '⚙️', tooltip: 'Ajustes de la aplicación' }
@@ -67,7 +73,7 @@ function formatPlaytimeDetailed(totalSeconds: number): string {
   return parts.join(' ')
 }
 
-function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: SidebarProps): React.JSX.Element {
+function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFriendsOpen }: SidebarProps): React.JSX.Element {
   const [authData, setAuthData] = useState<AuthData>({ selectedId: null, accounts: [] })
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
@@ -123,6 +129,7 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
       const newData = await window.api.loginMicrosoft()
       if (newData) {
         setAuthData(newData)
+        emitLauncherAuthChanged()
         setShowAddForm(false)
       } else {
         alert('Fallo al iniciar sesión. Inténtalo de nuevo.')
@@ -143,6 +150,7 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
       // @ts-ignore
       const newData = await window.api.loginOffline(offlineName)
       setAuthData(newData)
+      emitLauncherAuthChanged()
       setShowAddForm(false)
       setOfflineName('')
     } catch (error) {
@@ -156,12 +164,14 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
     // @ts-ignore
     const newData = await window.api.switchAccount(uuid)
     setAuthData(newData)
+    emitLauncherAuthChanged()
   }
 
   const handleRemoveAccount = async (uuid: string) => {
     // @ts-ignore
     const newData = await window.api.removeAccount(uuid)
     setAuthData(newData)
+    emitLauncherAuthChanged()
     if (newData.accounts.length === 0) setShowAddForm(true)
   }
 
@@ -189,11 +199,15 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
       <div className="my-2 h-px w-8 bg-[color:var(--app-border-soft)]"></div>
 
       {sidebarItems.map((item) => (
+        (() => {
+          const isActive = item.id === 'friends' ? isFriendsOpen : activeView === item.id
+
+          return (
         <button
           key={item.id}
           onClick={() => onNavigate(item.id)}
           className={`group relative flex h-12 w-12 items-center justify-center rounded-lg transition-all duration-200 ${
-            activeView === item.id
+            isActive
               ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-[0_16px_34px_var(--app-glow)]'
               : 'bg-[var(--app-surface-3)] text-[var(--app-subtle)] hover:bg-[var(--app-surface)] hover:text-[var(--app-text)]'
           }`}
@@ -203,6 +217,8 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen }: Sid
             {item.label}
           </span>
         </button>
+          )
+        })()
       ))}
 
       <div className="flex-1"></div>

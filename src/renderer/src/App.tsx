@@ -1,19 +1,37 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Sidebar from './components/layout/Sidebar'
 import InstancesView from './components/views/InstancesView'
+import FriendsView from './components/views/FriendsView'
 import SettingsView from './components/views/SettingsView'
 import UpdatesView from './components/views/UpdatesView'
 import GalleryView from './components/views/GalleryView'
 import UpdateToast from './components/layout/UpdateToast'
 import LogConsole from './components/layout/LogConsole'
-
-// NUEVO: Importamos las vistas dedicadas para ventanas secundarias
+import SocialNotificationToast, {
+  type SocialToastItem
+} from './components/layout/SocialNotificationToast'
 import CreateInstanceWindow from './components/views/CreateInstanceWindow'
 import ModsManagerWindow from './components/views/ModsManagerWindow'
 
 type ViewType = 'instances' | 'settings' | 'updates' | 'gallery'
 type ThemePreference = 'dark' | 'light' | 'warm' | 'auto'
 type ResolvedTheme = Exclude<ThemePreference, 'auto'>
+
+interface SocialPresenceContext {
+  status: 'online' | 'in_game'
+  launcherState: string
+  currentInstance: string | null
+  mcVersion: string | null
+  loader: string | null
+  serverAddress: string | null
+}
+
+interface SocialGameActivity {
+  state: 'playing' | 'launcher'
+  instanceName?: string
+  version?: string
+  loader?: string
+}
 
 interface AppState {
   downloadProgress: number
@@ -50,21 +68,19 @@ function resolveThemePreference(theme: ThemePreference, prefersDark: boolean): R
 }
 
 function App(): React.JSX.Element {
-  // === NUEVO: DETECCIÓN DE VENTANA ===
   const [secondaryRoute, setSecondaryRoute] = useState<'create-instance' | 'mods-manager' | null>(null)
-
   const [currentView, setCurrentView] = useState<ViewType>('instances')
+  const [isFriendsOpen, setIsFriendsOpen] = useState(false)
   const [themePreference, setThemePreference] = useState<ThemePreference>('dark')
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('dark')
-  
-  // === ESTADOS PARA LA CONSOLA ===
   const [logs, setLogs] = useState<string[]>([])
   const [isConsoleOpen, setIsConsoleOpen] = useState(false)
-  
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
   const [isUpdateReady, setIsUpdateReady] = useState(false)
   const [showUpdateToast, setShowUpdateToast] = useState(false)
-
+  const [socialToasts, setSocialToasts] = useState<SocialToastItem[]>([])
+  const [isLauncherIdle, setIsLauncherIdle] = useState(false)
+  const [socialGameActivity, setSocialGameActivity] = useState<SocialGameActivity | null>(null)
   const [appState, setAppState] = useState<AppState>({
     downloadProgress: 0,
     downloadSpeed: '0.00 MB/s',
@@ -76,6 +92,20 @@ function App(): React.JSX.Element {
     assetsRemaining: 0,
     isDownloading: false
   })
+
+  const updateDiscordForRoute = (route: ViewType | 'friends'): void => {
+    const statusMap: Record<ViewType | 'friends', string> = {
+      instances: 'Gestionando Instancias',
+      friends: 'Viendo a sus Amigos',
+      settings: 'Configurando el Motor',
+      updates: 'Viendo Notas de Versión',
+      gallery: 'Viendo sus Capturas'
+    }
+
+    if (typeof window !== 'undefined' && window.api && window.api.updateDiscordStatus) {
+      window.api.updateDiscordStatus('Navegando en el Launcher', statusMap[route])
+    }
+  }
 
   useEffect(() => {
     const hash = window.location.hash.toLowerCase()
@@ -115,35 +145,31 @@ function App(): React.JSX.Element {
     return undefined
   }, [themePreference])
 
-  // === NAVEGACIÓN Y DISCORD RPC ===
   const handleNavigation = (route: string): void => {
+    if (route === 'friends') {
+      const nextOpen = !isFriendsOpen
+      setIsFriendsOpen(nextOpen)
+      updateDiscordForRoute(nextOpen ? 'friends' : currentView)
+      return
+    }
+
     if (route === 'instances' || route === 'settings' || route === 'updates' || route === 'gallery') {
       setCurrentView(route as ViewType)
-      
-      const statusMap: Record<string, string> = {
-        instances: 'Gestionando Instancias',
-        settings: 'Configurando el Motor',
-        updates: 'Viendo Notas de Versión',
-        gallery: 'Viendo sus Capturas'
-      }
-      
-      if (typeof window !== 'undefined' && window.api && window.api.updateDiscordStatus) {
-        window.api.updateDiscordStatus('Navegando en el Launcher', statusMap[route])
-      }
+      updateDiscordForRoute(route as ViewType)
     }
   }
 
   useEffect(() => {
-    // Si estamos en la ventana secundaria, no necesitamos escuchar descargas ni updates aquí
     if (secondaryRoute) return
 
     if (typeof window !== 'undefined' && window.api) {
       window.api.onDownloadProgress((data: any) => {
-        const remaining = typeof data.assetsRemaining === 'number' && typeof data.assetsTotal === 'number'
-          ? `Faltan ${data.assetsRemaining} de ${data.assetsTotal} assets`
-          : typeof data.remainingBytes === 'number' && typeof data.totalBytes === 'number'
-            ? `${(data.remainingBytes / (1024 * 1024)).toFixed(2)} MB faltantes de ${(data.totalBytes / (1024 * 1024)).toFixed(2)} MB`
-            : ''
+        const remaining =
+          typeof data.assetsRemaining === 'number' && typeof data.assetsTotal === 'number'
+            ? `Faltan ${data.assetsRemaining} de ${data.assetsTotal} assets`
+            : typeof data.remainingBytes === 'number' && typeof data.totalBytes === 'number'
+              ? `${(data.remainingBytes / (1024 * 1024)).toFixed(2)} MB faltantes de ${(data.totalBytes / (1024 * 1024)).toFixed(2)} MB`
+              : ''
 
         setAppState((prevState) => ({
           ...prevState,
@@ -151,16 +177,18 @@ function App(): React.JSX.Element {
           downloadSpeed: data.speed,
           downloadPhase: data.phase || 'Descargando...',
           downloadFile: data.downloadFile || '',
-          assetsCompleted: typeof data.assetsCompleted === 'number' ? data.assetsCompleted : prevState.assetsCompleted,
+          assetsCompleted:
+            typeof data.assetsCompleted === 'number' ? data.assetsCompleted : prevState.assetsCompleted,
           assetsTotal: typeof data.assetsTotal === 'number' ? data.assetsTotal : prevState.assetsTotal,
-          assetsRemaining: typeof data.assetsRemaining === 'number' ? data.assetsRemaining : prevState.assetsRemaining,
+          assetsRemaining:
+            typeof data.assetsRemaining === 'number' ? data.assetsRemaining : prevState.assetsRemaining,
           downloadRemaining: remaining,
-          isDownloading: data.isDownloading !== false 
+          isDownloading: data.isDownloading !== false
         }))
       })
 
       window.api.onMinecraftLog((log: string) => {
-        setLogs(prev => {
+        setLogs((prev) => {
           const newLogs = [...prev, log]
           return newLogs.slice(-500)
         })
@@ -176,6 +204,59 @@ function App(): React.JSX.Element {
         setIsUpdateReady(true)
         setShowUpdateToast(true)
       })
+
+      window.api.onSocialGameActivity((data) => {
+        if (data.state === 'launcher') {
+          setSocialGameActivity(null)
+          return
+        }
+
+        setSocialGameActivity(data)
+      })
+    }
+  }, [secondaryRoute])
+
+  useEffect(() => {
+    const handleSocialToast = (event: Event) => {
+      const customEvent = event as CustomEvent<SocialToastItem>
+      if (!customEvent.detail) return
+
+      setSocialToasts((previous) => [customEvent.detail, ...previous].slice(0, 3))
+    }
+
+    window.addEventListener('mango-social-toast', handleSocialToast as EventListener)
+    return () => window.removeEventListener('mango-social-toast', handleSocialToast as EventListener)
+  }, [])
+
+  useEffect(() => {
+    if (secondaryRoute) return
+
+    let idleTimer: number | null = null
+
+    const scheduleIdle = () => {
+      if (idleTimer) window.clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => {
+        setIsLauncherIdle(true)
+      }, 5 * 60 * 1000)
+    }
+
+    const markActive = () => {
+      setIsLauncherIdle(false)
+      scheduleIdle()
+    }
+
+    scheduleIdle()
+
+    const events: Array<keyof WindowEventMap> = ['mousemove', 'mousedown', 'keydown', 'scroll', 'focus']
+    for (const eventName of events) {
+      window.addEventListener(eventName, markActive, { passive: true })
+    }
+
+    return () => {
+      if (idleTimer) window.clearTimeout(idleTimer)
+      for (const eventName of events) {
+        window.removeEventListener(eventName, markActive)
+      }
     }
   }, [secondaryRoute])
 
@@ -192,9 +273,53 @@ function App(): React.JSX.Element {
     setThemePreference(normalizeThemePreference(theme))
   }
 
+  const handleCloseSocialToast = (id: string) => {
+    setSocialToasts((previous) => previous.filter((item) => item.id !== id))
+  }
+
+  const socialPresenceContext: SocialPresenceContext = useMemo(() => {
+    if (socialGameActivity?.state === 'playing') {
+      return {
+        status: 'in_game',
+        launcherState: 'playing',
+        currentInstance: socialGameActivity.instanceName ?? null,
+        mcVersion: socialGameActivity.version ?? null,
+        loader: socialGameActivity.loader ?? null,
+        serverAddress: null
+      }
+    }
+
+    if (isLauncherIdle) {
+      return {
+        status: 'online',
+        launcherState: 'idle',
+        currentInstance: null,
+        mcVersion: null,
+        loader: null,
+        serverAddress: null
+      }
+    }
+
+    const launcherState = isConsoleOpen
+      ? 'console'
+      : isFriendsOpen
+        ? 'friends'
+        : currentView
+
+    return {
+      status: 'online',
+      launcherState,
+      currentInstance: null,
+      mcVersion: null,
+      loader: null,
+      serverAddress: null
+    }
+  }, [currentView, isConsoleOpen, isFriendsOpen, isLauncherIdle, socialGameActivity])
+
   const renderView = (): React.JSX.Element => {
     switch (currentView) {
-      case 'instances': return <InstancesView />
+      case 'instances':
+        return <InstancesView />
       case 'settings':
         return (
           <SettingsView
@@ -203,13 +328,15 @@ function App(): React.JSX.Element {
             onThemeChange={handleThemePreferenceChange}
           />
         )
-      case 'updates': return <UpdatesView />
-      case 'gallery': return <GalleryView />
-      default: return <InstancesView />
+      case 'updates':
+        return <UpdatesView />
+      case 'gallery':
+        return <GalleryView />
+      default:
+        return <InstancesView />
     }
   }
 
-  // === RENDERIZADO CONDICIONAL PARA VENTANA SECUNDARIA ===
   if (secondaryRoute === 'create-instance') {
     return (
       <div className="h-screen w-screen overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
@@ -226,38 +353,53 @@ function App(): React.JSX.Element {
     )
   }
 
-  // === RENDERIZADO NORMAL DEL LAUNCHER ===
   return (
-    <div className="relative flex h-screen select-none overflow-hidden border bg-[var(--app-bg)] text-[var(--app-text)] border-[color:var(--app-border-soft)]">
-      <Sidebar 
-        activeView={currentView} 
-        onNavigate={handleNavigation} 
+    <div className="relative flex h-screen select-none overflow-hidden border border-[color:var(--app-border-soft)] bg-[var(--app-bg)] text-[var(--app-text)]">
+      <Sidebar
+        activeView={currentView}
+        onNavigate={handleNavigation}
         onToggleConsole={() => setIsConsoleOpen(!isConsoleOpen)}
         isConsoleOpen={isConsoleOpen}
+        isFriendsOpen={isFriendsOpen}
       />
 
       <main className="custom-scrollbar flex-1 overflow-auto bg-[var(--app-bg)]">
         <div className="p-8">{renderView()}</div>
       </main>
 
-      <LogConsole 
-        logs={logs} 
-        isOpen={isConsoleOpen} 
-        onClose={() => setIsConsoleOpen(false)} 
+      <LogConsole logs={logs} isOpen={isConsoleOpen} onClose={() => setIsConsoleOpen(false)} />
+
+      <FriendsView
+        isOpen={isFriendsOpen}
+        presenceContext={socialPresenceContext}
+        onClose={() => {
+          setIsFriendsOpen(false)
+          updateDiscordForRoute(currentView)
+        }}
       />
 
       {showUpdateToast && updateVersion && (
-        <UpdateToast 
-          version={updateVersion} 
-          isReady={isUpdateReady} 
+        <UpdateToast
+          version={updateVersion}
+          isReady={isUpdateReady}
           onAction={handleUpdateAction}
           onDismiss={() => setShowUpdateToast(false)}
         />
       )}
 
+      {socialToasts.map((item, index) => (
+        <SocialNotificationToast
+          key={item.id}
+          item={item}
+          index={index}
+          isFriendsOpen={isFriendsOpen}
+          onClose={handleCloseSocialToast}
+        />
+      ))}
+
       {appState.isDownloading && (
         <div className="absolute bottom-6 right-6 z-50 w-80 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] p-5 shadow-2xl backdrop-blur">
-          <div className="flex justify-between items-center mb-3">
+          <div className="mb-3 flex items-center justify-between">
             <span className="truncate pr-2 text-sm font-medium text-[var(--app-text)]">
               {appState.downloadPhase}
             </span>
@@ -268,13 +410,16 @@ function App(): React.JSX.Element {
 
           {appState.downloadFile && (
             <div className="mb-2 break-words text-sm text-[var(--app-muted)]">
-              Descargando archivo: <span className="font-semibold text-[var(--app-text)]">{appState.downloadFile}</span>
+              Descargando archivo:{' '}
+              <span className="font-semibold text-[var(--app-text)]">{appState.downloadFile}</span>
             </div>
           )}
 
           {appState.assetsTotal > 0 && (
             <div className="mb-3 text-xs text-[var(--app-subtle)]">
-              Faltan <span className="font-semibold text-[var(--app-text)]">{appState.assetsRemaining}</span> de <span className="font-semibold text-[var(--app-text)]">{appState.assetsTotal}</span> assets
+              Faltan <span className="font-semibold text-[var(--app-text)]">{appState.assetsRemaining}</span>{' '}
+              de <span className="font-semibold text-[var(--app-text)]">{appState.assetsTotal}</span>{' '}
+              assets
             </div>
           )}
 
@@ -287,7 +432,7 @@ function App(): React.JSX.Element {
               className="relative h-full overflow-hidden rounded-full bg-[var(--app-accent)] transition-all duration-300"
               style={{ width: `${appState.downloadProgress}%` }}
             >
-              <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
+              <div className="absolute inset-0 animate-pulse bg-white/20"></div>
             </div>
           </div>
           <div className="text-right">

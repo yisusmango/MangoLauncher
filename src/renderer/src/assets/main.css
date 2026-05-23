@@ -20,6 +20,16 @@
   --app-surface-overlay: rgba(18, 20, 27, 0.95);
 }
 
+@keyframes social-toast-shrink {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
 :root[data-theme='dark'] {
   --app-bg: #08090d;
   --app-surface: #12141b;

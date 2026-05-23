@@ -10,6 +10,9 @@ interface MinecraftVersionInfo { id: string; type: MinecraftVersionType; url: st
 interface AppSettings { javaMinMemory: string; javaMaxMemory: string; theme: string; autoUpdate: boolean }
 interface UserAccount { type: 'microsoft' | 'offline' | 'premium'; username: string; uuid: string; access_token?: string; client_token?: string; profile?: any }
 interface AuthData { selectedId: string | null; accounts: UserAccount[] }
+interface SocialUser { id: number; username: string }
+interface SocialSession { token: string; user: SocialUser; authType: 'premium' | 'offline'; linkedUuid: string | null; linkedDeviceId: string | null }
+interface SocialAuthData { backendUrl: string; deviceId: string; session: SocialSession | null }
 interface ScreenshotData { name: string; path: string; url: string; date: number }
 interface CleanLogsResult { success: boolean; mbFreed: number; message: string }
 interface FabricLoaderInfo { version: string; stable: boolean }
@@ -35,6 +38,8 @@ const api = {
   loginMicrosoft: async (): Promise<AuthData | null> => { return await ipcRenderer.invoke('login-microsoft') },
   loginOffline: async (username: string): Promise<AuthData> => { return await ipcRenderer.invoke('login-offline', username) },
   getAuthData: async (): Promise<AuthData> => { return await ipcRenderer.invoke('get-auth-data') },
+  getSocialAuthData: async (): Promise<SocialAuthData> => { return await ipcRenderer.invoke('get-social-auth-data') },
+  saveSocialAuthData: async (data: SocialAuthData): Promise<SocialAuthData> => { return await ipcRenderer.invoke('save-social-auth-data', data) },
   switchAccount: async (uuid: string): Promise<AuthData> => { return await ipcRenderer.invoke('switch-account', uuid) },
   removeAccount: async (uuid: string): Promise<AuthData> => { return await ipcRenderer.invoke('remove-account', uuid) },
   onUpdateAvailable: (callback: (version: string) => void): void => { ipcRenderer.on('update-available', (_, version) => { callback(version) }) },
@@ -42,6 +47,13 @@ const api = {
   onUpdateReady: (callback: () => void): void => { ipcRenderer.on('update-ready', () => { callback() }) },
   installUpdate: (): void => { ipcRenderer.send('install-update') },
   onMinecraftLog: (callback: (log: string) => void): void => { ipcRenderer.on('minecraft-log', (_, log) => { callback(log) }) },
+  onSocialGameActivity: (
+    callback: (data: { state: 'playing' | 'launcher'; instanceName?: string; version?: string; loader?: string }) => void
+  ): void => {
+    ipcRenderer.on('social-game-activity', (_, data) => {
+      callback(data)
+    })
+  },
   updateDiscordStatus: (details: string, state: string): void => { ipcRenderer.send('update-discord-rpc', { details, state }) },
   getScreenshots: async (instanceId: string): Promise<ScreenshotData[]> => { return await ipcRenderer.invoke('get-screenshots', instanceId) },
   deleteScreenshot: async (instanceId: string, fileName: string): Promise<boolean> => { return await ipcRenderer.invoke('delete-screenshot', instanceId, fileName) },
