@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
+import { playSocialSound } from '../../utils/socialSounds'
 
 interface UserAccount {
   type: 'microsoft' | 'offline' | 'premium'
   username: string
   uuid: string
+  access_token?: string
 }
 
 interface AuthData {
@@ -76,6 +78,12 @@ interface FriendRequestPayload {
   fromUsername: string
 }
 
+interface FriendRequestCancelledPayload {
+  byUserId: number
+  byUsername: string
+  requestId: number
+}
+
 interface ActivityItem {
   id: string
   title: string
@@ -101,7 +109,7 @@ interface FriendsViewProps {
 }
 
 function emitSocialToast(detail: {
-  kind: 'friend-connected' | 'friend-request'
+  kind: 'friend-connected' | 'friend-request' | 'friend-accepted'
   message: string
   username: string
 }): void {
@@ -534,7 +542,8 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
           method: 'POST',
           body: JSON.stringify({
             uuid: account.uuid,
-            username: account.username
+            username: account.username,
+            accessToken: account.access_token
           })
         },
         null,
@@ -623,8 +632,17 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         }
 
         if (currentAuth.session?.authType === 'offline') {
-          await fetchJson<{ user: SocialUser }>('/me', { method: 'GET' }, currentAuth.session, currentAuth.backendUrl)
-          await refreshSocialData(currentAuth.session, currentAuth.backendUrl)
+          try {
+            await fetchJson<{ user: SocialUser }>('/me', { method: 'GET' }, currentAuth.session, currentAuth.backendUrl)
+            await refreshSocialData(currentAuth.session, currentAuth.backendUrl)
+          } catch {
+            await persistSocialAuth({
+              backendUrl: currentAuth.backendUrl,
+              deviceId: currentAuth.deviceId,
+              session: null
+            })
+            clearLiveLists()
+          }
         } else {
           clearLiveLists()
         }
@@ -740,6 +758,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         kind: 'success',
         message: payload.message
       })
+      void playSocialSound('friendConnected')
       emitSocialToast({
         kind: 'friend-connected',
         message: `${payload.username} se conecto`,
@@ -771,6 +790,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         kind: 'info',
         message: `${payload.fromUsername} te envio una solicitud de amistad.`
       })
+      void playSocialSound('friendRequestReceived')
       emitSocialToast({
         kind: 'friend-request',
         message: `${payload.fromUsername} te envio una solicitud`,
@@ -784,7 +804,17 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         kind: 'success',
         message: `${payload.byUsername} acepto tu solicitud.`
       })
+      void playSocialSound('friendRequestAccepted')
+      emitSocialToast({
+        kind: 'friend-accepted',
+        message: `${payload.byUsername} acepto tu solicitud`,
+        username: payload.byUsername
+      })
       void refreshSocialData()
+    })
+
+    socket.on('friend:request-cancelled', (_payload: FriendRequestCancelledPayload) => {
+      void refreshRequests()
     })
 
     return () => {
@@ -823,6 +853,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
     event.preventDefault()
 
     if (!offlineUsername.trim() || !offlinePassword.trim()) {
+      void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
         message: 'Escribe username y password para continuar.'
@@ -862,6 +893,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
       setOfflinePassword('')
       setFriendUsername('')
       setPremiumConnectError(null)
+      void playSocialSound('confirmAction')
       setTimedNotice({
         kind: 'success',
         message:
@@ -872,6 +904,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
 
       await refreshSocialData(saved.session, saved.backendUrl)
     } catch (error) {
+      void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
         message: error instanceof Error ? error.message : 'No se pudo autenticar el perfil offline.'
@@ -899,6 +932,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
 
     if (!session) return
     if (!friendUsername.trim()) {
+      void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
         message: 'Escribe el username del amigo que quieres agregar.'
@@ -918,12 +952,14 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
       })
 
       setFriendUsername('')
+      void playSocialSound('friendRequestSent')
       setTimedNotice({
         kind: 'success',
         message: 'Solicitud enviada correctamente.'
       })
       await refreshRequests()
     } catch (error) {
+      void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
         message: error instanceof Error ? error.message : 'No se pudo enviar la solicitud.'
@@ -943,6 +979,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         })
       })
 
+      void playSocialSound('friendRemoved')
       setTimedNotice({
         kind: 'info',
         message: `${pendingFriendRemoval} fue eliminado de tu lista de amigos.`
@@ -950,6 +987,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
       setPendingFriendRemoval(null)
       await refreshSocialData()
     } catch (error) {
+      void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
         message: error instanceof Error ? error.message : 'No se pudo eliminar al amigo.'
@@ -963,12 +1001,14 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         method: 'POST'
       })
 
+      void playSocialSound('friendRequestAccepted')
       setTimedNotice({
         kind: 'success',
         message: `${username} ya es tu amigo en Mango.`
       })
       await refreshSocialData()
     } catch (error) {
+      void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
         message: error instanceof Error ? error.message : 'No se pudo aceptar la solicitud.'
@@ -982,15 +1022,38 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         method: 'POST'
       })
 
+      void playSocialSound('denyAction')
       setTimedNotice({
         kind: 'info',
         message: `Se rechazo la solicitud de ${username}.`
       })
       await refreshRequests()
     } catch (error) {
+      void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
         message: error instanceof Error ? error.message : 'No se pudo rechazar la solicitud.'
+      })
+    }
+  }
+
+  const handleCancelOutgoingRequest = async (requestId: number, username: string) => {
+    try {
+      await fetchJson<{ ok: boolean }>(`/friends/request/${requestId}/cancel`, {
+        method: 'POST'
+      })
+
+      void playSocialSound('denyAction')
+      setTimedNotice({
+        kind: 'info',
+        message: `Cancelaste la solicitud enviada a ${username}.`
+      })
+      await refreshRequests()
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo cancelar la solicitud.'
       })
     }
   }
@@ -1383,6 +1446,15 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
                             <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">
                               Esperando respuesta desde {formatRelativeTime(request.created_at)}.
                             </p>
+                            <div className="mt-3 flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void handleCancelOutgoingRequest(request.id, request.username)}
+                                className="rounded-xl border border-red-300/20 bg-red-400/10 px-3 py-2 text-[11px] font-semibold text-red-200"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -1445,7 +1517,10 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
               <div className="mt-5 flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setPendingFriendRemoval(null)}
+                  onClick={() => {
+                    void playSocialSound('denyAction')
+                    setPendingFriendRemoval(null)
+                  }}
                   className="flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-4 py-3 text-sm font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)]"
                 >
                   Cancelar

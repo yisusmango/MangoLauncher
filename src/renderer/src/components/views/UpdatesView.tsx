@@ -10,6 +10,19 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.2.0',
+    date: '25 de Mayo, 2026',
+    title: 'Sistema Social, Temas y Experiencia Pulida',
+    type: 'major',
+    changes: [
+      'Nuevo sistema social integrado: panel lateral de amigos, solicitudes, presencia en vivo, feed social y notificaciones elegantes dentro del launcher.',
+      'Perfiles sociales más seguros: las cuentas Premium se vinculan con la cuenta de Minecraft y las cuentas Offline quedan limitadas por instalación para evitar perfiles duplicados.',
+      'Rediseño visual completo en Ajustes, Gestor de Mods, Creación de Instancias y Galería, con mejor soporte para los temas Oscuro, Claro y Mango.',
+      'Nuevo selector de iconos para instancias: presets estilo Minecraft, subida de imagen propia y vista previa directa en las tarjetas.',
+      'Mejoras de estabilidad en Forge moderno, descarga de assets con nombres legibles y sistema de sonidos/notificaciones más confiable.'
+    ]
+  },
+  {
     version: 'v1.1.2',
     date: '30 de Abril, 2026',
     title: 'Descargas Ultrarrápidas y Nuevo Gestor de Mods',

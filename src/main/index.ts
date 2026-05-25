@@ -71,6 +71,7 @@ protocol.registerSchemesAsPrivileged([
 
 // --- CONFIGURACIÓN DE ACTUALIZACIONES ---
 autoUpdater.autoDownload = false
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 function checkUpdates(mainWindow: BrowserWindow): void {
   autoUpdater.checkForUpdatesAndNotify()
@@ -223,6 +224,21 @@ interface AuthData {
   accounts: UserAccount[]
 }
 
+interface RefreshableMclcToken {
+  access_token?: string
+  client_token?: string
+  uuid?: string
+  name?: string
+  meta?: {
+    refresh?: string
+    exp?: number
+    type?: string
+    xuid?: string
+    demo?: boolean
+  }
+  user_properties?: any
+}
+
 interface SocialUser {
   id: number
   username: string
@@ -243,6 +259,7 @@ interface SocialAuthData {
 }
 
 const DEFAULT_SOCIAL_BACKEND_URL = 'https://social.panastecnicos.live'
+const MICROSOFT_TOKEN_REFRESH_BUFFER_MS = 10 * 60 * 1000
 
 interface ImportSourceSummary {
   sourcePath: string
@@ -795,12 +812,112 @@ async function getAuthData(): Promise<AuthData> {
     const parsed = JSON.parse(data)
     if (parsed.username && !parsed.accounts) {
       const migrated: AuthData = { selectedId: parsed.uuid, accounts: [parsed] }
-      await saveAuthData(migrated)
-      return migrated
+      const refreshedMigrated = await refreshSelectedMicrosoftAccount(migrated)
+      await saveAuthData(refreshedMigrated.data)
+      return refreshedMigrated.data
     }
-    return parsed
-  } catch {
+
+    const refreshed = await refreshSelectedMicrosoftAccount(parsed)
+    if (refreshed.changed) {
+      await saveAuthData(refreshed.data)
+    }
+
+    return refreshed.data
+  } catch (error) {
+    console.warn('[Auth] No se pudieron cargar o refrescar las cuentas guardadas:', error)
     return { selectedId: null, accounts: [] }
+  }
+}
+
+function buildRefreshableMclcToken(account: UserAccount): RefreshableMclcToken | null {
+  const savedProfile =
+    account.profile && typeof account.profile === 'object' ? (account.profile as RefreshableMclcToken) : {}
+
+  const token: RefreshableMclcToken = {
+    ...savedProfile,
+    access_token: account.access_token || savedProfile.access_token,
+    client_token: account.client_token || savedProfile.client_token,
+    uuid: account.uuid || savedProfile.uuid,
+    name: account.username || savedProfile.name,
+    meta: savedProfile.meta
+  }
+
+  if (!token.access_token || !token.uuid || !token.meta?.refresh) {
+    return null
+  }
+
+  return token
+}
+
+function shouldRefreshMclcToken(token: RefreshableMclcToken): boolean {
+  const expiresAt = typeof token.meta?.exp === 'number' ? token.meta.exp : 0
+  return expiresAt <= Date.now() + MICROSOFT_TOKEN_REFRESH_BUFFER_MS
+}
+
+async function refreshMicrosoftAccountIfNeeded(account: UserAccount): Promise<{ account: UserAccount; changed: boolean }> {
+  if (account.type !== 'microsoft') {
+    return { account, changed: false }
+  }
+
+  const token = buildRefreshableMclcToken(account)
+  if (!token || !shouldRefreshMclcToken(token)) {
+    return { account, changed: false }
+  }
+
+  try {
+    const authManager = new msmc.Auth('select_account')
+    const minecraft = await msmc.tokenUtils.fromMclcToken(authManager, token as any, true)
+    if (!minecraft) {
+      return { account, changed: false }
+    }
+
+    const refreshedToken = minecraft.mclc(true)
+    const refreshedAccount: UserAccount = {
+      ...account,
+      username: refreshedToken.name || account.username,
+      uuid: refreshedToken.uuid || account.uuid,
+      access_token: refreshedToken.access_token,
+      client_token: refreshedToken.client_token || account.client_token,
+      profile: refreshedToken
+    }
+
+    console.log(`[Auth] Token premium renovado para ${refreshedAccount.username}.`)
+    return { account: refreshedAccount, changed: true }
+  } catch (error) {
+    console.warn(`[Auth] No se pudo renovar la sesion premium de ${account.username}:`, error)
+    return { account, changed: false }
+  }
+}
+
+async function refreshSelectedMicrosoftAccount(data: AuthData): Promise<{ data: AuthData; changed: boolean }> {
+  if (!data.selectedId) {
+    return { data, changed: false }
+  }
+
+  const selectedIndex = data.accounts.findIndex((account) => account.uuid === data.selectedId)
+  if (selectedIndex < 0) {
+    return { data, changed: false }
+  }
+
+  const selectedAccount = data.accounts[selectedIndex]
+  if (!selectedAccount) {
+    return { data, changed: false }
+  }
+
+  const refreshed = await refreshMicrosoftAccountIfNeeded(selectedAccount)
+  if (!refreshed.changed) {
+    return { data, changed: false }
+  }
+
+  const accounts = [...data.accounts]
+  accounts[selectedIndex] = refreshed.account
+
+  return {
+    data: {
+      selectedId: refreshed.account.uuid,
+      accounts
+    },
+    changed: true
   }
 }
 
@@ -932,6 +1049,10 @@ async function saveSettings(settings: AppSettings): Promise<boolean> {
 
 function toMangoFileUrl(filePath: string): string {
   return 'mango-file:///' + filePath.replace(/\\/g, '/')
+}
+
+function getResourceFilePath(...segments: string[]): string {
+  return path.join(__dirname, '../../resources', ...segments)
 }
 
 async function selectAndStoreInstanceIcon(parentWindow?: BrowserWindow): Promise<string | null> {
@@ -1850,6 +1971,18 @@ app.whenReady().then(() => {
   ipcMain.handle('get-auth-data', async () => await getAuthData())
   ipcMain.handle('get-social-auth-data', async () => await getSocialAuthData())
   ipcMain.handle('save-social-auth-data', async (_, data) => await saveSocialAuthData(data))
+  ipcMain.handle('get-sfx-url', async (_, fileName: string) => {
+    if (!fileName || fileName.includes('..') || path.isAbsolute(fileName)) {
+      return null
+    }
+
+    const targetPath = getResourceFilePath('sfx', fileName)
+    if (!(await pathExists(targetPath))) {
+      return null
+    }
+
+    return toMangoFileUrl(targetPath)
+  })
   
   ipcMain.on('start-update-download', () => {
     autoUpdater.downloadUpdate()
@@ -1878,7 +2011,7 @@ app.whenReady().then(() => {
       const authManager = new msmc.Auth("select_account");
       const xboxManager = await authManager.launch("raw");
       const token = await xboxManager.getMinecraft();
-      const mclcToken = token.mclc(); 
+      const mclcToken = token.mclc(true); 
 
       const account: UserAccount = {
         type: 'microsoft',

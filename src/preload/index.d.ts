@@ -164,6 +164,7 @@ declare global {
       getAuthData: () => Promise<AuthData>
       getSocialAuthData: () => Promise<SocialAuthData>
       saveSocialAuthData: (data: SocialAuthData) => Promise<SocialAuthData>
+      getSfxUrl: (fileName: string) => Promise<string | null>
       switchAccount: (uuid: string) => Promise<AuthData>
       removeAccount: (uuid: string) => Promise<AuthData>
       installMod: (projectId: string, instanceId: string, mcVersion: string, loader: string) => Promise<{success: boolean, message: string, downloadedFiles?: string[]}>;

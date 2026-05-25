@@ -40,6 +40,7 @@ const api = {
   getAuthData: async (): Promise<AuthData> => { return await ipcRenderer.invoke('get-auth-data') },
   getSocialAuthData: async (): Promise<SocialAuthData> => { return await ipcRenderer.invoke('get-social-auth-data') },
   saveSocialAuthData: async (data: SocialAuthData): Promise<SocialAuthData> => { return await ipcRenderer.invoke('save-social-auth-data', data) },
+  getSfxUrl: async (fileName: string): Promise<string | null> => { return await ipcRenderer.invoke('get-sfx-url', fileName) },
   switchAccount: async (uuid: string): Promise<AuthData> => { return await ipcRenderer.invoke('switch-account', uuid) },
   removeAccount: async (uuid: string): Promise<AuthData> => { return await ipcRenderer.invoke('remove-account', uuid) },
   onUpdateAvailable: (callback: (version: string) => void): void => { ipcRenderer.on('update-available', (_, version) => { callback(version) }) },

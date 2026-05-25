@@ -12,6 +12,7 @@ import SocialNotificationToast, {
 } from './components/layout/SocialNotificationToast'
 import CreateInstanceWindow from './components/views/CreateInstanceWindow'
 import ModsManagerWindow from './components/views/ModsManagerWindow'
+import { playSocialSound, primeSocialSounds } from './utils/socialSounds'
 
 type ViewType = 'instances' | 'settings' | 'updates' | 'gallery'
 type ThemePreference = 'dark' | 'light' | 'warm' | 'auto'
@@ -123,6 +124,7 @@ function App(): React.JSX.Element {
     }
 
     void loadThemePreference()
+    primeSocialSounds()
   }, [])
 
   useEffect(() => {
@@ -149,6 +151,9 @@ function App(): React.JSX.Element {
     if (route === 'friends') {
       const nextOpen = !isFriendsOpen
       setIsFriendsOpen(nextOpen)
+      if (nextOpen) {
+        void playSocialSound('panelOpen')
+      }
       updateDiscordForRoute(nextOpen ? 'friends' : currentView)
       return
     }

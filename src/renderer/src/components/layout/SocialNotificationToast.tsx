@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 export interface SocialToastItem {
   id: string
-  kind: 'friend-connected' | 'friend-request'
+  kind: 'friend-connected' | 'friend-request' | 'friend-accepted'
   message: string
   username: string
 }
