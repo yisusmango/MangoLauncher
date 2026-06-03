@@ -540,9 +540,14 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     setOutgoingRequests(response.outgoing)
   }
 
-  const refreshSocialStats = async (explicitBaseUrl?: string) => {
+  const refreshSocialStats = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
     try {
-      const response = await fetchJson<SocialStats>('/stats', { method: 'GET' }, session, explicitBaseUrl)
+      const response = await fetchJson<SocialStats>(
+        '/stats',
+        { method: 'GET' },
+        explicitSession ?? session,
+        explicitBaseUrl
+      )
       const nextStats = normalizeSocialStats(response)
       onStatsChange?.(nextStats)
     } catch {
@@ -550,14 +555,44 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     }
   }
 
+  const sendPresenceHeartbeat = async (
+    explicitSession?: SocialSession | null,
+    explicitBaseUrl?: string
+  ): Promise<void> => {
+    const activeSession = explicitSession ?? session
+    if (!activeSession) return
+
+    const latestPresence = latestPresenceContextRef.current
+    const response = await fetchJson<{ stats: SocialStats }>(
+      '/presence/heartbeat',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          status: latestPresence.status,
+          launcherState: latestPresence.launcherState,
+          currentInstance: latestPresence.currentInstance,
+          mcVersion: latestPresence.mcVersion,
+          loader: latestPresence.loader,
+          serverAddress: latestPresence.serverAddress
+        })
+      },
+      activeSession,
+      explicitBaseUrl
+    )
+
+    onStatsChange?.(normalizeSocialStats(response.stats))
+  }
+
   const refreshSocialData = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
     const activeSession = explicitSession ?? session
     if (!activeSession) return
 
+    await sendPresenceHeartbeat(activeSession, explicitBaseUrl)
+
     await Promise.all([
       refreshFriends(activeSession, explicitBaseUrl),
       refreshRequests(activeSession, explicitBaseUrl),
-      refreshSocialStats(explicitBaseUrl)
+      refreshSocialStats(activeSession, explicitBaseUrl)
     ])
   }
 
@@ -802,7 +837,8 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         serverAddress: latestPresence.serverAddress
       })
 
-      void refreshSocialStats()
+      void sendPresenceHeartbeat()
+      void refreshSocialStats(session, baseUrl)
     })
 
     socket.on('friend:connected', (payload: FriendConnectedPayload) => {
@@ -891,6 +927,7 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       loader: presenceContext.loader,
       serverAddress: presenceContext.serverAddress
     })
+    void sendPresenceHeartbeat()
   }, [presenceContext, session, sessionMatchesAccount])
 
   useEffect(() => {

@@ -10,6 +10,17 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.2.3',
+    date: '3 de Junio, 2026',
+    title: 'Heartbeat Social Estable',
+    type: 'patch',
+    changes: [
+      'El contador de usuarios online ahora usa un heartbeat autenticado para marcar presencia incluso si el socket tarda en conectarse.',
+      'Mejor estabilidad del indicador online al abrir el launcher instalado, sin depender de abrir otro cliente o el modo desarrollo.',
+      'El backend social ahora combina sockets activos y heartbeats recientes para calcular usuarios conectados de forma mas confiable.'
+    ]
+  },
+  {
     version: 'v1.2.2',
     date: '3 de Junio, 2026',
     title: 'Hotfix del Contador Online',
