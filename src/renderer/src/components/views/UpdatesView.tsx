@@ -10,6 +10,17 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.2.2',
+    date: '3 de Junio, 2026',
+    title: 'Hotfix del Contador Online',
+    type: 'patch',
+    changes: [
+      'Correccion del indicador de usuarios online para que actualice correctamente al abrir el launcher sin depender de abrir el panel social.',
+      'La conexion social ahora reenvia la presencia y refresca estadisticas al conectarse o reconectarse.',
+      'Mejor compatibilidad de la conexion social en produccion usando WebSocket con fallback, evitando que Cloudflare o una reconexion lenta dejen el contador en cero.'
+    ]
+  },
+  {
     version: 'v1.2.1',
     date: '3 de Junio, 2026',
     title: 'Seguridad Social e Indicador Online',

@@ -385,6 +385,7 @@ function sessionMatchesSelectedAccount(
 function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: FriendsViewProps): React.JSX.Element {
   const socketRef = useRef<Socket | null>(null)
   const noticeTimeoutRef = useRef<number | null>(null)
+  const latestPresenceContextRef = useRef(presenceContext)
 
   const [isReady, setIsReady] = useState(false)
   const [isPremiumConnecting, setIsPremiumConnecting] = useState(false)
@@ -414,6 +415,10 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   const socialAccountLabel =
     session?.authType === 'premium' && activeAccount ? activeAccount.username : session?.user.username ?? ''
   const onlineCount = friends.filter((friend) => friend.presence.status !== 'offline').length
+
+  useEffect(() => {
+    latestPresenceContextRef.current = presenceContext
+  }, [presenceContext])
 
   const groupedFriends = useMemo(() => {
     const inGame = friends.filter((friend) => friend.presence.status === 'in_game')
@@ -778,10 +783,27 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       auth: {
         token: session.token
       },
-      transports: ['websocket']
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      timeout: 10000
     })
 
     socketRef.current = socket
+
+    socket.on('connect', () => {
+      const latestPresence = latestPresenceContextRef.current
+
+      socket.emit('presence:update', {
+        status: latestPresence.status,
+        launcherState: latestPresence.launcherState,
+        currentInstance: latestPresence.currentInstance,
+        mcVersion: latestPresence.mcVersion,
+        loader: latestPresence.loader,
+        serverAddress: latestPresence.serverAddress
+      })
+
+      void refreshSocialStats()
+    })
 
     socket.on('friend:connected', (payload: FriendConnectedPayload) => {
       setTimedNotice({
