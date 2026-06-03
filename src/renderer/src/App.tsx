@@ -34,6 +34,12 @@ interface SocialGameActivity {
   loader?: string
 }
 
+interface SocialStats {
+  onlineUsers: number
+  launcherUsers?: number
+  playingUsers?: number
+}
+
 interface AppState {
   downloadProgress: number
   downloadSpeed: string
@@ -80,6 +86,7 @@ function App(): React.JSX.Element {
   const [isUpdateReady, setIsUpdateReady] = useState(false)
   const [showUpdateToast, setShowUpdateToast] = useState(false)
   const [socialToasts, setSocialToasts] = useState<SocialToastItem[]>([])
+  const [socialStats, setSocialStats] = useState<SocialStats | null>(null)
   const [isLauncherIdle, setIsLauncherIdle] = useState(false)
   const [socialGameActivity, setSocialGameActivity] = useState<SocialGameActivity | null>(null)
   const [appState, setAppState] = useState<AppState>({
@@ -369,6 +376,24 @@ function App(): React.JSX.Element {
       />
 
       <main className="custom-scrollbar flex-1 overflow-auto bg-[var(--app-bg)]">
+        {currentView === 'instances' && socialStats && (
+          <div className="pointer-events-none fixed right-8 top-10 z-30">
+            <div className="flex items-center gap-3 rounded-full border border-[color:var(--app-border-soft)] bg-[color:var(--app-surface-overlay)] px-4 py-2 shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
+              <span className="relative flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                <span className="relative inline-flex h-3 w-3 rounded-full border border-emerald-100/70 bg-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.65)]" />
+              </span>
+              <div className="leading-none">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--app-subtle)]">
+                  Usuarios online
+                </p>
+                <p className="mt-1 text-sm font-semibold text-[var(--app-text)]">
+                  {socialStats.onlineUsers}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="p-8">{renderView()}</div>
       </main>
 
@@ -377,6 +402,7 @@ function App(): React.JSX.Element {
       <FriendsView
         isOpen={isFriendsOpen}
         presenceContext={socialPresenceContext}
+        onStatsChange={setSocialStats}
         onClose={() => {
           setIsFriendsOpen(false)
           updateDiscordForRoute(currentView)

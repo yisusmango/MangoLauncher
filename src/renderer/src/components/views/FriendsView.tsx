@@ -56,6 +56,12 @@ interface FriendRequestItem {
   created_at: string
 }
 
+interface SocialStats {
+  onlineUsers: number
+  launcherUsers?: number
+  playingUsers?: number
+}
+
 interface FriendAcceptedPayload {
   byUserId: number
   byUsername: string
@@ -105,6 +111,7 @@ interface FriendsViewProps {
     loader: string | null
     serverAddress: string | null
   }
+  onStatsChange?: (stats: SocialStats | null) => void
   onClose: () => void
 }
 
@@ -207,6 +214,14 @@ function normalizePresence(input: Partial<FriendPresence> | null | undefined): F
       typeof input?.last_seen === 'string' || input?.last_seen === null
         ? input.last_seen
         : defaultPresence.last_seen
+  }
+}
+
+function normalizeSocialStats(input: Partial<SocialStats> | null | undefined): SocialStats {
+  return {
+    onlineUsers: Math.max(0, Number(input?.onlineUsers) || 0),
+    launcherUsers: Math.max(0, Number(input?.launcherUsers) || 0),
+    playingUsers: Math.max(0, Number(input?.playingUsers) || 0)
   }
 }
 
@@ -367,7 +382,7 @@ function sessionMatchesSelectedAccount(
   return session.authType === 'premium' && session.linkedUuid === account.uuid
 }
 
-function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): React.JSX.Element {
+function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: FriendsViewProps): React.JSX.Element {
   const socketRef = useRef<Socket | null>(null)
   const noticeTimeoutRef = useRef<number | null>(null)
 
@@ -520,11 +535,25 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
     setOutgoingRequests(response.outgoing)
   }
 
+  const refreshSocialStats = async (explicitBaseUrl?: string) => {
+    try {
+      const response = await fetchJson<SocialStats>('/stats', { method: 'GET' }, session, explicitBaseUrl)
+      const nextStats = normalizeSocialStats(response)
+      onStatsChange?.(nextStats)
+    } catch {
+      onStatsChange?.(null)
+    }
+  }
+
   const refreshSocialData = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
     const activeSession = explicitSession ?? session
     if (!activeSession) return
 
-    await Promise.all([refreshFriends(activeSession, explicitBaseUrl), refreshRequests(activeSession, explicitBaseUrl)])
+    await Promise.all([
+      refreshFriends(activeSession, explicitBaseUrl),
+      refreshRequests(activeSession, explicitBaseUrl),
+      refreshSocialStats(explicitBaseUrl)
+    ])
   }
 
   const connectPremiumAccount = async (
@@ -741,6 +770,7 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
         socketRef.current.disconnect()
         socketRef.current = null
       }
+      onStatsChange?.(null)
       return
     }
 
@@ -817,11 +847,16 @@ function FriendsView({ isOpen, presenceContext, onClose }: FriendsViewProps): Re
       void refreshRequests()
     })
 
+    socket.on('stats:update', (payload: SocialStats) => {
+      const nextStats = normalizeSocialStats(payload)
+      onStatsChange?.(nextStats)
+    })
+
     return () => {
       socket.disconnect()
       socketRef.current = null
     }
-  }, [baseUrl, session, sessionMatchesAccount, socialAccountLabel])
+  }, [baseUrl, onStatsChange, session, sessionMatchesAccount, socialAccountLabel])
 
   useEffect(() => {
     if (!socketRef.current || !session || !sessionMatchesAccount) return
