@@ -10,6 +10,18 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.2.1',
+    date: '3 de Junio, 2026',
+    title: 'Seguridad Social e Indicador Online',
+    type: 'patch',
+    changes: [
+      'Nuevo indicador de usuarios online en la vista de Instancias, con pulso verde para mostrar actividad global del launcher.',
+      'Almacenamiento local mas seguro: los datos sensibles de autenticacion y sesion social ahora se guardan cifrados cuando el sistema lo permite.',
+      'Sistema social mas blindado: validaciones mas estrictas, limites contra abuso y conexiones preparadas para un backend con reglas de seguridad mas solidas.',
+      'Mejoras internas para reducir riesgos al manejar tokens, sesiones Premium y perfiles sociales dentro del launcher.'
+    ]
+  },
+  {
     version: 'v1.2.0',
     date: '25 de Mayo, 2026',
     title: 'Sistema Social, Temas y Experiencia Pulida',

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, type OpenDialogOptions } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, safeStorage, type OpenDialogOptions } from 'electron'
 import { join } from 'path'
 import path from 'path'
 import { promises as fs } from 'fs'
@@ -283,6 +283,29 @@ const authFile = path.join(app.getPath('userData'), 'auth.json')
 const socialAuthFile = path.join(app.getPath('userData'), 'social-auth.json')
 const importableDirectories = ['mods', 'config', 'defaultconfigs', 'resourcepacks', 'shaderpacks', 'saves', 'screenshots', 'kubejs']
 const importableFiles = ['options.txt', 'optionsof.txt', 'optionsshaders.txt', 'servers.dat']
+const SECURE_FILE_PREFIX = 'mango-secure-v1:'
+
+function encodeSensitiveFileContent(content: string): string {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) {
+      return content
+    }
+
+    return `${SECURE_FILE_PREFIX}${safeStorage.encryptString(content).toString('base64')}`
+  } catch (error) {
+    console.warn('[Security] No se pudo cifrar el archivo sensible. Se guardara en modo compatible:', error)
+    return content
+  }
+}
+
+function decodeSensitiveFileContent(content: string): string {
+  if (!content.startsWith(SECURE_FILE_PREFIX)) {
+    return content
+  }
+
+  const encrypted = Buffer.from(content.slice(SECURE_FILE_PREFIX.length), 'base64')
+  return safeStorage.decryptString(encrypted)
+}
 
 const sanitizeFolderName = (name: string) => {
   return name.toLowerCase()
@@ -808,7 +831,9 @@ async function ensureJava(mcVersion: string, event: Electron.IpcMainEvent): Prom
 
 async function getAuthData(): Promise<AuthData> {
   try {
-    const data = await fs.readFile(authFile, 'utf-8')
+    const rawData = await fs.readFile(authFile, 'utf-8')
+    const wasEncrypted = rawData.startsWith(SECURE_FILE_PREFIX)
+    const data = decodeSensitiveFileContent(rawData)
     const parsed = JSON.parse(data)
     if (parsed.username && !parsed.accounts) {
       const migrated: AuthData = { selectedId: parsed.uuid, accounts: [parsed] }
@@ -818,7 +843,7 @@ async function getAuthData(): Promise<AuthData> {
     }
 
     const refreshed = await refreshSelectedMicrosoftAccount(parsed)
-    if (refreshed.changed) {
+    if (refreshed.changed || !wasEncrypted) {
       await saveAuthData(refreshed.data)
     }
 
@@ -884,7 +909,8 @@ async function refreshMicrosoftAccountIfNeeded(account: UserAccount): Promise<{ 
     console.log(`[Auth] Token premium renovado para ${refreshedAccount.username}.`)
     return { account: refreshedAccount, changed: true }
   } catch (error) {
-    console.warn(`[Auth] No se pudo renovar la sesion premium de ${account.username}:`, error)
+    const message = error instanceof Error ? error.message : String(error)
+    console.warn(`[Auth] No se pudo renovar la sesion premium de ${account.username}: ${message}`)
     return { account, changed: false }
   }
 }
@@ -924,7 +950,7 @@ async function refreshSelectedMicrosoftAccount(data: AuthData): Promise<{ data: 
 async function saveAuthData(data: AuthData): Promise<void> {
   try {
     await fs.mkdir(path.dirname(authFile), { recursive: true })
-    await fs.writeFile(authFile, JSON.stringify(data, null, 2))
+    await fs.writeFile(authFile, encodeSensitiveFileContent(JSON.stringify(data, null, 2)))
   } catch (error) {
     console.error("Error guardando auth.json:", error)
   }
@@ -932,7 +958,9 @@ async function saveAuthData(data: AuthData): Promise<void> {
 
 async function getSocialAuthData(): Promise<SocialAuthData> {
   try {
-    const data = await fs.readFile(socialAuthFile, 'utf-8')
+    const rawData = await fs.readFile(socialAuthFile, 'utf-8')
+    const wasEncrypted = rawData.startsWith(SECURE_FILE_PREFIX)
+    const data = decodeSensitiveFileContent(rawData)
     const parsed = JSON.parse(data) as Partial<SocialAuthData>
     const deviceId =
       typeof parsed.deviceId === 'string' && parsed.deviceId.trim().length >= 8
@@ -969,7 +997,7 @@ async function getSocialAuthData(): Promise<SocialAuthData> {
           : null
     }
 
-    if (parsed.deviceId !== normalized.deviceId) {
+    if (parsed.deviceId !== normalized.deviceId || !wasEncrypted) {
       await saveSocialAuthData(normalized)
     }
 
@@ -1014,7 +1042,7 @@ async function saveSocialAuthData(data: SocialAuthData): Promise<SocialAuthData>
 
   try {
     await fs.mkdir(path.dirname(socialAuthFile), { recursive: true })
-    await fs.writeFile(socialAuthFile, JSON.stringify(normalized, null, 2))
+    await fs.writeFile(socialAuthFile, encodeSensitiveFileContent(JSON.stringify(normalized, null, 2)))
   } catch (error) {
     console.error('Error guardando social-auth.json:', error)
   }
