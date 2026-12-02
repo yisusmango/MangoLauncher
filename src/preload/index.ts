@@ -100,6 +100,13 @@ const api = {
   openContentFolder: (instanceId: string, contentType: 'shader' | 'resourcepack'): void => {
     ipcRenderer.send('open-content-folder', instanceId, contentType)
   },
+  getSavedSkins: async () => { return await ipcRenderer.invoke('get-saved-skins') },
+  importSkinFile: async () => { return await ipcRenderer.invoke('import-skin-file') },
+  importSkinByUsername: async (username: string) => { return await ipcRenderer.invoke('import-skin-by-username', username) },
+  updateSkinVariant: async (skinId: string, variant: 'classic' | 'slim') => { return await ipcRenderer.invoke('update-skin-variant', skinId, variant) },
+  deleteSavedSkin: async (skinId: string) => { return await ipcRenderer.invoke('delete-saved-skin', skinId) },
+  getActiveMinecraftSkin: async () => { return await ipcRenderer.invoke('get-active-minecraft-skin') },
+  applyMinecraftSkin: async (skinId: string, variant?: 'classic' | 'slim') => { return await ipcRenderer.invoke('apply-minecraft-skin', skinId, variant) },
   openModsFolder: (instanceId: string): void => { ipcRenderer.send('open-mods-folder', instanceId) },
   // === ESTA ES LA FUNCIÓN QUE FALTABA ===
   openDataFolder: (): void => { ipcRenderer.send('open-data-folder') },

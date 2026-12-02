@@ -188,6 +188,13 @@ declare global {
       toggleContent: (instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => Promise<{ success: boolean; newFileName?: string; message?: string }>;
       deleteContent: (instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => Promise<{ success: boolean; message?: string }>;
       openContentFolder: (instanceId: string, contentType: 'shader' | 'resourcepack') => void;
+      getSavedSkins: () => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
+      importSkinFile: () => Promise<{ canceled: boolean; skinId?: string; skins?: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
+      importSkinByUsername: (username: string) => Promise<{ skinId: string; skins: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
+      updateSkinVariant: (skinId: string, variant: 'classic' | 'slim') => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
+      deleteSavedSkin: (skinId: string) => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
+      getActiveMinecraftSkin: () => Promise<{ hasAccount: boolean; isMicrosoft: boolean; username: string | null; skinUrl: string | null; variant: 'classic' | 'slim' }>;
+      applyMinecraftSkin: (skinId: string, variant?: 'classic' | 'slim') => Promise<{ success: boolean; message: string }>;
       onUpdateAvailable: (callback: (version: string) => void) => void
       startDownloadUpdate: () => void
       onUpdateReady: (callback: () => void) => void
