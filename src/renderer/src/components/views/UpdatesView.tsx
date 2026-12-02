@@ -10,6 +10,16 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.4.2',
+    date: '1 de Diciembre, 2026',
+    title: 'Hotfix Conexion P2P WebRTC',
+    type: 'patch',
+    changes: [
+      'Corregida condicion de carrera en la senalizacion WebRTC donde los candidatos ICE locales podian llegar antes del offer y dejar el tunel atascado en "Conectando...".',
+      'La IP local del tunel (127.0.0.1:puerto) ahora se muestra unicamente cuando el tunel P2P esta conectado y listo, junto con un timeout de 15s si existe NAT estricto.'
+    ]
+  },
+  {
     version: 'v1.4.1',
     date: '1 de Diciembre, 2026',
     title: 'Hotfix Deteccion de Mundos LAN',
