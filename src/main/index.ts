@@ -15,6 +15,7 @@ import { autoUpdater } from 'electron-updater'
 import DiscordRPC from 'discord-rpc'
 // Importa el archivo package.json para obtener la versión dinámica
 import packageInfo from '../../package.json'
+import { closeAllP2pTunnels, registerP2pIpcHandlers } from './p2pBridge'
 const MclcHandler = require('minecraft-launcher-core/components/handler')
 
 const execAsync = promisify(exec)
@@ -264,16 +265,23 @@ const DEFAULT_SOCIAL_BACKEND_URL = 'https://social.panastecnicos.live'
 const MICROSOFT_TOKEN_REFRESH_BUFFER_MS = 10 * 60 * 1000
 
 interface ActiveSocialGameSession {
+  instanceId: string
   instanceName: string
   version: string
   loader: string
   serverAddress: string | null
+  lanPort: number | null
 }
 
 const activeSocialGameSessions = new Map<string, ActiveSocialGameSession>()
 let cachedShareServerAddress = true
 
 function extractServerAddressFromMinecraftLog(logLine: string): string | null {
+  const e4mcMatch = logLine.match(/\b([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.e4mc\.link)\b/i)
+  if (e4mcMatch?.[1]) {
+    return e4mcMatch[1].trim()
+  }
+
   const match = logLine.match(/Connecting to\s+([^\s,]+)\s*,\s*(\d{2,5})/i)
   if (!match) return null
 
@@ -295,6 +303,17 @@ function extractServerAddressFromMinecraftLog(logLine: string): string | null {
   return rawPort && rawPort !== '25565' ? `${rawHost}:${rawPort}` : rawHost
 }
 
+function extractLanPortFromMinecraftLog(logLine: string): number | null {
+  const match =
+    logLine.match(/Local game hosted on port\s+(\d{2,5})/i) ??
+    logLine.match(/hosted on port\s+(\d{2,5})/i) ??
+    logLine.match(/(?:alojada|abierta)\s+en\s+el\s+puerto\s+(\d{2,5})/i)
+  if (!match?.[1]) return null
+
+  const port = Number(match[1])
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null
+}
+
 function isMinecraftServerDisconnectLog(logLine: string): boolean {
   return (
     /Stopping singleplayer server/i.test(logLine) ||
@@ -313,10 +332,12 @@ function emitLatestSocialGameActivity(sender: Electron.WebContents): void {
   if (latest) {
     sender.send('social-game-activity', {
       state: 'playing',
+      instanceId: latest.instanceId,
       instanceName: latest.instanceName,
       version: latest.version,
       loader: latest.loader,
-      serverAddress: cachedShareServerAddress ? latest.serverAddress : null
+      serverAddress: cachedShareServerAddress ? latest.serverAddress : null,
+      lanPort: latest.lanPort
     })
     return
   }
@@ -2061,6 +2082,11 @@ app.whenReady().then(() => {
 
   ipcMain.on('ping', () => console.log('pong'))
 
+  registerP2pIpcHandlers(ipcMain)
+  app.on('before-quit', () => {
+    closeAllP2pTunnels()
+  })
+
   ipcMain.handle('get-settings', async () => {
     const loaded = await getSettings()
     cachedShareServerAddress = loaded.shareServerAddress !== false
@@ -2393,10 +2419,12 @@ app.whenReady().then(() => {
             percentage: 100, speed: '', phase: '¡Listo!', isDownloading: false
           });
           activeSocialGameSessions.set(gameSessionId, {
+            instanceId: instance.id,
             instanceName: instance.name,
             version: instance.version,
             loader: instance.loader,
-            serverAddress: null
+            serverAddress: null,
+            lanPort: null
           });
           emitLatestSocialGameActivity(event.sender);
           setDiscordActivity(`Jugando: ${instance.name}`, `Versión: ${instance.version} [${instance.loader}]`, true);
@@ -2404,12 +2432,26 @@ app.whenReady().then(() => {
 
         const activeSession = activeSocialGameSessions.get(gameSessionId);
         if (activeSession) {
+          let changed = false;
           const detectedServer = extractServerAddressFromMinecraftLog(msg);
           if (detectedServer && activeSession.serverAddress !== detectedServer) {
             activeSession.serverAddress = detectedServer;
-            emitLatestSocialGameActivity(event.sender);
-          } else if (activeSession.serverAddress && isMinecraftServerDisconnectLog(msg)) {
+            changed = true;
+          }
+
+          const detectedLanPort = extractLanPortFromMinecraftLog(msg);
+          if (detectedLanPort && activeSession.lanPort !== detectedLanPort) {
+            activeSession.lanPort = detectedLanPort;
+            changed = true;
+          }
+
+          if ((activeSession.serverAddress || activeSession.lanPort) && isMinecraftServerDisconnectLog(msg)) {
             activeSession.serverAddress = null;
+            activeSession.lanPort = null;
+            changed = true;
+          }
+
+          if (changed) {
             emitLatestSocialGameActivity(event.sender);
           }
         }

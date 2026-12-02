@@ -21,18 +21,22 @@ type ResolvedTheme = Exclude<ThemePreference, 'auto'>
 interface SocialPresenceContext {
   status: 'online' | 'in_game'
   launcherState: string
+  instanceId?: string | null
   currentInstance: string | null
   mcVersion: string | null
   loader: string | null
   serverAddress: string | null
+  lanPort?: number | null
 }
 
 interface SocialGameActivity {
   state: 'playing' | 'launcher'
+  instanceId?: string
   instanceName?: string
   version?: string
   loader?: string
   serverAddress?: string | null
+  lanPort?: number | null
 }
 
 interface SocialStats {
@@ -296,10 +300,12 @@ function App(): React.JSX.Element {
       return {
         status: 'in_game',
         launcherState: 'playing',
+        instanceId: socialGameActivity.instanceId ?? null,
         currentInstance: socialGameActivity.instanceName ?? null,
         mcVersion: socialGameActivity.version ?? null,
         loader: socialGameActivity.loader ?? null,
-        serverAddress: socialGameActivity.serverAddress ?? null
+        serverAddress: socialGameActivity.serverAddress ?? null,
+        lanPort: socialGameActivity.lanPort ?? null
       }
     }
 
@@ -307,10 +313,12 @@ function App(): React.JSX.Element {
       return {
         status: 'online',
         launcherState: 'idle',
+        instanceId: null,
         currentInstance: null,
         mcVersion: null,
         loader: null,
-        serverAddress: null
+        serverAddress: null,
+        lanPort: null
       }
     }
 
@@ -323,10 +331,12 @@ function App(): React.JSX.Element {
     return {
       status: 'online',
       launcherState,
+      instanceId: null,
       currentInstance: null,
       mcVersion: null,
       loader: null,
-      serverAddress: null
+      serverAddress: null,
+      lanPort: null
     }
   }, [currentView, isConsoleOpen, isFriendsOpen, isLauncherIdle, socialGameActivity])
 

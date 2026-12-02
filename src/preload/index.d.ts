@@ -188,10 +188,12 @@ declare global {
       onSocialGameActivity: (
         callback: (data: {
           state: 'playing' | 'launcher'
+          instanceId?: string
           instanceName?: string
           version?: string
           loader?: string
           serverAddress?: string | null
+          lanPort?: number | null
         }) => void
       ) => void
 
@@ -210,6 +212,21 @@ declare global {
       openCreateInstanceWindow: () => void
       openModsManagerWindow: (instanceId: string, instanceName: string, version: string, loader: string) => void
       closeCreateInstanceWindow: () => void
+
+      // === Mango World Share (P2P TCP Bridge) ===
+      p2pStartGuestProxy: (tunnelId: string) => Promise<{ port: number }>
+      p2pHostOpen: (payload: { tunnelId: string; connId: number; lanPort: number }) => void
+      p2pTcpWrite: (payload: { tunnelId: string; connId: number; data: Uint8Array }) => void
+      p2pTcpCloseConn: (payload: { tunnelId: string; connId: number }) => void
+      p2pCloseTunnel: (tunnelId: string) => void
+      onP2pTcpEvent: (
+        callback: (event: {
+          tunnelId: string
+          connId: number
+          event: 'open' | 'data' | 'close'
+          data?: Uint8Array
+        }) => void
+      ) => void
     }
   }
 }
