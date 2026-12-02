@@ -49,7 +49,15 @@ const api = {
   installUpdate: (): void => { ipcRenderer.send('install-update') },
   onMinecraftLog: (callback: (log: string) => void): void => { ipcRenderer.on('minecraft-log', (_, log) => { callback(log) }) },
   onSocialGameActivity: (
-    callback: (data: { state: 'playing' | 'launcher'; instanceName?: string; version?: string; loader?: string; serverAddress?: string | null }) => void
+    callback: (data: {
+      state: 'playing' | 'launcher'
+      instanceId?: string
+      instanceName?: string
+      version?: string
+      loader?: string
+      serverAddress?: string | null
+      lanPort?: number | null
+    }) => void
   ): void => {
     ipcRenderer.on('social-game-activity', (_, data) => {
       callback(data)
@@ -84,6 +92,35 @@ const api = {
   },
   closeCreateInstanceWindow: (): void => {
     ipcRenderer.send('close-create-instance-window')
+  },
+
+  // === Mango World Share (P2P TCP Bridge) ===
+  p2pStartGuestProxy: async (tunnelId: string): Promise<{ port: number }> => {
+    return await ipcRenderer.invoke('p2p-start-guest-proxy', tunnelId)
+  },
+  p2pHostOpen: (payload: { tunnelId: string; connId: number; lanPort: number }): void => {
+    ipcRenderer.send('p2p-host-open', payload)
+  },
+  p2pTcpWrite: (payload: { tunnelId: string; connId: number; data: Uint8Array }): void => {
+    ipcRenderer.send('p2p-tcp-write', payload)
+  },
+  p2pTcpCloseConn: (payload: { tunnelId: string; connId: number }): void => {
+    ipcRenderer.send('p2p-tcp-close-conn', payload)
+  },
+  p2pCloseTunnel: (tunnelId: string): void => {
+    ipcRenderer.send('p2p-close-tunnel', tunnelId)
+  },
+  onP2pTcpEvent: (
+    callback: (event: {
+      tunnelId: string
+      connId: number
+      event: 'open' | 'data' | 'close'
+      data?: Uint8Array
+    }) => void
+  ): void => {
+    ipcRenderer.on('p2p-tcp-event', (_, payload) => {
+      callback(payload)
+    })
   }
 }
 

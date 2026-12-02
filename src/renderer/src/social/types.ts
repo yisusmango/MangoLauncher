@@ -121,10 +121,12 @@ export interface InlineNotice {
 export interface SocialPresenceContext {
   status: 'online' | 'in_game'
   launcherState: string
+  instanceId?: string | null
   currentInstance: string | null
   mcVersion: string | null
   loader: string | null
   serverAddress: string | null
+  lanPort?: number | null
 }
 
 export interface DirectMessageItem {
@@ -154,6 +156,7 @@ export interface ChatReadEventPayload {
 
 export interface FriendInviteItem {
   id: string
+  inviteType?: 'server' | 'p2p'
   fromUserId: number
   fromUsername: string
   serverAddress: string

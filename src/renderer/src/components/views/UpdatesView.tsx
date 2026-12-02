@@ -10,6 +10,17 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.4.0',
+    date: '1 de Diciembre, 2026',
+    title: 'Mango World Share (Mundos Singleplayer a Multiplayer)',
+    type: 'minor',
+    changes: [
+      'Comparte tus mundos Singleplayer por P2P directo (WebRTC): abre tu mundo en LAN, invita a tus amigos desde el panel Social y conectense directamente PC a PC sin abrir puertos ni instalar mods (funciona incluso en Vanilla).',
+      'Soporte nativo para e4mc: deteccion automatica de dominios *.e4mc.link al abrir en LAN y boton de 1 clic para instalar e4mc en instancias con loader (Fabric, Forge, NeoForge, Quilt) cuando algun amigo tiene NAT estricto.',
+      'Tarjeta de tunel P2P activo para el invitado con IP local lista (127.0.0.1:puerto), boton Copiar IP y boton para lanzar una instancia compatible en 1 clic.'
+    ]
+  },
+  {
     version: 'v1.3.0',
     date: '1 de Diciembre, 2026',
     title: 'Chat Directo, Servidores en Vivo e Invitaciones',

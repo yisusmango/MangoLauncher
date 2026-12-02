@@ -7,6 +7,7 @@ interface FriendCardProps {
   friend: FriendItem
   unreadCount: number
   canInvite: boolean
+  inviteLabel?: string
   isInviting: boolean
   compatibleInstance: LauncherInstanceSummary | null
   onOpenProfile: (friend: FriendItem) => void
@@ -21,6 +22,7 @@ export function FriendCard({
   friend,
   unreadCount,
   canInvite,
+  inviteLabel = 'Invitar a servidor',
   isInviting,
   compatibleInstance,
   onOpenProfile,
@@ -128,7 +130,7 @@ export function FriendCard({
                 onClick={() => onInviteFriend(friend)}
                 className="rounded-xl border border-sky-300/25 bg-sky-400/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isInviting ? 'Enviando...' : 'Invitar a servidor'}
+                {isInviting ? 'Enviando...' : inviteLabel}
               </button>
             )}
           </div>

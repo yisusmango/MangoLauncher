@@ -47,6 +47,7 @@ import { FriendCard } from './social/FriendCard'
 import { FriendChatPanel } from './social/FriendChatPanel'
 import { FriendProfileModal } from './social/FriendProfileModal'
 import { MinecraftHeadAvatar } from './social/MinecraftHeadAvatar'
+import { MangoP2pManager, type GuestTunnelState, type P2pSignalPayload } from '../../social/p2pManager'
 
 interface FriendsViewProps {
   isOpen: boolean
@@ -73,6 +74,7 @@ function FriendsView({
   const presenceModeRef = useRef<PresenceMode>('online')
   const customStatusRef = useRef<string | null>(null)
   const typingTimeoutsRef = useRef<Record<number, number>>({})
+  const p2pManagerRef = useRef<MangoP2pManager | null>(null)
 
   const [isReady, setIsReady] = useState(false)
   const [isPremiumConnecting, setIsPremiumConnecting] = useState(false)
@@ -110,6 +112,13 @@ function FriendsView({
   const [customStatusDraft, setCustomStatusDraft] = useState<string>('')
   const [readReceiptsEnabled, setReadReceiptsEnabled] = useState<boolean>(true)
   const [isSavingPreferences, setIsSavingPreferences] = useState(false)
+  const [guestTunnel, setGuestTunnel] = useState<GuestTunnelState | null>(null)
+  const [hostP2pPeersCount, setHostP2pPeersCount] = useState(0)
+  const [isInstallingE4mc, setIsInstallingE4mc] = useState(false)
+
+  if (!p2pManagerRef.current) {
+    p2pManagerRef.current = new MangoP2pManager((count) => setHostP2pPeersCount(count))
+  }
 
   const session = socialAuth.session
   const sessionToken = session?.token ?? null
@@ -131,7 +140,21 @@ function FriendsView({
     () => (profileFriendId === null ? null : friends.find((friend) => friend.id === profileFriendId) ?? null),
     [profileFriendId, friends]
   )
-  const canInviteToServer = Boolean(presenceContext.status === 'in_game' && presenceContext.serverAddress)
+  const canInviteServer = Boolean(presenceContext.status === 'in_game' && presenceContext.serverAddress)
+  const canInviteP2p = Boolean(
+    presenceContext.status === 'in_game' && !presenceContext.serverAddress && presenceContext.lanPort
+  )
+  const canInviteToServer = canInviteServer || canInviteP2p
+  const inviteButtonLabel = canInviteP2p ? 'Invitar a mi mundo' : 'Invitar a servidor'
+  const canOfferE4mcInstall = Boolean(
+    presenceContext.status === 'in_game' &&
+      presenceContext.lanPort &&
+      !presenceContext.serverAddress &&
+      presenceContext.instanceId &&
+      presenceContext.mcVersion &&
+      presenceContext.loader &&
+      presenceContext.loader.toLowerCase() !== 'vanilla'
+  )
 
   useEffect(() => {
     latestPresenceContextRef.current = presenceContext
@@ -876,16 +899,33 @@ function FriendsView({
       pushActivity(`${payload.fromUsername} te invito a ${payload.serverAddress}`)
     })
 
+    socket.on('p2p:signal', (payload: P2pSignalPayload) => {
+      void p2pManagerRef.current?.handleIncomingSignal({
+        signal: payload,
+        getLanPort: () => latestPresenceContextRef.current.lanPort ?? null,
+        sendSignal: (signalOut) => {
+          socket.emit('p2p:signal', signalOut)
+        }
+      })
+    })
+
     socket.on('stats:update', (payload: SocialStats) => {
       const nextStats = normalizeSocialStats(payload)
       onStatsChangeRef.current?.(nextStats)
     })
 
     return () => {
+      p2pManagerRef.current?.closeAll()
       socket.disconnect()
       socketRef.current = null
     }
   }, [baseUrl, sessionToken, sessionMatchesAccount])
+
+  useEffect(() => {
+    if (!presenceContext.lanPort) {
+      p2pManagerRef.current?.closeAllHostTunnels()
+    }
+  }, [presenceContext.lanPort])
 
   useEffect(() => {
     if (!sessionToken || !sessionMatchesAccount) return
@@ -1148,11 +1188,13 @@ function FriendsView({
   }
 
   const handleInviteFriend = async (friend: FriendItem) => {
-    if (!presenceContext.serverAddress) {
+    const isP2pInvite = Boolean(!presenceContext.serverAddress && presenceContext.lanPort)
+
+    if (!presenceContext.serverAddress && !isP2pInvite) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Entra a un servidor de Minecraft para poder invitar a un amigo.'
+        message: 'Entra a un servidor o abre tu mundo en LAN para poder invitar a un amigo.'
       })
       return
     }
@@ -1163,7 +1205,8 @@ function FriendsView({
         method: 'POST',
         body: JSON.stringify({
           friendId: friend.id,
-          serverAddress: presenceContext.serverAddress,
+          inviteType: isP2pInvite ? 'p2p' : 'server',
+          serverAddress: isP2pInvite ? 'Mundo Singleplayer (P2P)' : presenceContext.serverAddress,
           instanceName: presenceContext.currentInstance,
           mcVersion: presenceContext.mcVersion,
           loader: presenceContext.loader
@@ -1173,7 +1216,9 @@ function FriendsView({
       void playSocialSound('friendRequestSent')
       setTimedNotice({
         kind: 'success',
-        message: `Invitacion enviada a ${friend.username}.`
+        message: isP2pInvite
+          ? `Invitacion P2P enviada a ${friend.username}.`
+          : `Invitacion enviada a ${friend.username}.`
       })
     } catch (error) {
       void playSocialSound('friendActionError')
@@ -1183,6 +1228,101 @@ function FriendsView({
       })
     } finally {
       setInvitingFriendId(null)
+    }
+  }
+
+  const handleConnectP2pInvite = async (invite: FriendInviteItem) => {
+    const socket = socketRef.current
+    if (!socket?.connected || !p2pManagerRef.current) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: 'No hay conexion activa con el servicio social para iniciar el tunel P2P.'
+      })
+      return
+    }
+
+    const tunnelId = `p2p-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    try {
+      const localPort = await p2pManagerRef.current.connectAsGuest({
+        tunnelId,
+        hostUserId: invite.fromUserId,
+        hostUsername: invite.fromUsername,
+        mcVersion: invite.mcVersion,
+        loader: invite.loader,
+        sendSignal: (signalOut) => {
+          socket.emit('p2p:signal', signalOut)
+        },
+        onStateChange: (nextState) => {
+          setGuestTunnel(nextState)
+          if (nextState?.status === 'connected') {
+            const localAddress = `127.0.0.1:${nextState.localPort}`
+            void navigator.clipboard?.writeText(localAddress)
+            void playSocialSound('confirmAction')
+            setTimedNotice({
+              kind: 'success',
+              message: `Tunel P2P conectado. IP copiada: ${localAddress}`
+            })
+          }
+        }
+      })
+
+      dismissInvite(invite.id)
+      setTimedNotice({
+        kind: 'info',
+        message: `Conectando P2P con ${invite.fromUsername} (puerto local ${localPort})...`
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo iniciar el tunel P2P.'
+      })
+    }
+  }
+
+  const handleDisconnectGuestTunnel = () => {
+    if (!guestTunnel) return
+    p2pManagerRef.current?.closeTunnel(guestTunnel.tunnelId, true)
+    setGuestTunnel(null)
+    void playSocialSound('denyAction')
+    setTimedNotice({
+      kind: 'info',
+      message: 'Tunel P2P desconectado.'
+    })
+  }
+
+  const handleInstallE4mc = async () => {
+    if (!presenceContext.instanceId || !presenceContext.mcVersion || !presenceContext.loader) return
+    setIsInstallingE4mc(true)
+    try {
+      const result = await window.api.installMod(
+        'qANg5Jrr',
+        presenceContext.instanceId,
+        presenceContext.mcVersion,
+        presenceContext.loader
+      )
+      if (result.success) {
+        void playSocialSound('confirmAction')
+        setTimedNotice({
+          kind: 'success',
+          message: 'e4mc instalado. Reinicia esta instancia y al abrir en LAN tendras una IP publica automatica.'
+        })
+      } else {
+        void playSocialSound('friendActionError')
+        setTimedNotice({
+          kind: 'error',
+          message: result.message || 'No se encontro una version de e4mc para esta instancia.'
+        })
+      }
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'Error instalando e4mc.'
+      })
+    } finally {
+      setIsInstallingE4mc(false)
     }
   }
 
@@ -1389,6 +1529,7 @@ function FriendsView({
               friend={friend}
               unreadCount={unreadByUser[friend.id] ?? 0}
               canInvite={canInviteToServer}
+              inviteLabel={inviteButtonLabel}
               isInviting={invitingFriendId === friend.id}
               compatibleInstance={
                 friend.presence.status === 'in_game' && friend.presence.server_address
@@ -1688,11 +1829,118 @@ function FriendsView({
             />
           ) : (
             <div className="space-y-5">
+              {guestTunnel && (
+                <section className="rounded-2xl border border-emerald-300/30 bg-emerald-400/10 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-200">
+                        Mundo Singleplayer P2P
+                      </p>
+                      <h3 className="mt-1 text-sm font-semibold text-[var(--app-text)]">
+                        {guestTunnel.status === 'connected'
+                          ? `Conectado al mundo de ${guestTunnel.hostUsername}`
+                          : guestTunnel.status === 'error'
+                            ? `Error con ${guestTunnel.hostUsername}`
+                            : `Conectando con ${guestTunnel.hostUsername}...`}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleDisconnectGuestTunnel}
+                      className="rounded-xl border border-red-300/25 bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold text-red-100 hover:brightness-110"
+                    >
+                      Desconectar
+                    </button>
+                  </div>
+
+                  {guestTunnel.status === 'error' ? (
+                    <p className="mt-2 text-xs leading-5 text-red-200">
+                      {guestTunnel.errorMessage || 'No se pudo conectar al mundo.'}
+                    </p>
+                  ) : (
+                    <>
+                      <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-emerald-200/25 bg-black/20 px-3 py-2">
+                        <span className="font-mono text-xs font-semibold text-emerald-100">
+                          127.0.0.1:{guestTunnel.localPort}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyServerIp(`127.0.0.1:${guestTunnel.localPort}`)}
+                          className="rounded-lg border border-emerald-200/30 bg-emerald-400/20 px-2.5 py-1 text-[10px] font-semibold text-emerald-50 hover:brightness-110"
+                        >
+                          Copiar IP
+                        </button>
+                      </div>
+                      <p className="mt-2 text-[11px] leading-4 text-emerald-100/80">
+                        Pega esa IP en Multijugador → Conexion directa dentro de Minecraft.
+                      </p>
+                      {(() => {
+                        const compat = findCompatibleInstance(
+                          launcherInstances,
+                          guestTunnel.mcVersion,
+                          guestTunnel.loader
+                        )
+                        if (!compat) return null
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleLaunchCompatibleInstance(compat, `127.0.0.1:${guestTunnel.localPort}`)
+                            }
+                            className="mt-2.5 w-full rounded-xl border border-emerald-200/35 bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-50 transition-all hover:brightness-110"
+                          >
+                            Lanzar {compat.name} y copiar IP
+                          </button>
+                        )
+                      })()}
+                    </>
+                  )}
+                </section>
+              )}
+
+              {canInviteP2p && (
+                <section className="rounded-2xl border border-violet-300/25 bg-violet-400/10 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-violet-200">
+                      Mundo LAN detectado
+                    </p>
+                    <span className="rounded-full border border-violet-300/30 bg-violet-400/15 px-2 py-0.5 text-[10px] font-semibold text-violet-100">
+                      Puerto {presenceContext.lanPort}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-5 text-[var(--app-muted)]">
+                    Ya puedes pulsar <strong className="text-[var(--app-text)]">Invitar a mi mundo</strong> en
+                    cualquier amigo conectado para jugar por P2P directo (funciona incluso en Vanilla).
+                  </p>
+                  {hostP2pPeersCount > 0 && (
+                    <p className="mt-1.5 text-xs font-semibold text-emerald-200">
+                      {hostP2pPeersCount} {hostP2pPeersCount === 1 ? 'amigo conectado' : 'amigos conectados'} por P2P
+                    </p>
+                  )}
+                  {canOfferE4mcInstall && (
+                    <div className="mt-3 rounded-xl border border-[color:var(--app-border-soft)] bg-black/15 p-2.5">
+                      <p className="text-[11px] leading-4 text-[var(--app-muted)]">
+                        ¿Algun amigo tiene NAT estricto? Instala <strong className="text-[var(--app-text)]">e4mc</strong>{' '}
+                        en esta instancia para generar una IP publica automatica.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isInstallingE4mc}
+                        onClick={() => void handleInstallE4mc()}
+                        className="mt-2 w-full rounded-xl border border-violet-300/30 bg-violet-500/20 px-3 py-1.5 text-[11px] font-semibold text-violet-100 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isInstallingE4mc ? 'Instalando e4mc...' : 'Instalar e4mc en esta instancia (1 clic)'}
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+
               {incomingInvites.length > 0 && (
                 <section className="space-y-2">
                   <div className="flex items-center justify-between">
                     <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-sky-300">
-                      Invitaciones de servidor
+                      Invitaciones de partida
                     </h3>
                     <span className="rounded-full border border-sky-300/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
                       {incomingInvites.length}
@@ -1701,6 +1949,7 @@ function FriendsView({
 
                   <div className="space-y-2">
                     {incomingInvites.map((invite) => {
+                      const isP2p = invite.inviteType === 'p2p'
                       const versionLine = [invite.mcVersion, invite.loader].filter(Boolean).join(' ')
                       const compatibleInstance = findCompatibleInstance(
                         launcherInstances,
@@ -1719,7 +1968,7 @@ function FriendsView({
                                 {invite.fromUsername} te invito
                               </p>
                               <p className="mt-0.5 truncate text-xs font-medium text-sky-100">
-                                {invite.serverAddress}
+                                {isP2p ? 'Mundo Singleplayer (P2P directo)' : invite.serverAddress}
                               </p>
                               {(versionLine || invite.instanceName) && (
                                 <p className="mt-0.5 truncate text-[11px] text-[var(--app-muted)]">
@@ -1727,25 +1976,37 @@ function FriendsView({
                                 </p>
                               )}
                               <div className="mt-2.5 flex flex-wrap gap-2">
-                                {compatibleInstance && (
+                                {isP2p ? (
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      handleLaunchCompatibleInstance(compatibleInstance, invite.serverAddress)
-                                      dismissInvite(invite.id)
-                                    }}
+                                    onClick={() => void handleConnectP2pInvite(invite)}
                                     className="rounded-xl border border-emerald-200/35 bg-emerald-500/25 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 transition-all hover:brightness-110"
                                   >
-                                    Lanzar {compatibleInstance.name}
+                                    Conectar P2P
                                   </button>
+                                ) : (
+                                  <>
+                                    {compatibleInstance && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          handleLaunchCompatibleInstance(compatibleInstance, invite.serverAddress)
+                                          dismissInvite(invite.id)
+                                        }}
+                                        className="rounded-xl border border-emerald-200/35 bg-emerald-500/25 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 transition-all hover:brightness-110"
+                                      >
+                                        Lanzar {compatibleInstance.name}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyServerIp(invite.serverAddress)}
+                                      className="rounded-xl border border-emerald-300/25 bg-emerald-400/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-100 transition-all hover:brightness-110"
+                                    >
+                                      Copiar IP
+                                    </button>
+                                  </>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyServerIp(invite.serverAddress)}
-                                  className="rounded-xl border border-emerald-300/25 bg-emerald-400/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-100 transition-all hover:brightness-110"
-                                >
-                                  Copiar IP
-                                </button>
                                 <button
                                   type="button"
                                   onClick={() => dismissInvite(invite.id)}
