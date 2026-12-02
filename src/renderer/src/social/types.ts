@@ -134,8 +134,51 @@ export interface DirectMessageItem {
   sender_id: number
   receiver_id: number
   content: string
+  message_type?: 'text' | 'instance_share' | 'image'
+  attachment_json?: string | null
   created_at: string
   read_at: string | null
+}
+
+export interface SharedInstanceManifest {
+  name: string
+  version: string
+  loader: string
+  loaderVersion?: string
+  mods: Array<{ projectId: string; versionId?: string; fileName?: string }>
+  unresolvedCount?: number
+}
+
+export interface ChatImageAttachment {
+  dataUrl: string
+  caption?: string
+}
+
+export interface PartyMemberItem {
+  id: number
+  username: string
+  isLeader: boolean
+  isOnline: boolean
+  presence: FriendPresence
+}
+
+export interface PartySummary {
+  id: number
+  name: string
+  leaderId: number
+  createdAt: string
+  members: PartyMemberItem[]
+}
+
+export interface PartyMessageItem {
+  id: number
+  party_id: number
+  sender_id: number
+  sender_username: string
+  content: string
+  message_type?: 'text' | 'instance_share' | 'image'
+  attachment_json?: string | null
+  created_at: string
 }
 
 export interface ChatMessageEventPayload {

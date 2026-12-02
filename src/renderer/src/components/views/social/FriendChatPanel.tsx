@@ -1,18 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import type { DirectMessageItem, FriendItem } from '../../../social/types'
+import type {
+  DirectMessageItem,
+  FriendItem,
+  LauncherInstanceSummary,
+  SharedInstanceManifest
+} from '../../../social/types'
 import { describePresence, formatRelativeTime, getStatusStyles } from '../../../social/utils'
 import { MinecraftHeadAvatar } from './MinecraftHeadAvatar'
+import { RichMessageBody } from './RichMessageBody'
 
 interface FriendChatPanelProps {
   friend: FriendItem
   currentUserId: number
   messages: DirectMessageItem[]
+  instances?: LauncherInstanceSummary[]
   isLoading: boolean
   isSending: boolean
   isFriendTyping: boolean
   readReceiptsEnabled: boolean
   onBack: () => void
   onSendMessage: (content: string) => Promise<void>
+  onShareInstance?: (instanceId: string) => Promise<void>
+  onInstallSharedInstance?: (manifest: SharedInstanceManifest) => Promise<void>
   onTypingChange: (isTyping: boolean) => void
 }
 
@@ -20,15 +29,19 @@ export function FriendChatPanel({
   friend,
   currentUserId,
   messages,
+  instances = [],
   isLoading,
   isSending,
   isFriendTyping,
   readReceiptsEnabled,
   onBack,
   onSendMessage,
+  onShareInstance,
+  onInstallSharedInstance,
   onTypingChange
 }: FriendChatPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState('')
+  const [showShareInstance, setShowShareInstance] = useState(false)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const typingTimeoutRef = useRef<number | null>(null)
   const isTypingSentRef = useRef(false)
@@ -146,7 +159,13 @@ export function FriendChatPanel({
                       : 'border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-text)]'
                   }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                  <RichMessageBody
+                    content={msg.content}
+                    messageType={msg.message_type}
+                    attachmentJson={msg.attachment_json}
+                    isMine={isMine}
+                    onInstallSharedInstance={onInstallSharedInstance}
+                  />
                   <div
                     className={`mt-1 flex items-center justify-end gap-1.5 text-[9px] ${
                       isMine ? 'text-[var(--app-accent-contrast)]/75' : 'text-[var(--app-subtle)]'
@@ -185,7 +204,53 @@ export function FriendChatPanel({
         <div ref={bottomRef} />
       </div>
 
+      {showShareInstance && onShareInstance && (
+        <div className="mt-2 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-2.5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-muted)]">
+              Compartir instancia (1 clic)
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowShareInstance(false)}
+              className="text-[10px] text-[var(--app-muted)] hover:text-[var(--app-text)]"
+            >
+              Cerrar
+            </button>
+          </div>
+          <div className="max-h-32 space-y-1 overflow-y-auto">
+            {instances.map((inst) => (
+              <button
+                key={inst.id}
+                type="button"
+                disabled={isSending}
+                onClick={async () => {
+                  setShowShareInstance(false)
+                  await onShareInstance(inst.id)
+                }}
+                className="flex w-full items-center justify-between rounded-xl border border-[color:var(--app-border-soft)] bg-black/20 px-2.5 py-1.5 text-left text-xs text-[var(--app-text)] hover:border-[color:var(--app-accent)]"
+              >
+                <span className="truncate font-medium">{inst.name}</span>
+                <span className="ml-2 shrink-0 text-[10px] text-[var(--app-muted)]">
+                  {inst.loader} {inst.version}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <form className="mt-3 flex gap-2" onSubmit={(event) => void handleSubmit(event)}>
+        {onShareInstance && instances.length > 0 && (
+          <button
+            type="button"
+            title="Compartir instancia / modpack"
+            onClick={() => setShowShareInstance((prev) => !prev)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] text-sm text-[var(--app-text)] hover:border-[color:var(--app-accent)]"
+          >
+            📦
+          </button>
+        )}
         <input
           value={draft}
           onChange={(event) => handleDraftChange(event.target.value)}

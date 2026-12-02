@@ -4,7 +4,7 @@ import path from 'path'
 import { promises as fs } from 'fs'
 import * as fsSync from 'fs' 
 import { exec } from 'child_process'
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { promisify } from 'util'
 import { Readable } from 'stream'
 import { finished } from 'stream/promises'
@@ -3550,6 +3550,170 @@ app.whenReady().then(() => {
       }
     }
   })
+
+  // --- COMPARTIR INSTANCIAS / MODPACKS POR CHAT (1 CLIC) ---
+  ipcMain.handle('export-instance-share-manifest', async (_, instanceId: string) => {
+    const instances = await getInstancesFromFile()
+    const instance = instances.find((item) => item.id === instanceId)
+    if (!instance) {
+      throw new Error('No se encontro la instancia seleccionada.')
+    }
+
+    const modsDir = path.join(app.getPath('userData'), 'instances', instance.id, 'mods')
+    const resolvedMods: Array<{ projectId: string; versionId?: string; fileName: string }> = []
+    let unresolvedCount = 0
+
+    if (fsSync.existsSync(modsDir)) {
+      const files = (await fs.readdir(modsDir)).filter((f) => f.toLowerCase().endsWith('.jar'))
+      const hashToFile = new Map<string, string>()
+
+      for (const fileName of files) {
+        try {
+          const buf = await fs.readFile(path.join(modsDir, fileName))
+          const sha1 = createHash('sha1').update(buf).digest('hex')
+          hashToFile.set(sha1, fileName)
+        } catch {
+          unresolvedCount += 1
+        }
+      }
+
+      const hashes = Array.from(hashToFile.keys())
+      if (hashes.length > 0) {
+        const res = await fetch('https://api.modrinth.com/v2/version_files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hashes, algorithm: 'sha1' })
+        })
+
+        if (res.ok) {
+          const matched = (await res.json()) as Record<string, { id?: string; project_id?: string }>
+          const seenProjects = new Set<string>()
+          for (const [hash, fileName] of hashToFile.entries()) {
+            const hit = matched[hash]
+            if (hit?.project_id && !seenProjects.has(hit.project_id)) {
+              seenProjects.add(hit.project_id)
+              resolvedMods.push({
+                projectId: hit.project_id,
+                versionId: hit.id,
+                fileName
+              })
+            } else if (!hit?.project_id) {
+              unresolvedCount += 1
+            }
+          }
+        } else {
+          unresolvedCount += hashes.length
+        }
+      }
+    }
+
+    return {
+      name: instance.name,
+      version: instance.version,
+      loader: instance.loader || 'Vanilla',
+      loaderVersion: instance.loaderVersion,
+      mods: resolvedMods,
+      unresolvedCount
+    }
+  })
+
+  ipcMain.handle(
+    'install-shared-instance',
+    async (
+      _,
+      manifest: {
+        name: string
+        version: string
+        loader: string
+        loaderVersion?: string
+        mods?: Array<{ projectId: string; versionId?: string; fileName?: string }>
+      }
+    ) => {
+      let createdId: string | null = null
+      try {
+        const name = (manifest?.name || 'Instancia Compartida').trim().slice(0, 60)
+        const version = (manifest?.version || '').trim()
+        const loader = (manifest?.loader || 'Vanilla').trim()
+        if (!version) {
+          throw new Error('La instancia compartida no tiene una version de Minecraft valida.')
+        }
+
+        const created = await createInstanceRecord({
+          name,
+          version,
+          loader,
+          loaderVersion: manifest.loaderVersion,
+          icon: '📦'
+        })
+        createdId = created.newInstance.id
+
+        const modsDir = path.join(app.getPath('userData'), 'instances', createdId, 'mods')
+        const mods = Array.isArray(manifest.mods) ? manifest.mods : []
+        let installedMods = 0
+
+        if (mods.length > 0 && loader.toLowerCase() !== 'vanilla') {
+          await fs.mkdir(modsDir, { recursive: true })
+          const mappedVersion = normalizeModrinthVersion(version) || version
+          const loaderParam = normalizeModrinthLoader(loader) || 'fabric'
+
+          for (const mod of mods) {
+            try {
+              let versionData: any = null
+              if (mod.versionId) {
+                const res = await fetch(`https://api.modrinth.com/v2/version/${encodeURIComponent(mod.versionId)}`)
+                if (res.ok) versionData = await res.json()
+              }
+              if (!versionData && mod.projectId) {
+                const params = new URLSearchParams({
+                  game_versions: JSON.stringify([mappedVersion]),
+                  loaders: JSON.stringify([loaderParam])
+                })
+                const res = await fetch(
+                  `https://api.modrinth.com/v2/project/${encodeURIComponent(mod.projectId)}/version?${params}`
+                )
+                if (res.ok) {
+                  const list = (await res.json()) as any[]
+                  if (Array.isArray(list) && list.length > 0) versionData = list[0]
+                }
+              }
+              const files = Array.isArray(versionData?.files) ? versionData.files : []
+              const jar =
+                files.find((f: any) => f.primary && typeof f.filename === 'string' && f.filename.endsWith('.jar')) ||
+                files.find((f: any) => typeof f.filename === 'string' && f.filename.endsWith('.jar'))
+              if (jar?.url && jar?.filename) {
+                const dest = path.join(modsDir, path.basename(jar.filename))
+                if (!fsSync.existsSync(dest)) {
+                  await downloadUrlToFile(jar.url, dest)
+                }
+                installedMods += 1
+              }
+            } catch (modErr) {
+              console.warn(`[SharedInstance] No se pudo descargar mod ${mod.projectId}:`, modErr)
+            }
+          }
+        }
+
+        return {
+          success: true,
+          instanceId: createdId,
+          instanceName: created.newInstance.name,
+          installedMods,
+          message:
+            mods.length > 0
+              ? `Instancia "${created.newInstance.name}" creada con ${installedMods}/${mods.length} mods.`
+              : `Instancia "${created.newInstance.name}" (${loader} ${version}) creada.`
+        }
+      } catch (error: any) {
+        if (createdId) {
+          await removeInstanceRecord(createdId).catch(() => undefined)
+        }
+        return {
+          success: false,
+          message: error?.message || 'No se pudo instalar la instancia compartida.'
+        }
+      }
+    }
+  )
 
   ipcMain.on('open-screenshots-folder', (_, instanceId: string) => {
     let targetPath: string;

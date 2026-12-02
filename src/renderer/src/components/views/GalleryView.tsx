@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Trash2, FolderOpen, Camera, X } from 'lucide-react'
+import { Trash2, FolderOpen, Camera, X, Send } from 'lucide-react'
 
 interface MinecraftInstance {
   id: string
@@ -22,6 +22,37 @@ interface SelectedImage {
   name: string
 }
 
+async function compressScreenshotToDataUrl(imageUrl: string): Promise<string> {
+  return await new Promise<string>((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      const maxWidth = 1280
+      const scale = img.naturalWidth > maxWidth ? maxWidth / img.naturalWidth : 1
+      const width = Math.max(1, Math.round(img.naturalWidth * scale))
+      const height = Math.max(1, Math.round(img.naturalHeight * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        reject(new Error('No se pudo procesar la imagen.'))
+        return
+      }
+      ctx.drawImage(img, 0, 0, width, height)
+      let quality = 0.78
+      let dataUrl = canvas.toDataURL('image/jpeg', quality)
+      while (dataUrl.length > 310_000 && quality > 0.35) {
+        quality -= 0.12
+        dataUrl = canvas.toDataURL('image/jpeg', quality)
+      }
+      resolve(dataUrl)
+    }
+    img.onerror = () => reject(new Error('No se pudo cargar la captura para compartir.'))
+    img.src = imageUrl
+  })
+}
+
 export default function GalleryView(): React.JSX.Element {
   const [instances, setInstances] = useState<MinecraftInstance[]>([])
   const [selectedInstance, setSelectedInstance] = useState<string | null>(null)
@@ -29,6 +60,7 @@ export default function GalleryView(): React.JSX.Element {
   const [isLoading, setIsLoading] = useState(false)
   const [selectedImage, setSelectedImage] = useState<SelectedImage | null>(null)
   const [isDeletingId, setIsDeletingId] = useState<string | null>(null)
+  const [sharingName, setSharingName] = useState<string | null>(null)
 
   useEffect(() => {
     void loadInstances()
@@ -86,6 +118,24 @@ export default function GalleryView(): React.JSX.Element {
       console.error('[GalleryView] Error eliminando captura:', err)
     } finally {
       setIsDeletingId(null)
+    }
+  }
+
+  const handleShareScreenshot = async (screenshot: ScreenshotData): Promise<void> => {
+    try {
+      setSharingName(screenshot.name)
+      const dataUrl = await compressScreenshotToDataUrl(screenshot.url)
+      const currentInstanceName = instances.find((i) => i.id === selectedInstance)?.name
+      const caption = currentInstanceName ? `Captura de ${currentInstanceName}` : screenshot.name
+      window.dispatchEvent(
+        new CustomEvent('mango-share-screenshot', {
+          detail: { dataUrl, caption }
+        })
+      )
+    } catch (err) {
+      console.error('[GalleryView] Error compartiendo captura:', err)
+    } finally {
+      setSharingName(null)
     }
   }
 
@@ -193,24 +243,30 @@ export default function GalleryView(): React.JSX.Element {
                       <p className="text-xs text-[var(--app-subtle)]">{formatDate(screenshot.date)}</p>
                     </div>
 
-                    <button
-                      onClick={() => handleDeleteScreenshot(screenshot.name, index)}
-                      disabled={isDeletingId === screenshot.name}
-                      className="flex w-full items-center justify-center gap-1 rounded border border-red-500/40 bg-red-600/20 px-2 py-1.5 text-xs font-medium text-red-400 transition-all duration-200 hover:border-red-500/60 hover:bg-red-600/30 disabled:cursor-not-allowed disabled:opacity-50"
-                      title="Eliminar captura"
-                    >
-                      {isDeletingId === screenshot.name ? (
-                        <>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => void handleShareScreenshot(screenshot)}
+                        disabled={sharingName === screenshot.name}
+                        className="flex flex-1 items-center justify-center gap-1 rounded border border-[color:var(--app-accent)]/40 bg-[var(--app-accent)]/15 px-2 py-1.5 text-xs font-medium text-[var(--app-accent)] transition-all duration-200 hover:brightness-110 disabled:opacity-50"
+                        title="Enviar al chat social"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>{sharingName === screenshot.name ? '...' : 'Enviar'}</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleDeleteScreenshot(screenshot.name, index)}
+                        disabled={isDeletingId === screenshot.name}
+                        className="flex items-center justify-center gap-1 rounded border border-red-500/40 bg-red-600/20 px-2.5 py-1.5 text-xs font-medium text-red-400 transition-all duration-200 hover:border-red-500/60 hover:bg-red-600/30 disabled:cursor-not-allowed disabled:opacity-50"
+                        title="Eliminar captura"
+                      >
+                        {isDeletingId === screenshot.name ? (
                           <div className="h-3 w-3 animate-spin rounded-full border-2 border-red-400 border-t-transparent" />
-                          <span>Eliminando...</span>
-                        </>
-                      ) : (
-                        <>
+                        ) : (
                           <Trash2 className="h-3.5 w-3.5" />
-                          <span>Borrar</span>
-                        </>
-                      )}
-                    </button>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

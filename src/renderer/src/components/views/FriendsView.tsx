@@ -21,7 +21,10 @@ import type {
   FriendRequestPayload,
   InlineNotice,
   LauncherInstanceSummary,
+  PartyMessageItem,
+  PartySummary,
   PresenceMode,
+  SharedInstanceManifest,
   SocialAuthData,
   SocialPresenceContext,
   SocialSession,
@@ -47,6 +50,7 @@ import { FriendCard } from './social/FriendCard'
 import { FriendChatPanel } from './social/FriendChatPanel'
 import { FriendProfileModal } from './social/FriendProfileModal'
 import { MinecraftHeadAvatar } from './social/MinecraftHeadAvatar'
+import { PartyChatPanel } from './social/PartyChatPanel'
 import { MangoP2pManager, type GuestTunnelState, type P2pSignalPayload } from '../../social/p2pManager'
 
 interface FriendsViewProps {
@@ -118,6 +122,13 @@ function FriendsView({
   const [manualLanPort, setManualLanPort] = useState<number | null>(null)
   const [manualLanPortDraft, setManualLanPortDraft] = useState('')
   const effectiveLanPortRef = useRef<number | null>(null)
+  const [parties, setParties] = useState<PartySummary[]>([])
+  const [activePartyId, setActivePartyId] = useState<number | null>(null)
+  const [partyMessagesById, setPartyMessagesById] = useState<Record<number, PartyMessageItem[]>>({})
+  const [isPartyChatLoading, setIsPartyChatLoading] = useState(false)
+  const [partyNameDraft, setPartyNameDraft] = useState('')
+  const [isCreatingParty, setIsCreatingParty] = useState(false)
+  const [pendingSharedScreenshot, setPendingSharedScreenshot] = useState<{ dataUrl: string; caption: string } | null>(null)
 
   if (!p2pManagerRef.current) {
     p2pManagerRef.current = new MangoP2pManager((count) => setHostP2pPeersCount(count))
@@ -138,6 +149,10 @@ function FriendsView({
   const activeChatFriend = useMemo(
     () => (activeChatFriendId === null ? null : friends.find((friend) => friend.id === activeChatFriendId) ?? null),
     [activeChatFriendId, friends]
+  )
+  const activeParty = useMemo(
+    () => (activePartyId === null ? null : parties.find((party) => party.id === activePartyId) ?? null),
+    [activePartyId, parties]
   )
   const profileFriend = useMemo(
     () => (profileFriendId === null ? null : friends.find((friend) => friend.id === profileFriendId) ?? null),
@@ -924,6 +939,36 @@ function FriendsView({
       })
     })
 
+    socket.on('party:updated', (payload: { partyId: number; party: PartySummary | null }) => {
+      setParties((previous) => {
+        if (!payload.party) {
+          return previous.filter((item) => item.id !== payload.partyId)
+        }
+        const exists = previous.some((item) => item.id === payload.party!.id)
+        if (exists) {
+          return previous.map((item) => (item.id === payload.party!.id ? payload.party! : item))
+        }
+        return [payload.party, ...previous]
+      })
+      if (!payload.party) {
+        setActivePartyId((current) => (current === payload.partyId ? null : current))
+      }
+    })
+
+    socket.on('party:message', (payload: { partyId: number; message: PartyMessageItem }) => {
+      setPartyMessagesById((previous) => {
+        const existing = previous[payload.partyId] ?? []
+        if (existing.some((item) => item.id === payload.message.id)) return previous
+        return {
+          ...previous,
+          [payload.partyId]: [...existing, payload.message].slice(-120)
+        }
+      })
+      if (payload.message.sender_id !== sessionUserIdRef.current && presenceModeRef.current !== 'dnd') {
+        void playSocialSound('friendRequestReceived')
+      }
+    })
+
     socket.on('stats:update', (payload: SocialStats) => {
       const nextStats = normalizeSocialStats(payload)
       onStatsChangeRef.current?.(nextStats)
@@ -1424,6 +1469,306 @@ function FriendsView({
     }
   }
 
+  useEffect(() => {
+    const handleIncomingScreenshot = (event: Event) => {
+      const detail = (event as CustomEvent<{ dataUrl?: string; caption?: string }>).detail
+      if (detail?.dataUrl) {
+        setPendingSharedScreenshot({
+          dataUrl: detail.dataUrl,
+          caption: detail.caption || 'Captura de Minecraft'
+        })
+        setActiveChatFriendId(null)
+        setActivePartyId(null)
+      }
+    }
+    window.addEventListener('mango-share-screenshot', handleIncomingScreenshot)
+    return () => window.removeEventListener('mango-share-screenshot', handleIncomingScreenshot)
+  }, [])
+
+  useEffect(() => {
+    if (!sessionToken || !sessionMatchesAccount) {
+      setParties([])
+      setActivePartyId(null)
+      return
+    }
+    void fetchJson<{ parties: PartySummary[] }>('/parties')
+      .then((res) => setParties(Array.isArray(res.parties) ? res.parties : []))
+      .catch(() => undefined)
+  }, [sessionToken, sessionMatchesAccount, baseUrl])
+
+  const handleInstallSharedInstance = async (manifest: SharedInstanceManifest) => {
+    try {
+      setTimedNotice({ kind: 'info', message: `Instalando instancia "${manifest.name}"...` })
+      const result = await window.api.installSharedInstance(manifest)
+      if (result.success) {
+        void playSocialSound('confirmAction')
+        setTimedNotice({ kind: 'success', message: result.message })
+        const updated = await window.api.getInstances()
+        setLauncherInstances(Array.isArray(updated) ? updated : [])
+      } else {
+        void playSocialSound('friendActionError')
+        setTimedNotice({ kind: 'error', message: result.message })
+      }
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo instalar la instancia.'
+      })
+    }
+  }
+
+  const handleShareInstanceToFriend = async (instanceId: string) => {
+    if (!activeChatFriend) return
+    setIsChatSending(true)
+    try {
+      const manifest = await window.api.exportInstanceShareManifest(instanceId)
+      const response = await fetchJson<{ message: DirectMessageItem }>(`/messages/${activeChatFriend.id}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          messageType: 'instance_share',
+          content: `Compartio la instancia ${manifest.name}`,
+          attachment: manifest
+        })
+      })
+      setMessagesByFriend((previous) => {
+        const existing = previous[activeChatFriend.id] ?? []
+        if (existing.some((item) => item.id === response.message.id)) return previous
+        return {
+          ...previous,
+          [activeChatFriend.id]: [...existing, response.message].slice(-120)
+        }
+      })
+      void playSocialSound('confirmAction')
+      setTimedNotice({ kind: 'success', message: `Instancia "${manifest.name}" compartida con ${activeChatFriend.username}.` })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo compartir la instancia.'
+      })
+    } finally {
+      setIsChatSending(false)
+    }
+  }
+
+  const handleCreateParty = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (isCreatingParty) return
+    setIsCreatingParty(true)
+    try {
+      const response = await fetchJson<{ party: PartySummary }>('/parties', {
+        method: 'POST',
+        body: JSON.stringify({ name: partyNameDraft.trim() || undefined })
+      })
+      setPartyNameDraft('')
+      if (response.party) {
+        setParties((prev) => [response.party, ...prev.filter((p) => p.id !== response.party.id)])
+        setActivePartyId(response.party.id)
+        setActiveChatFriendId(null)
+      }
+      void playSocialSound('confirmAction')
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo crear la party.'
+      })
+    } finally {
+      setIsCreatingParty(false)
+    }
+  }
+
+  const handleOpenParty = async (party: PartySummary) => {
+    setActiveChatFriendId(null)
+    setActivePartyId(party.id)
+    setIsPartyChatLoading(true)
+    try {
+      const response = await fetchJson<{ messages: PartyMessageItem[] }>(`/parties/${party.id}/messages`)
+      setPartyMessagesById((prev) => ({ ...prev, [party.id]: response.messages ?? [] }))
+    } catch (error) {
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudieron cargar los mensajes de la party.'
+      })
+    } finally {
+      setIsPartyChatLoading(false)
+    }
+  }
+
+  const handleSendPartyMessage = async (content: string) => {
+    if (!activeParty) return
+    setIsChatSending(true)
+    try {
+      const response = await fetchJson<{ message: PartyMessageItem }>(`/parties/${activeParty.id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ content })
+      })
+      setPartyMessagesById((prev) => {
+        const existing = prev[activeParty.id] ?? []
+        if (existing.some((m) => m.id === response.message.id)) return prev
+        return { ...prev, [activeParty.id]: [...existing, response.message].slice(-120) }
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo enviar el mensaje a la party.'
+      })
+    } finally {
+      setIsChatSending(false)
+    }
+  }
+
+  const handleShareInstanceToParty = async (instanceId: string) => {
+    if (!activeParty) return
+    setIsChatSending(true)
+    try {
+      const manifest = await window.api.exportInstanceShareManifest(instanceId)
+      const response = await fetchJson<{ message: PartyMessageItem }>(`/parties/${activeParty.id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          messageType: 'instance_share',
+          content: `Compartio la instancia ${manifest.name}`,
+          attachment: manifest
+        })
+      })
+      setPartyMessagesById((prev) => {
+        const existing = prev[activeParty.id] ?? []
+        if (existing.some((m) => m.id === response.message.id)) return prev
+        return { ...prev, [activeParty.id]: [...existing, response.message].slice(-120) }
+      })
+      void playSocialSound('confirmAction')
+      setTimedNotice({ kind: 'success', message: `Instancia "${manifest.name}" compartida en la party.` })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo compartir la instancia.'
+      })
+    } finally {
+      setIsChatSending(false)
+    }
+  }
+
+  const handleAddPartyMember = async (friendId: number) => {
+    if (!activeParty) return
+    try {
+      const response = await fetchJson<{ party: PartySummary }>(`/parties/${activeParty.id}/members`, {
+        method: 'POST',
+        body: JSON.stringify({ friendId })
+      })
+      if (response.party) {
+        setParties((prev) => prev.map((p) => (p.id === response.party.id ? response.party : p)))
+      }
+      void playSocialSound('confirmAction')
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo agregar al amigo a la party.'
+      })
+    }
+  }
+
+  const handleLeaveParty = async () => {
+    if (!activeParty) return
+    const partyId = activeParty.id
+    try {
+      await fetchJson(`/parties/${partyId}/leave`, { method: 'POST' })
+      setParties((prev) => prev.filter((p) => p.id !== partyId))
+      setActivePartyId(null)
+      void playSocialSound('denyAction')
+    } catch (error) {
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo salir de la party.'
+      })
+    }
+  }
+
+  const handleInviteAllParty = async () => {
+    if (!activeParty) return
+    const isP2pInvite = Boolean(!presenceContext.serverAddress && effectiveLanPort)
+    try {
+      const result = await fetchJson<{ ok: boolean; invitedCount: number }>(
+        `/parties/${activeParty.id}/invite-game`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            inviteType: isP2pInvite ? 'p2p' : 'server',
+            serverAddress: isP2pInvite ? 'Mundo Singleplayer (P2P)' : presenceContext.serverAddress,
+            instanceName: presenceContext.currentInstance,
+            mcVersion: presenceContext.mcVersion,
+            loader: presenceContext.loader
+          })
+        }
+      )
+      void playSocialSound('friendRequestSent')
+      setTimedNotice({
+        kind: 'success',
+        message:
+          result.invitedCount > 0
+            ? `Invitación enviada a ${result.invitedCount} ${result.invitedCount === 1 ? 'miembro conectado' : 'miembros conectados'} de la party.`
+            : 'No hay otros miembros conectados en la party en este momento.'
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo invitar a la party.'
+      })
+    }
+  }
+
+  const handleSendPendingScreenshot = async (target: { kind: 'friend'; friend: FriendItem } | { kind: 'party'; party: PartySummary }) => {
+    if (!pendingSharedScreenshot) return
+    const payload = pendingSharedScreenshot
+    setPendingSharedScreenshot(null)
+    setIsChatSending(true)
+    try {
+      if (target.kind === 'friend') {
+        const res = await fetchJson<{ message: DirectMessageItem }>(`/messages/${target.friend.id}`, {
+          method: 'POST',
+          body: JSON.stringify({
+            messageType: 'image',
+            content: payload.caption,
+            attachment: payload
+          })
+        })
+        setMessagesByFriend((prev) => {
+          const existing = prev[target.friend.id] ?? []
+          return { ...prev, [target.friend.id]: [...existing, res.message].slice(-120) }
+        })
+        void playSocialSound('confirmAction')
+        setTimedNotice({ kind: 'success', message: `Captura enviada a ${target.friend.username}.` })
+      } else {
+        const res = await fetchJson<{ message: PartyMessageItem }>(`/parties/${target.party.id}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({
+            messageType: 'image',
+            content: payload.caption,
+            attachment: payload
+          })
+        })
+        setPartyMessagesById((prev) => {
+          const existing = prev[target.party.id] ?? []
+          return { ...prev, [target.party.id]: [...existing, res.message].slice(-120) }
+        })
+        void playSocialSound('confirmAction')
+        setTimedNotice({ kind: 'success', message: `Captura enviada a la party "${target.party.name}".` })
+      }
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo enviar la captura.'
+      })
+    } finally {
+      setIsChatSending(false)
+    }
+  }
+
   const handlePresenceModeChange = async (nextMode: PresenceMode) => {
     setPresenceMode(nextMode)
     presenceModeRef.current = nextMode
@@ -1848,21 +2193,139 @@ function FriendsView({
             renderPremiumBridgeCard()
           ) : isOfflineAccount && !canUseSocialFeatures ? (
             renderOfflineAuthCard()
+          ) : activeParty && session ? (
+            <PartyChatPanel
+              party={activeParty}
+              currentUserId={session.user.id}
+              friends={friends}
+              instances={launcherInstances}
+              messages={partyMessagesById[activeParty.id] ?? []}
+              isLoading={isPartyChatLoading}
+              isSending={isChatSending}
+              canInviteGame={canInviteToServer}
+              inviteGameLabel={inviteButtonLabel}
+              onBack={() => setActivePartyId(null)}
+              onSendMessage={handleSendPartyMessage}
+              onShareInstance={handleShareInstanceToParty}
+              onInstallSharedInstance={handleInstallSharedInstance}
+              onAddMember={handleAddPartyMember}
+              onLeaveParty={handleLeaveParty}
+              onInviteAllParty={handleInviteAllParty}
+            />
           ) : activeChatFriend && session ? (
             <FriendChatPanel
               friend={activeChatFriend}
               currentUserId={session.user.id}
               messages={messagesByFriend[activeChatFriend.id] ?? []}
+              instances={launcherInstances}
               isLoading={isChatLoading}
               isSending={isChatSending}
               isFriendTyping={Boolean(typingByFriend[activeChatFriend.id])}
               readReceiptsEnabled={readReceiptsEnabled}
               onBack={() => setActiveChatFriendId(null)}
               onSendMessage={handleSendChatMessage}
+              onShareInstance={handleShareInstanceToFriend}
+              onInstallSharedInstance={handleInstallSharedInstance}
               onTypingChange={handleTypingChange}
             />
           ) : (
             <div className="space-y-5">
+              {pendingSharedScreenshot && (
+                <section className="rounded-2xl border border-amber-300/35 bg-amber-400/10 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-amber-200">
+                      Enviar captura al chat
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPendingSharedScreenshot(null)}
+                      className="text-[10px] font-semibold text-amber-100/80 hover:text-amber-50"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                  <img
+                    src={pendingSharedScreenshot.dataUrl}
+                    alt={pendingSharedScreenshot.caption}
+                    className="mt-2 max-h-28 w-full rounded-xl border border-white/10 object-cover"
+                  />
+                  <p className="mt-2 text-[11px] text-[var(--app-muted)]">Elige a quién enviársela:</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {parties.map((party) => (
+                      <button
+                        key={`p-${party.id}`}
+                        type="button"
+                        onClick={() => void handleSendPendingScreenshot({ kind: 'party', party })}
+                        className="rounded-lg border border-violet-300/30 bg-violet-500/20 px-2.5 py-1 text-[11px] font-semibold text-violet-100 hover:brightness-110"
+                      >
+                        Party: {party.name}
+                      </button>
+                    ))}
+                    {friends.map((friend) => (
+                      <button
+                        key={`f-${friend.id}`}
+                        type="button"
+                        onClick={() => void handleSendPendingScreenshot({ kind: 'friend', friend })}
+                        className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--app-text)] hover:border-[color:var(--app-accent)]"
+                      >
+                        {friend.username}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <section className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 p-3.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
+                    Parties / Grupos
+                  </h3>
+                  <span className="rounded-full border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2 py-0.5 text-[10px] font-semibold text-[var(--app-muted)]">
+                    {parties.length}
+                  </span>
+                </div>
+
+                <form onSubmit={(e) => void handleCreateParty(e)} className="mt-2.5 flex gap-2">
+                  <input
+                    value={partyNameDraft}
+                    onChange={(e) => setPartyNameDraft(e.target.value)}
+                    maxLength={40}
+                    placeholder="Nombre de nueva party..."
+                    className="min-w-0 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-1.5 text-xs text-[var(--app-text)] outline-none focus:border-[color:var(--app-accent)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isCreatingParty}
+                    className="shrink-0 rounded-xl border border-[color:var(--app-accent)] bg-[var(--app-accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--app-accent)] hover:brightness-110 disabled:opacity-50"
+                  >
+                    {isCreatingParty ? '...' : '+ Crear'}
+                  </button>
+                </form>
+
+                {parties.length > 0 && (
+                  <div className="mt-2.5 space-y-1.5">
+                    {parties.map((party) => (
+                      <button
+                        key={party.id}
+                        type="button"
+                        onClick={() => void handleOpenParty(party)}
+                        className="flex w-full items-center justify-between rounded-xl border border-[color:var(--app-border-soft)] bg-black/20 px-3 py-2 text-left transition-colors hover:border-[color:var(--app-accent)]"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-[var(--app-text)]">{party.name}</p>
+                          <p className="text-[10px] text-[var(--app-muted)]">
+                            {party.members.length} miembros · {party.members.filter((m) => m.isOnline).length} online
+                          </p>
+                        </div>
+                        <span className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2 py-1 text-[10px] font-semibold text-[var(--app-text)]">
+                          Abrir chat
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
               {guestTunnel && (
                 <section className="rounded-2xl border border-emerald-300/30 bg-emerald-400/10 p-4">
                   <div className="flex items-start justify-between gap-2">
