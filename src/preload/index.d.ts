@@ -49,6 +49,7 @@ interface AppSettings {
   javaMaxMemory: string
   theme: string
   autoUpdate: boolean
+  shareServerAddress?: boolean
 }
 
 interface UserAccount {
@@ -184,7 +185,13 @@ declare global {
 
       onMinecraftLog: (callback: (log: string) => void) => void
       onSocialGameActivity: (
-        callback: (data: { state: 'playing' | 'launcher'; instanceName?: string; version?: string; loader?: string }) => void
+        callback: (data: {
+          state: 'playing' | 'launcher'
+          instanceName?: string
+          version?: string
+          loader?: string
+          serverAddress?: string | null
+        }) => void
       ) => void
 
       updateDiscordStatus: (details: string, state: string) => void

@@ -110,3 +110,28 @@ export interface SocialPresenceContext {
   loader: string | null
   serverAddress: string | null
 }
+
+export interface DirectMessageItem {
+  id: number
+  sender_id: number
+  receiver_id: number
+  content: string
+  created_at: string
+  read_at: string | null
+}
+
+export interface ChatMessageEventPayload {
+  message: DirectMessageItem
+  senderUsername: string
+}
+
+export interface FriendInviteItem {
+  id: string
+  fromUserId: number
+  fromUsername: string
+  serverAddress: string
+  instanceName: string | null
+  mcVersion: string | null
+  loader: string | null
+  createdAt: string
+}

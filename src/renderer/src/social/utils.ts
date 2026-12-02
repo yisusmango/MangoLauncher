@@ -27,7 +27,7 @@ export const DEFAULT_PRESENCE: FriendPresence = {
 export const MIN_OFFLINE_PASSWORD_LENGTH = 8
 
 export function emitSocialToast(detail: {
-  kind: 'friend-connected' | 'friend-request' | 'friend-accepted'
+  kind: 'friend-connected' | 'friend-request' | 'friend-accepted' | 'chat-message' | 'friend-invite'
   message: string
   username: string
 }): void {

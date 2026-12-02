@@ -32,6 +32,7 @@ interface SocialGameActivity {
   instanceName?: string
   version?: string
   loader?: string
+  serverAddress?: string | null
 }
 
 interface SocialStats {
@@ -297,7 +298,7 @@ function App(): React.JSX.Element {
         currentInstance: socialGameActivity.instanceName ?? null,
         mcVersion: socialGameActivity.version ?? null,
         loader: socialGameActivity.loader ?? null,
-        serverAddress: null
+        serverAddress: socialGameActivity.serverAddress ?? null
       }
     }
 
