@@ -46,12 +46,14 @@ export default function SkinsView(): React.JSX.Element {
 
   const loadData = async () => {
     try {
-      const [skins, active] = await Promise.all([
-        window.api.getSavedSkins(),
-        window.api.getActiveMinecraftSkin()
-      ])
-      setSavedSkins(skins)
+      const active = await window.api.getActiveMinecraftSkin()
       setActiveSkin(active)
+      if (Array.isArray(active.skins)) {
+        setSavedSkins(active.skins)
+      } else {
+        const skins = await window.api.getSavedSkins()
+        setSavedSkins(skins)
+      }
     } catch (err) {
       console.error('[SkinsView] Error cargando skins:', err)
     }
