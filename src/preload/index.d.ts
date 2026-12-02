@@ -50,6 +50,7 @@ interface AppSettings {
   theme: string
   autoUpdate: boolean
   shareServerAddress?: boolean
+  readReceiptsEnabled?: boolean
 }
 
 interface UserAccount {

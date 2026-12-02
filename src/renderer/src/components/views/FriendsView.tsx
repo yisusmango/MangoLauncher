@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { playSocialSound } from '../../utils/socialSounds'
 import type {
   ActivityItem,
   AuthData,
+  BlockedUserItem,
   ChatMessageEventPayload,
+  ChatReadEventPayload,
+  ChatTypingEventPayload,
   DirectMessageItem,
   FriendAcceptedPayload,
   FriendConnectedPayload,
@@ -17,6 +20,8 @@ import type {
   FriendRequestItem,
   FriendRequestPayload,
   InlineNotice,
+  LauncherInstanceSummary,
+  PresenceMode,
   SocialAuthData,
   SocialPresenceContext,
   SocialSession,
@@ -28,38 +33,53 @@ import {
   DEFAULT_SOCIAL_AUTH_DATA,
   MIN_OFFLINE_PASSWORD_LENGTH,
   emitSocialToast,
+  findCompatibleInstance,
   formatActivityElapsed,
   formatRelativeTime,
   getNoticeStyles,
   getSelectedAccount,
   normalizePresence,
+  normalizePresenceMode,
   normalizeSocialStats,
   sessionMatchesSelectedAccount
 } from '../../social/utils'
 import { FriendCard } from './social/FriendCard'
 import { FriendChatPanel } from './social/FriendChatPanel'
+import { FriendProfileModal } from './social/FriendProfileModal'
 import { MinecraftHeadAvatar } from './social/MinecraftHeadAvatar'
 
 interface FriendsViewProps {
   isOpen: boolean
   presenceContext: SocialPresenceContext
   onStatsChange?: (stats: SocialStats | null) => void
+  onBadgeCountChange?: (count: number) => void
   onClose: () => void
 }
 
-function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: FriendsViewProps): React.JSX.Element {
+function FriendsView({
+  isOpen,
+  presenceContext,
+  onStatsChange,
+  onBadgeCountChange,
+  onClose
+}: FriendsViewProps): React.JSX.Element {
   const socketRef = useRef<Socket | null>(null)
   const noticeTimeoutRef = useRef<number | null>(null)
   const latestPresenceContextRef = useRef(presenceContext)
   const onStatsChangeRef = useRef(onStatsChange)
+  const onBadgeCountChangeRef = useRef(onBadgeCountChange)
   const isOpenRef = useRef(isOpen)
   const activeChatFriendIdRef = useRef<number | null>(null)
+  const presenceModeRef = useRef<PresenceMode>('online')
+  const customStatusRef = useRef<string | null>(null)
+  const typingTimeoutsRef = useRef<Record<number, number>>({})
 
   const [isReady, setIsReady] = useState(false)
   const [isPremiumConnecting, setIsPremiumConnecting] = useState(false)
   const [isOfflineAuthSubmitting, setIsOfflineAuthSubmitting] = useState(false)
   const [isRequestSubmitting, setIsRequestSubmitting] = useState(false)
   const [launcherAuthData, setLauncherAuthData] = useState<AuthData>({ selectedId: null, accounts: [] })
+  const [launcherInstances, setLauncherInstances] = useState<LauncherInstanceSummary[]>([])
   const [socialAuth, setSocialAuth] = useState<SocialAuthData>(DEFAULT_SOCIAL_AUTH_DATA)
   const [offlineAuthMode, setOfflineAuthMode] = useState<'login' | 'register'>('login')
   const [offlineUsername, setOfflineUsername] = useState('')
@@ -68,18 +88,28 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   const [friends, setFriends] = useState<FriendItem[]>([])
   const [incomingRequests, setIncomingRequests] = useState<FriendRequestItem[]>([])
   const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestItem[]>([])
+  const [blockedUsers, setBlockedUsers] = useState<BlockedUserItem[]>([])
+  const [showBlockedSection, setShowBlockedSection] = useState(false)
   const [activity, setActivity] = useState<ActivityItem[]>([])
   const [notice, setNotice] = useState<InlineNotice | null>(null)
   const [premiumConnectError, setPremiumConnectError] = useState<string | null>(null)
   const [pendingFriendRemoval, setPendingFriendRemoval] = useState<string | null>(null)
+  const [pendingBlockTarget, setPendingBlockTarget] = useState<FriendItem | null>(null)
+  const [profileFriendId, setProfileFriendId] = useState<number | null>(null)
   const [activityNow, setActivityNow] = useState(() => Date.now())
   const [activeChatFriendId, setActiveChatFriendId] = useState<number | null>(null)
   const [messagesByFriend, setMessagesByFriend] = useState<Record<number, DirectMessageItem[]>>({})
   const [unreadByUser, setUnreadByUser] = useState<Record<number, number>>({})
+  const [typingByFriend, setTypingByFriend] = useState<Record<number, boolean>>({})
   const [isChatLoading, setIsChatLoading] = useState(false)
   const [isChatSending, setIsChatSending] = useState(false)
   const [incomingInvites, setIncomingInvites] = useState<FriendInviteItem[]>([])
   const [invitingFriendId, setInvitingFriendId] = useState<number | null>(null)
+  const [presenceMode, setPresenceMode] = useState<PresenceMode>('online')
+  const [customStatus, setCustomStatus] = useState<string>('')
+  const [customStatusDraft, setCustomStatusDraft] = useState<string>('')
+  const [readReceiptsEnabled, setReadReceiptsEnabled] = useState<boolean>(true)
+  const [isSavingPreferences, setIsSavingPreferences] = useState(false)
 
   const session = socialAuth.session
   const sessionToken = session?.token ?? null
@@ -97,6 +127,10 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     () => (activeChatFriendId === null ? null : friends.find((friend) => friend.id === activeChatFriendId) ?? null),
     [activeChatFriendId, friends]
   )
+  const profileFriend = useMemo(
+    () => (profileFriendId === null ? null : friends.find((friend) => friend.id === profileFriendId) ?? null),
+    [profileFriendId, friends]
+  )
   const canInviteToServer = Boolean(presenceContext.status === 'in_game' && presenceContext.serverAddress)
 
   useEffect(() => {
@@ -106,6 +140,10 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   useEffect(() => {
     onStatsChangeRef.current = onStatsChange
   }, [onStatsChange])
+
+  useEffect(() => {
+    onBadgeCountChangeRef.current = onBadgeCountChange
+  }, [onBadgeCountChange])
 
   useEffect(() => {
     isOpenRef.current = isOpen
@@ -118,6 +156,20 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   useEffect(() => {
     sessionUserIdRef.current = sessionUserId
   }, [sessionUserId])
+
+  useEffect(() => {
+    presenceModeRef.current = presenceMode
+  }, [presenceMode])
+
+  useEffect(() => {
+    customStatusRef.current = customStatus.trim() || null
+  }, [customStatus])
+
+  useEffect(() => {
+    const unreadMessages = Object.values(unreadByUser).reduce((acc, count) => acc + (Number(count) || 0), 0)
+    const totalBadge = unreadMessages + incomingRequests.length + incomingInvites.length
+    onBadgeCountChangeRef.current?.(totalBadge)
+  }, [unreadByUser, incomingRequests.length, incomingInvites.length])
 
   const groupedFriends = useMemo(() => {
     const inGame = friends.filter((friend) => friend.presence.status === 'in_game')
@@ -167,9 +219,12 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     setFriends([])
     setIncomingRequests([])
     setOutgoingRequests([])
+    setBlockedUsers([])
     setActiveChatFriendId(null)
+    setProfileFriendId(null)
     setMessagesByFriend({})
     setUnreadByUser({})
+    setTypingByFriend({})
     setIncomingInvites([])
   }
 
@@ -219,13 +274,21 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
 
   const refreshFriends = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
     const response = await fetchJson<{
-      friends: Array<{ id: number; username: string; presence: Partial<FriendPresence> | null }>
+      friends: Array<{
+        id: number
+        username: string
+        account_type?: 'premium' | 'offline'
+        friends_since?: string | null
+        presence: Partial<FriendPresence> | null
+      }>
     }>('/friends', { method: 'GET' }, explicitSession, explicitBaseUrl)
 
     setFriends(
       response.friends.map((friend) => ({
         id: friend.id,
         username: friend.username,
+        account_type: friend.account_type,
+        friends_since: friend.friends_since ?? null,
         presence: normalizePresence(friend.presence)
       }))
     )
@@ -253,7 +316,44 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       )
       setUnreadByUser(response.unreadByUser ?? {})
     } catch {
-      // Ignore if backend has not been updated yet with /messages/unread
+      // Ignore if backend has not been updated yet
+    }
+  }
+
+  const refreshBlockedUsers = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
+    try {
+      const response = await fetchJson<{ blocked: BlockedUserItem[] }>(
+        '/blocks',
+        { method: 'GET' },
+        explicitSession,
+        explicitBaseUrl
+      )
+      setBlockedUsers(response.blocked ?? [])
+    } catch {
+      // Ignore if backend has not been updated yet
+    }
+  }
+
+  const refreshMyPreferences = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
+    try {
+      const response = await fetchJson<{ user: SocialUser }>(
+        '/me',
+        { method: 'GET' },
+        explicitSession,
+        explicitBaseUrl
+      )
+      if (response.user) {
+        const nextMode = normalizePresenceMode(response.user.presenceMode)
+        const nextCustom = response.user.customStatus ?? ''
+        setPresenceMode(nextMode)
+        setCustomStatus(nextCustom)
+        setCustomStatusDraft(nextCustom)
+        if (typeof response.user.readReceiptsEnabled === 'boolean') {
+          setReadReceiptsEnabled(response.user.readReceiptsEnabled)
+        }
+      }
+    } catch {
+      // Ignore transient errors
     }
   }
 
@@ -290,7 +390,9 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
           currentInstance: latestPresence.currentInstance,
           mcVersion: latestPresence.mcVersion,
           loader: latestPresence.loader,
-          serverAddress: latestPresence.serverAddress
+          serverAddress: latestPresence.serverAddress,
+          presenceMode: presenceModeRef.current,
+          customStatus: customStatusRef.current
         })
       },
       activeSession,
@@ -312,6 +414,8 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       refreshFriends(activeSession, explicitBaseUrl),
       refreshRequests(activeSession, explicitBaseUrl),
       refreshUnreadCounts(activeSession, explicitBaseUrl),
+      refreshBlockedUsers(activeSession, explicitBaseUrl),
+      refreshMyPreferences(activeSession, explicitBaseUrl),
       refreshSocialStats(activeSession, explicitBaseUrl)
     ])
   }
@@ -485,8 +589,45 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       if (noticeTimeoutRef.current) {
         window.clearTimeout(noticeTimeoutRef.current)
       }
+      for (const timer of Object.values(typingTimeoutsRef.current)) {
+        window.clearTimeout(timer)
+      }
     }
   }, [])
+
+  useEffect(() => {
+    const loadInstances = async () => {
+      try {
+        const list = await window.api.getInstances()
+        if (Array.isArray(list)) {
+          setLauncherInstances(list)
+        }
+      } catch {
+        // Ignore if unavailable
+      }
+    }
+
+    void loadInstances()
+  }, [isOpen])
+
+  useEffect(() => {
+    const handlePreferencesChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ readReceiptsEnabled?: boolean }>).detail
+      if (typeof detail?.readReceiptsEnabled !== 'boolean') return
+
+      setReadReceiptsEnabled(detail.readReceiptsEnabled)
+      if (!sessionToken || !sessionMatchesAccount) return
+
+      void fetchJson('/me/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ readReceiptsEnabled: detail.readReceiptsEnabled })
+      }).catch(() => {})
+    }
+
+    window.addEventListener('mango-social-preferences-changed', handlePreferencesChanged as EventListener)
+    return () =>
+      window.removeEventListener('mango-social-preferences-changed', handlePreferencesChanged as EventListener)
+  }, [sessionToken, sessionMatchesAccount])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -554,7 +695,9 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         currentInstance: latestPresence.currentInstance,
         mcVersion: latestPresence.mcVersion,
         loader: latestPresence.loader,
-        serverAddress: latestPresence.serverAddress
+        serverAddress: latestPresence.serverAddress,
+        presenceMode: presenceModeRef.current,
+        customStatus: customStatusRef.current
       })
     })
 
@@ -563,12 +706,14 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         kind: 'success',
         message: payload.message
       })
-      void playSocialSound('friendConnected')
-      emitSocialToast({
-        kind: 'friend-connected',
-        message: `${payload.username} se conecto`,
-        username: payload.username
-      })
+      if (presenceModeRef.current !== 'dnd') {
+        void playSocialSound('friendConnected')
+        emitSocialToast({
+          kind: 'friend-connected',
+          message: `${payload.username} se conecto`,
+          username: payload.username
+        })
+      }
       pushActivity(`${payload.username} se conecto`)
     })
 
@@ -596,12 +741,14 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         kind: 'info',
         message: `${payload.fromUsername} te envio una solicitud de amistad.`
       })
-      void playSocialSound('friendRequestReceived')
-      emitSocialToast({
-        kind: 'friend-request',
-        message: `${payload.fromUsername} te envio una solicitud`,
-        username: payload.fromUsername
-      })
+      if (presenceModeRef.current !== 'dnd') {
+        void playSocialSound('friendRequestReceived')
+        emitSocialToast({
+          kind: 'friend-request',
+          message: `${payload.fromUsername} te envio una solicitud`,
+          username: payload.fromUsername
+        })
+      }
       void refreshRequests()
     })
 
@@ -610,12 +757,14 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         kind: 'success',
         message: `${payload.byUsername} acepto tu solicitud.`
       })
-      void playSocialSound('friendRequestAccepted')
-      emitSocialToast({
-        kind: 'friend-accepted',
-        message: `${payload.byUsername} acepto tu solicitud`,
-        username: payload.byUsername
-      })
+      if (presenceModeRef.current !== 'dnd') {
+        void playSocialSound('friendRequestAccepted')
+        emitSocialToast({
+          kind: 'friend-accepted',
+          message: `${payload.byUsername} acepto tu solicitud`,
+          username: payload.byUsername
+        })
+      }
       void refreshSocialData()
     })
 
@@ -627,6 +776,9 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       setFriends((previous) => previous.filter((friend) => friend.id !== payload.byUserId))
       if (activeChatFriendIdRef.current === payload.byUserId) {
         setActiveChatFriendId(null)
+      }
+      if (profileFriendId === payload.byUserId) {
+        setProfileFriendId(null)
       }
       removeFriendConnectionActivity(payload.byUsername)
       void refreshRequests()
@@ -650,6 +802,7 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       })
 
       if (msg.sender_id !== myUserId) {
+        setTypingByFriend((previous) => ({ ...previous, [msg.sender_id]: false }))
         const isViewingThisChat = isOpenRef.current && activeChatFriendIdRef.current === msg.sender_id
         if (isViewingThisChat) {
           void fetchJson(`/messages/${msg.sender_id}/read`, { method: 'POST' }).catch(() => {})
@@ -658,24 +811,68 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
             ...previous,
             [msg.sender_id]: (previous[msg.sender_id] ?? 0) + 1
           }))
-          void playSocialSound('friendRequestReceived')
-          emitSocialToast({
-            kind: 'chat-message',
-            message: `${payload.senderUsername}: ${msg.content.slice(0, 48)}`,
-            username: payload.senderUsername
-          })
+          if (presenceModeRef.current !== 'dnd') {
+            void playSocialSound('friendRequestReceived')
+            emitSocialToast({
+              kind: 'chat-message',
+              message: `${payload.senderUsername}: ${msg.content.slice(0, 48)}`,
+              username: payload.senderUsername
+            })
+          }
         }
       }
     })
 
+    socket.on('chat:typing', (payload: ChatTypingEventPayload) => {
+      const friendId = payload.fromUserId
+      if (!friendId) return
+
+      if (typingTimeoutsRef.current[friendId]) {
+        window.clearTimeout(typingTimeoutsRef.current[friendId])
+        delete typingTimeoutsRef.current[friendId]
+      }
+
+      setTypingByFriend((previous) => ({
+        ...previous,
+        [friendId]: Boolean(payload.isTyping)
+      }))
+
+      if (payload.isTyping) {
+        typingTimeoutsRef.current[friendId] = window.setTimeout(() => {
+          setTypingByFriend((previous) => ({ ...previous, [friendId]: false }))
+          delete typingTimeoutsRef.current[friendId]
+        }, 4000)
+      }
+    })
+
+    socket.on('chat:read', (payload: ChatReadEventPayload) => {
+      const readerId = payload.byUserId
+      const myUserId = sessionUserIdRef.current
+      if (!readerId || myUserId === null) return
+
+      const readTimestamp = payload.readAt || new Date().toISOString()
+      setMessagesByFriend((previous) => {
+        const list = previous[readerId]
+        if (!list) return previous
+        return {
+          ...previous,
+          [readerId]: list.map((msg) =>
+            msg.sender_id === myUserId && !msg.read_at ? { ...msg, read_at: readTimestamp } : msg
+          )
+        }
+      })
+    })
+
     socket.on('friend:invite', (payload: FriendInviteItem) => {
       setIncomingInvites((previous) => [payload, ...previous.filter((item) => item.id !== payload.id)].slice(0, 5))
-      void playSocialSound('friendRequestReceived')
-      emitSocialToast({
-        kind: 'friend-invite',
-        message: `${payload.fromUsername} te invito a ${payload.serverAddress}`,
-        username: payload.fromUsername
-      })
+      if (presenceModeRef.current !== 'dnd') {
+        void playSocialSound('friendRequestReceived')
+        emitSocialToast({
+          kind: 'friend-invite',
+          message: `${payload.fromUsername} te invito a ${payload.serverAddress}`,
+          username: payload.fromUsername
+        })
+      }
       pushActivity(`${payload.fromUsername} te invito a ${payload.serverAddress}`)
     })
 
@@ -700,7 +897,9 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         currentInstance: presenceContext.currentInstance,
         mcVersion: presenceContext.mcVersion,
         loader: presenceContext.loader,
-        serverAddress: presenceContext.serverAddress
+        serverAddress: presenceContext.serverAddress,
+        presenceMode: presenceModeRef.current,
+        customStatus: customStatusRef.current
       })
       return
     }
@@ -1051,6 +1250,124 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     }
   }
 
+  const handlePresenceModeChange = async (nextMode: PresenceMode) => {
+    setPresenceMode(nextMode)
+    presenceModeRef.current = nextMode
+    setIsSavingPreferences(true)
+    try {
+      await fetchJson('/me/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ presenceMode: nextMode })
+      })
+      void playSocialSound('confirmAction')
+      const labels: Record<PresenceMode, string> = {
+        online: 'Estado cambiado a Disponible.',
+        dnd: 'Modo No molestar activado (notificaciones silenciadas).',
+        invisible: 'Modo Invisible activado (apareces desconectado).'
+      }
+      setTimedNotice({ kind: 'info', message: labels[nextMode] })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo cambiar tu estado.'
+      })
+    } finally {
+      setIsSavingPreferences(false)
+    }
+  }
+
+  const handleCustomStatusSave = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const trimmed = customStatusDraft.trim().slice(0, 60)
+    setIsSavingPreferences(true)
+    try {
+      await fetchJson('/me/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ customStatus: trimmed || null })
+      })
+      setCustomStatus(trimmed)
+      customStatusRef.current = trimmed || null
+      void playSocialSound('confirmAction')
+      setTimedNotice({
+        kind: 'success',
+        message: trimmed ? 'Nota de estado actualizada.' : 'Nota de estado eliminada.'
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo guardar la nota de estado.'
+      })
+    } finally {
+      setIsSavingPreferences(false)
+    }
+  }
+
+  const handleLaunchCompatibleInstance = (instance: LauncherInstanceSummary, serverAddress: string) => {
+    void navigator.clipboard?.writeText(serverAddress)
+    void playSocialSound('confirmAction')
+    window.api.launchInstance(instance)
+    setTimedNotice({
+      kind: 'success',
+      message: `IP ${serverAddress} copiada y lanzando ${instance.name}...`
+    })
+  }
+
+  const handleTypingChange = useCallback((isTyping: boolean) => {
+    const friendId = activeChatFriendIdRef.current
+    if (!friendId || !socketRef.current?.connected) return
+    socketRef.current.emit('chat:typing', { friendId, isTyping })
+  }, [])
+
+  const confirmBlockUser = async () => {
+    if (!pendingBlockTarget) return
+    const target = pendingBlockTarget
+    try {
+      const response = await fetchJson<{ ok: boolean; blocked: BlockedUserItem[] }>('/blocks', {
+        method: 'POST',
+        body: JSON.stringify({ userId: target.id })
+      })
+
+      setBlockedUsers(response.blocked ?? [])
+      setFriends((previous) => previous.filter((friend) => friend.id !== target.id))
+      if (activeChatFriendId === target.id) setActiveChatFriendId(null)
+      if (profileFriendId === target.id) setProfileFriendId(null)
+      setPendingBlockTarget(null)
+      void playSocialSound('friendRemoved')
+      setTimedNotice({
+        kind: 'info',
+        message: `${target.username} fue bloqueado.`
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo bloquear al usuario.'
+      })
+    }
+  }
+
+  const handleUnblockUser = async (blocked: BlockedUserItem) => {
+    try {
+      const response = await fetchJson<{ ok: boolean; blocked: BlockedUserItem[] }>(`/blocks/${blocked.id}`, {
+        method: 'DELETE'
+      })
+      setBlockedUsers(response.blocked ?? [])
+      void playSocialSound('confirmAction')
+      setTimedNotice({
+        kind: 'success',
+        message: `${blocked.username} fue desbloqueado.`
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo desbloquear al usuario.'
+      })
+    }
+  }
+
   const renderFriendList = (items: FriendItem[], label: string) => {
     if (items.length === 0) return null
 
@@ -1073,8 +1390,15 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
               unreadCount={unreadByUser[friend.id] ?? 0}
               canInvite={canInviteToServer}
               isInviting={invitingFriendId === friend.id}
+              compatibleInstance={
+                friend.presence.status === 'in_game' && friend.presence.server_address
+                  ? findCompatibleInstance(launcherInstances, friend.presence.mc_version, friend.presence.loader)
+                  : null
+              }
+              onOpenProfile={(target) => setProfileFriendId(target.id)}
               onOpenChat={(target) => void openFriendChat(target)}
               onCopyServerIp={handleCopyServerIp}
+              onLaunchCompatibleInstance={handleLaunchCompatibleInstance}
               onInviteFriend={(target) => void handleInviteFriend(target)}
               onRequestRemove={setPendingFriendRemoval}
             />
@@ -1262,25 +1586,72 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
           </div>
 
           {canUseSocialFeatures && session && (
-            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-3">
-              <MinecraftHeadAvatar username={socialAccountLabel} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[var(--app-text)]">{socialAccountLabel}</p>
-                <p className="text-xs text-[var(--app-muted)]">
-                  {session.authType === 'premium'
-                    ? 'Perfil social vinculado a tu cuenta de Minecraft'
-                    : 'Perfil social offline activo'}
-                </p>
+            <div className="mt-4 space-y-2.5 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-3">
+              <div className="flex items-center gap-3">
+                <MinecraftHeadAvatar username={socialAccountLabel} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[var(--app-text)]">{socialAccountLabel}</p>
+                  <p className="text-xs text-[var(--app-muted)]">
+                    {session.authType === 'premium'
+                      ? 'Perfil social vinculado a tu cuenta de Minecraft'
+                      : 'Perfil social offline activo'}
+                  </p>
+                </div>
+                {session.authType === 'offline' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOfflineSignOut()}
+                    className="rounded-xl border border-red-300/20 bg-red-400/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-red-200 transition-all hover:brightness-110"
+                  >
+                    Salir
+                  </button>
+                )}
               </div>
-              {session.authType === 'offline' && (
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'online', label: 'Disponible' },
+                    { id: 'dnd', label: 'No molestar' },
+                    { id: 'invisible', label: 'Invisible' }
+                  ] as const
+                ).map((modeOption) => (
+                  <button
+                    key={modeOption.id}
+                    type="button"
+                    disabled={isSavingPreferences}
+                    onClick={() => void handlePresenceModeChange(modeOption.id)}
+                    className={`rounded-xl border px-2 py-1.5 text-[10px] font-semibold transition-all ${
+                      presenceMode === modeOption.id
+                        ? modeOption.id === 'dnd'
+                          ? 'border-rose-300/35 bg-rose-400/20 text-rose-100'
+                          : modeOption.id === 'invisible'
+                            ? 'border-slate-300/30 bg-slate-400/20 text-slate-100'
+                            : 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
+                        : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)] text-[var(--app-muted)] hover:text-[var(--app-text)]'
+                    }`}
+                  >
+                    {modeOption.label}
+                  </button>
+                ))}
+              </div>
+
+              <form className="flex gap-1.5" onSubmit={(event) => void handleCustomStatusSave(event)}>
+                <input
+                  value={customStatusDraft}
+                  onChange={(event) => setCustomStatusDraft(event.target.value)}
+                  maxLength={60}
+                  placeholder="Nota de estado (ej. Buscando party)..."
+                  className="h-8 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 text-xs text-[var(--app-text)] outline-none focus:border-[color:var(--app-accent)]"
+                />
                 <button
-                  type="button"
-                  onClick={() => void handleOfflineSignOut()}
-                  className="rounded-xl border border-red-300/20 bg-red-400/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-red-200 transition-all hover:brightness-110"
+                  type="submit"
+                  disabled={isSavingPreferences || customStatusDraft.trim() === customStatus.trim()}
+                  className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 text-[10px] font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Salir
+                  Guardar
                 </button>
-              )}
+              </form>
             </div>
           )}
 
@@ -1309,8 +1680,11 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
               messages={messagesByFriend[activeChatFriend.id] ?? []}
               isLoading={isChatLoading}
               isSending={isChatSending}
+              isFriendTyping={Boolean(typingByFriend[activeChatFriend.id])}
+              readReceiptsEnabled={readReceiptsEnabled}
               onBack={() => setActiveChatFriendId(null)}
               onSendMessage={handleSendChatMessage}
+              onTypingChange={handleTypingChange}
             />
           ) : (
             <div className="space-y-5">
@@ -1328,6 +1702,11 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
                   <div className="space-y-2">
                     {incomingInvites.map((invite) => {
                       const versionLine = [invite.mcVersion, invite.loader].filter(Boolean).join(' ')
+                      const compatibleInstance = findCompatibleInstance(
+                        launcherInstances,
+                        invite.mcVersion,
+                        invite.loader
+                      )
                       return (
                         <div
                           key={invite.id}
@@ -1347,7 +1726,19 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
                                   {[versionLine, invite.instanceName].filter(Boolean).join(' · ')}
                                 </p>
                               )}
-                              <div className="mt-2.5 flex gap-2">
+                              <div className="mt-2.5 flex flex-wrap gap-2">
+                                {compatibleInstance && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleLaunchCompatibleInstance(compatibleInstance, invite.serverAddress)
+                                      dismissInvite(invite.id)
+                                    }}
+                                    className="rounded-xl border border-emerald-200/35 bg-emerald-500/25 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 transition-all hover:brightness-110"
+                                  >
+                                    Lanzar {compatibleInstance.name}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleCopyServerIp(invite.serverAddress)}
@@ -1534,9 +1925,107 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
                   </div>
                 )}
               </section>
+
+              <section className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBlockedSection((prev) => !prev)}
+                  className="flex w-full items-center justify-between rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2.5 text-left transition-colors hover:border-[color:var(--app-accent)]"
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
+                    Bloqueados ({blockedUsers.length})
+                  </span>
+                  <span className="text-xs text-[var(--app-subtle)]">{showBlockedSection ? '▲' : '▼'}</span>
+                </button>
+
+                {showBlockedSection && (
+                  <div className="space-y-2">
+                    {blockedUsers.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-4 text-xs text-[var(--app-muted)]">
+                        No tienes usuarios bloqueados.
+                      </div>
+                    ) : (
+                      blockedUsers.map((blocked) => (
+                        <div
+                          key={blocked.id}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <MinecraftHeadAvatar username={blocked.username} size="h-8 w-8" textSize="text-[10px]" />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-[var(--app-text)]">
+                                {blocked.username}
+                              </p>
+                              <p className="text-[10px] text-[var(--app-muted)]">
+                                Bloqueado {formatRelativeTime(blocked.created_at)}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleUnblockUser(blocked)}
+                            className="shrink-0 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)]"
+                          >
+                            Desbloquear
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </section>
             </div>
           )}
         </div>
+
+        {profileFriend && (
+          <FriendProfileModal
+            friend={profileFriend}
+            canInvite={canInviteToServer}
+            onClose={() => setProfileFriendId(null)}
+            onOpenChat={(target) => void openFriendChat(target)}
+            onInvite={(target) => void handleInviteFriend(target)}
+            onBlock={(target) => setPendingBlockTarget(target)}
+            onRemove={(username) => setPendingFriendRemoval(username)}
+          />
+        )}
+
+        {pendingBlockTarget && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 px-5 backdrop-blur-sm">
+            <div className="w-full max-w-[320px] rounded-[26px] border border-[color:var(--app-border)] bg-[linear-gradient(180deg,var(--app-surface)_0%,var(--app-surface-2)_100%)] p-5 shadow-[0_28px_70px_rgba(0,0,0,0.4)]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-amber-300">
+                Bloquear usuario
+              </p>
+              <h3 className="mt-3 text-xl font-semibold text-[var(--app-text)]">
+                ¿Bloquear a {pendingBlockTarget.username}?
+              </h3>
+              <p className="mt-3 text-sm leading-6 text-[var(--app-muted)]">
+                Se eliminará de tus amigos y no podrá enviarte solicitudes, mensajes ni invitaciones hasta que lo
+                desbloquees.
+              </p>
+
+              <div className="mt-5 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void playSocialSound('denyAction')
+                    setPendingBlockTarget(null)
+                  }}
+                  className="flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-4 py-3 text-sm font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void confirmBlockUser()}
+                  className="flex-1 rounded-2xl border border-amber-300/25 bg-amber-400/15 px-4 py-3 text-sm font-semibold text-amber-100 transition-all hover:brightness-110"
+                >
+                  Bloquear
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {pendingFriendRemoval && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 px-5 backdrop-blur-sm">

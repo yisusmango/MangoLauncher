@@ -7,7 +7,7 @@ interface CreateInstanceData { name: string; version: string; loader?: string; l
 interface ImportInstanceData extends CreateInstanceData { sourcePath: string }
 type MinecraftVersionType = 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
 interface MinecraftVersionInfo { id: string; type: MinecraftVersionType; url: string; releaseTime: string }
-interface AppSettings { javaMinMemory: string; javaMaxMemory: string; theme: string; autoUpdate: boolean; shareServerAddress?: boolean }
+interface AppSettings { javaMinMemory: string; javaMaxMemory: string; theme: string; autoUpdate: boolean; shareServerAddress?: boolean; readReceiptsEnabled?: boolean }
 interface UserAccount { type: 'microsoft' | 'offline' | 'premium'; username: string; uuid: string; access_token?: string; client_token?: string; profile?: any }
 interface AuthData { selectedId: string | null; accounts: UserAccount[] }
 interface SocialUser { id: number; username: string }

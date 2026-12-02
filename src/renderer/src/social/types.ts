@@ -1,3 +1,5 @@
+export type PresenceMode = 'online' | 'dnd' | 'invisible'
+
 export interface UserAccount {
   type: 'microsoft' | 'offline' | 'premium'
   username: string
@@ -13,6 +15,10 @@ export interface AuthData {
 export interface SocialUser {
   id: number
   username: string
+  accountType?: 'premium' | 'offline'
+  readReceiptsEnabled?: boolean
+  presenceMode?: PresenceMode
+  customStatus?: string | null
 }
 
 export interface SocialSession {
@@ -36,18 +42,28 @@ export interface FriendPresence {
   mc_version: string | null
   loader: string | null
   server_address: string | null
+  presence_mode: PresenceMode
+  custom_status: string | null
   last_seen: string | null
 }
 
 export interface FriendItem {
   id: number
   username: string
+  account_type?: 'premium' | 'offline'
+  friends_since?: string | null
   presence: FriendPresence
 }
 
 export interface FriendRequestItem {
   id: number
   user_id: number
+  username: string
+  created_at: string
+}
+
+export interface BlockedUserItem {
+  id: number
   username: string
   created_at: string
 }
@@ -125,6 +141,17 @@ export interface ChatMessageEventPayload {
   senderUsername: string
 }
 
+export interface ChatTypingEventPayload {
+  fromUserId: number
+  fromUsername: string
+  isTyping: boolean
+}
+
+export interface ChatReadEventPayload {
+  byUserId: number
+  readAt?: string
+}
+
 export interface FriendInviteItem {
   id: string
   fromUserId: number
@@ -134,4 +161,14 @@ export interface FriendInviteItem {
   mcVersion: string | null
   loader: string | null
   createdAt: string
+}
+
+export interface LauncherInstanceSummary {
+  id: string
+  name: string
+  version: string
+  loader: string
+  loaderVersion?: string
+  playtime: number
+  icon: string
 }

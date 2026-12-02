@@ -9,8 +9,11 @@ interface FriendChatPanelProps {
   messages: DirectMessageItem[]
   isLoading: boolean
   isSending: boolean
+  isFriendTyping: boolean
+  readReceiptsEnabled: boolean
   onBack: () => void
   onSendMessage: (content: string) => Promise<void>
+  onTypingChange: (isTyping: boolean) => void
 }
 
 export function FriendChatPanel({
@@ -19,22 +22,75 @@ export function FriendChatPanel({
   messages,
   isLoading,
   isSending,
+  isFriendTyping,
+  readReceiptsEnabled,
   onBack,
-  onSendMessage
+  onSendMessage,
+  onTypingChange
 }: FriendChatPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState('')
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  const typingTimeoutRef = useRef<number | null>(null)
+  const isTypingSentRef = useRef(false)
   const summary = describePresence(friend.presence)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, friend.id])
+  }, [messages.length, isFriendTyping, friend.id])
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) {
+        window.clearTimeout(typingTimeoutRef.current)
+      }
+      if (isTypingSentRef.current) {
+        onTypingChange(false)
+        isTypingSentRef.current = false
+      }
+    }
+  }, [friend.id, onTypingChange])
+
+  const stopTypingSignal = () => {
+    if (typingTimeoutRef.current) {
+      window.clearTimeout(typingTimeoutRef.current)
+      typingTimeoutRef.current = null
+    }
+    if (isTypingSentRef.current) {
+      isTypingSentRef.current = false
+      onTypingChange(false)
+    }
+  }
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value)
+
+    if (!value.trim()) {
+      stopTypingSignal()
+      return
+    }
+
+    if (!isTypingSentRef.current) {
+      isTypingSentRef.current = true
+      onTypingChange(true)
+    }
+
+    if (typingTimeoutRef.current) {
+      window.clearTimeout(typingTimeoutRef.current)
+    }
+
+    typingTimeoutRef.current = window.setTimeout(() => {
+      isTypingSentRef.current = false
+      typingTimeoutRef.current = null
+      onTypingChange(false)
+    }, 2500)
+  }
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const trimmed = draft.trim()
     if (!trimmed || isSending) return
 
+    stopTypingSignal()
     setDraft('')
     await onSendMessage(trimmed)
   }
@@ -56,12 +112,14 @@ export function FriendChatPanel({
           <div className="flex items-center gap-2">
             <p className="truncate text-sm font-semibold text-[var(--app-text)]">{friend.username}</p>
             <span
-              className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] ${getStatusStyles(friend.presence.status)}`}
+              className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] ${getStatusStyles(friend.presence.status, friend.presence.presence_mode)}`}
             >
               {summary.badge}
             </span>
           </div>
-          <p className="truncate text-[11px] text-[var(--app-muted)]">{summary.subtitle}</p>
+          <p className="truncate text-[11px] text-[var(--app-muted)]">
+            {isFriendTyping ? 'Escribiendo...' : summary.subtitle}
+          </p>
         </div>
       </div>
 
@@ -77,6 +135,8 @@ export function FriendChatPanel({
         ) : (
           messages.map((msg) => {
             const isMine = msg.sender_id === currentUserId
+            const showDoubleCheck = isMine && readReceiptsEnabled && Boolean(msg.read_at)
+
             return (
               <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                 <div
@@ -87,25 +147,48 @@ export function FriendChatPanel({
                   }`}
                 >
                   <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                  <p
-                    className={`mt-1 text-[9px] ${
+                  <div
+                    className={`mt-1 flex items-center justify-end gap-1.5 text-[9px] ${
                       isMine ? 'text-[var(--app-accent-contrast)]/75' : 'text-[var(--app-subtle)]'
                     }`}
                   >
-                    {formatRelativeTime(msg.created_at)}
-                  </p>
+                    <span>{formatRelativeTime(msg.created_at)}</span>
+                    {isMine && (
+                      <span
+                        title={
+                          showDoubleCheck
+                            ? 'Visto'
+                            : readReceiptsEnabled
+                              ? 'Enviado'
+                              : 'Confirmaciones de lectura desactivadas'
+                        }
+                        className={showDoubleCheck ? 'font-bold text-sky-950' : 'opacity-70'}
+                      >
+                        {showDoubleCheck ? '✓✓' : '✓'}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             )
           })
         )}
+
+        {isFriendTyping && (
+          <div className="flex justify-start">
+            <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2 text-[11px] italic text-[var(--app-muted)]">
+              {friend.username} esta escribiendo...
+            </div>
+          </div>
+        )}
+
         <div ref={bottomRef} />
       </div>
 
       <form className="mt-3 flex gap-2" onSubmit={(event) => void handleSubmit(event)}>
         <input
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => handleDraftChange(event.target.value)}
           maxLength={500}
           placeholder={`Mensaje para ${friend.username}...`}
           className="h-11 flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3.5 text-sm text-[var(--app-text)] outline-none transition-all focus:border-[color:var(--app-accent)]"

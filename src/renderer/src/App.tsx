@@ -88,6 +88,7 @@ function App(): React.JSX.Element {
   const [showUpdateToast, setShowUpdateToast] = useState(false)
   const [socialToasts, setSocialToasts] = useState<SocialToastItem[]>([])
   const [socialStats, setSocialStats] = useState<SocialStats | null>(null)
+  const [socialBadgeCount, setSocialBadgeCount] = useState(0)
   const [isLauncherIdle, setIsLauncherIdle] = useState(false)
   const [socialGameActivity, setSocialGameActivity] = useState<SocialGameActivity | null>(null)
   const [appState, setAppState] = useState<AppState>({
@@ -374,6 +375,7 @@ function App(): React.JSX.Element {
         onToggleConsole={() => setIsConsoleOpen(!isConsoleOpen)}
         isConsoleOpen={isConsoleOpen}
         isFriendsOpen={isFriendsOpen}
+        socialBadgeCount={socialBadgeCount}
       />
 
       <main className="custom-scrollbar flex-1 overflow-auto bg-[var(--app-bg)]">
@@ -404,6 +406,7 @@ function App(): React.JSX.Element {
         isOpen={isFriendsOpen}
         presenceContext={socialPresenceContext}
         onStatsChange={setSocialStats}
+        onBadgeCountChange={setSocialBadgeCount}
         onClose={() => {
           setIsFriendsOpen(false)
           updateDiscordForRoute(currentView)
