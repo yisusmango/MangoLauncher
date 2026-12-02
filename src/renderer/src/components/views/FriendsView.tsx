@@ -1891,6 +1891,11 @@ function FriendsView({
                     <p className="mt-2 text-xs leading-5 text-red-200">
                       {guestTunnel.errorMessage || 'No se pudo conectar al mundo.'}
                     </p>
+                  ) : guestTunnel.status === 'connecting' ? (
+                    <p className="mt-2 text-xs leading-5 text-emerald-100/80">
+                      Estableciendo tunel P2P directo con {guestTunnel.hostUsername}... Espera un momento antes de
+                      entrar en Minecraft.
+                    </p>
                   ) : (
                     <>
                       <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-emerald-200/25 bg-black/20 px-3 py-2">
@@ -1906,7 +1911,7 @@ function FriendsView({
                         </button>
                       </div>
                       <p className="mt-2 text-[11px] leading-4 text-emerald-100/80">
-                        Pega esa IP en Multijugador → Conexion directa dentro de Minecraft.
+                        Pega esa IP de tu tunel local en Multijugador → Conexion directa dentro de Minecraft.
                       </p>
                       {(() => {
                         const compat = findCompatibleInstance(

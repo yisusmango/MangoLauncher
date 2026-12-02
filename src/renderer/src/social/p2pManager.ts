@@ -48,6 +48,7 @@ interface ManagedPeer {
   remoteDescriptionSet: boolean
   lanPort?: number
   localPort?: number
+  connectTimeout?: number
   sendSignal: SendSignalFn
   onGuestState?: (state: GuestTunnelState | null) => void
 }
@@ -78,6 +79,7 @@ function decodeFrame(raw: ArrayBuffer): { type: number; connId: number; payload:
 
 export class MangoP2pManager {
   private peers = new Map<string, ManagedPeer>()
+  private earlyIceByTunnel = new Map<string, RTCIceCandidateInit[]>()
   private tcpListenerInstalled = false
   private onHostCountChange?: (count: number) => void
 
@@ -129,6 +131,10 @@ export class MangoP2pManager {
     dc.binaryType = 'arraybuffer'
 
     dc.onopen = () => {
+      if (peer.connectTimeout !== undefined) {
+        window.clearTimeout(peer.connectTimeout)
+        peer.connectTimeout = undefined
+      }
       if (peer.role === 'guest' && peer.localPort) {
         peer.onGuestState?.({
           tunnelId: peer.tunnelId,
@@ -232,15 +238,22 @@ export class MangoP2pManager {
       status: 'connecting'
     })
 
+    let offerSent = false
+    const localIceQueue: RTCIceCandidateInit[] = []
+
     pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        options.sendSignal({
-          targetUserId: options.hostUserId,
-          tunnelId: options.tunnelId,
-          signalType: 'ice',
-          data: event.candidate.toJSON()
-        })
+      if (!event.candidate) return
+      const candidateJson = event.candidate.toJSON()
+      if (!offerSent) {
+        localIceQueue.push(candidateJson)
+        return
       }
+      options.sendSignal({
+        targetUserId: options.hostUserId,
+        tunnelId: options.tunnelId,
+        signalType: 'ice',
+        data: candidateJson
+      })
     }
 
     pc.onconnectionstatechange = () => {
@@ -257,6 +270,20 @@ export class MangoP2pManager {
       }
     }
 
+    peer.connectTimeout = window.setTimeout(() => {
+      if (peer.dc?.readyState === 'open') return
+      peer.onGuestState?.({
+        tunnelId: options.tunnelId,
+        hostUserId: options.hostUserId,
+        hostUsername: options.hostUsername,
+        localPort: port,
+        status: 'error',
+        errorMessage:
+          'Tiempo de espera agotado al conectar por P2P. Verifica que el anfitrion siga en el mundo LAN o usa e4mc.'
+      })
+      this.closeTunnel(options.tunnelId, true, true)
+    }, 15_000)
+
     const dc = pc.createDataChannel('minecraft', { ordered: true })
     this.attachDataChannel(peer, dc)
 
@@ -267,8 +294,19 @@ export class MangoP2pManager {
       targetUserId: options.hostUserId,
       tunnelId: options.tunnelId,
       signalType: 'offer',
-      data: offer
+      data: { type: offer.type, sdp: offer.sdp }
     })
+    offerSent = true
+
+    for (const candidate of localIceQueue) {
+      options.sendSignal({
+        targetUserId: options.hostUserId,
+        tunnelId: options.tunnelId,
+        signalType: 'ice',
+        data: candidate
+      })
+    }
+    localIceQueue.length = 0
 
     return port
   }
@@ -306,6 +344,7 @@ export class MangoP2pManager {
     if (signal.signalType === 'offer') {
       const lanPort = getLanPort()
       if (!lanPort) {
+        this.earlyIceByTunnel.delete(signal.tunnelId)
         sendSignal({
           targetUserId: signal.fromUserId,
           tunnelId: signal.tunnelId,
@@ -314,6 +353,9 @@ export class MangoP2pManager {
         })
         return
       }
+
+      const queuedEarlyIce = this.earlyIceByTunnel.get(signal.tunnelId) ?? []
+      this.earlyIceByTunnel.delete(signal.tunnelId)
 
       this.closeTunnel(signal.tunnelId, false)
 
@@ -325,7 +367,7 @@ export class MangoP2pManager {
         peerUsername: signal.fromUsername,
         pc,
         dc: null,
-        pendingIce: [],
+        pendingIce: [...queuedEarlyIce],
         remoteDescriptionSet: false,
         lanPort,
         sendSignal
@@ -334,15 +376,22 @@ export class MangoP2pManager {
       this.peers.set(signal.tunnelId, peer)
       this.notifyHostCount()
 
+      let answerSent = false
+      const localIceQueue: RTCIceCandidateInit[] = []
+
       pc.onicecandidate = (event) => {
-        if (event.candidate) {
-          sendSignal({
-            targetUserId: signal.fromUserId,
-            tunnelId: signal.tunnelId,
-            signalType: 'ice',
-            data: event.candidate.toJSON()
-          })
+        if (!event.candidate) return
+        const candidateJson = event.candidate.toJSON()
+        if (!answerSent) {
+          localIceQueue.push(candidateJson)
+          return
         }
+        sendSignal({
+          targetUserId: signal.fromUserId,
+          tunnelId: signal.tunnelId,
+          signalType: 'ice',
+          data: candidateJson
+        })
       }
 
       pc.ondatachannel = (event) => {
@@ -370,13 +419,33 @@ export class MangoP2pManager {
         targetUserId: signal.fromUserId,
         tunnelId: signal.tunnelId,
         signalType: 'answer',
-        data: answer
+        data: { type: answer.type, sdp: answer.sdp }
       })
+      answerSent = true
+
+      for (const candidate of localIceQueue) {
+        sendSignal({
+          targetUserId: signal.fromUserId,
+          tunnelId: signal.tunnelId,
+          signalType: 'ice',
+          data: candidate
+        })
+      }
+      localIceQueue.length = 0
       return
     }
 
     const peer = this.peers.get(signal.tunnelId)
-    if (!peer) return
+    if (!peer) {
+      if (signal.signalType === 'ice' && signal.data) {
+        const list = this.earlyIceByTunnel.get(signal.tunnelId) ?? []
+        if (list.length < 64) {
+          list.push(signal.data as RTCIceCandidateInit)
+          this.earlyIceByTunnel.set(signal.tunnelId, list)
+        }
+      }
+      return
+    }
 
     if (signal.signalType === 'answer') {
       await peer.pc.setRemoteDescription(new RTCSessionDescription(signal.data as RTCSessionDescriptionInit))
@@ -399,8 +468,14 @@ export class MangoP2pManager {
   }
 
   closeTunnel(tunnelId: string, notifyRemote = true, keepGuestErrorState = false): void {
+    this.earlyIceByTunnel.delete(tunnelId)
     const peer = this.peers.get(tunnelId)
     if (!peer) return
+
+    if (peer.connectTimeout !== undefined) {
+      window.clearTimeout(peer.connectTimeout)
+      peer.connectTimeout = undefined
+    }
 
     this.peers.delete(tunnelId)
 
