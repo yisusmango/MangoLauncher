@@ -179,6 +179,7 @@ interface ModrinthProjectVersion {
 }
 
 interface ModrinthPackIndex {
+  name?: string
   files?: Array<{
     path: string
     downloads?: string[]
@@ -1374,6 +1375,97 @@ async function importInstanceFromSource(data: {
   return { instances, importedEntries }
 }
 
+async function installModpackFromArchive(
+  sourceArchivePath: string,
+  options: { name?: string; icon?: string; fallbackMcVersion?: string } = {}
+): Promise<{ instances: MinecraftInstance[]; installedFiles: number; instanceId: string; instanceName: string }> {
+  const tempRoot = path.join(app.getPath('temp'), `mango-modpack-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+  const archivePath = path.join(tempRoot, 'modpack.zip')
+  const extractedPath = path.join(tempRoot, 'extracted')
+
+  let newInstance: MinecraftInstance | null = null
+
+  try {
+    await fs.mkdir(tempRoot, { recursive: true })
+    await fs.copyFile(sourceArchivePath, archivePath)
+    await extractZipArchive(archivePath, extractedPath)
+
+    const indexPath = path.join(extractedPath, 'modrinth.index.json')
+    if (!(await pathExists(indexPath))) {
+      throw new Error('No se encontro modrinth.index.json dentro del archivo .mrpack.')
+    }
+
+    const packIndex = JSON.parse(await fs.readFile(indexPath, 'utf-8')) as ModrinthPackIndex
+    const dependencies = packIndex.dependencies ?? {}
+    const mcVersion = dependencies.minecraft || options.fallbackMcVersion
+    if (!mcVersion) {
+      throw new Error('No se pudo detectar la version de Minecraft del modpack.')
+    }
+
+    const loader =
+      dependencies['neoforge']
+        ? 'NeoForge'
+        : dependencies['quilt-loader']
+        ? 'Quilt'
+        : dependencies['fabric-loader']
+        ? 'Fabric'
+        : dependencies['forge']
+        ? 'Forge'
+        : 'Vanilla'
+
+    const loaderVersion =
+      dependencies['neoforge'] ||
+      dependencies['quilt-loader'] ||
+      dependencies['fabric-loader'] ||
+      dependencies['forge'] ||
+      undefined
+
+    const fileBaseName = path.basename(sourceArchivePath, path.extname(sourceArchivePath))
+    const instanceName = options.name?.trim() || packIndex.name?.trim() || fileBaseName || 'Modpack'
+    const created = await createInstanceRecord({
+      name: instanceName,
+      version: mcVersion,
+      loader,
+      loaderVersion,
+      icon: options.icon || '📦'
+    })
+    const { instances } = created
+    newInstance = created.newInstance
+
+    const instancePath = path.join(app.getPath('userData'), 'instances', newInstance.id)
+    await fs.mkdir(instancePath, { recursive: true })
+
+    await copyDirectoryContents(path.join(extractedPath, 'overrides'), instancePath)
+    await copyDirectoryContents(path.join(extractedPath, 'client-overrides'), instancePath)
+
+    let installedFiles = 0
+
+    for (const entry of packIndex.files ?? []) {
+      if (!entry.path || !Array.isArray(entry.downloads) || entry.downloads.length === 0) continue
+      if (entry.env?.client === 'unsupported') continue
+
+      const destinationPath = path.resolve(instancePath, entry.path)
+      if (!destinationPath.startsWith(path.resolve(instancePath))) {
+        throw new Error(`Ruta invalida dentro del modpack: ${entry.path}`)
+      }
+
+      await downloadUrlToFile(entry.downloads[0], destinationPath)
+      installedFiles++
+    }
+
+    return { instances, installedFiles, instanceId: newInstance.id, instanceName }
+  } catch (error) {
+    if (newInstance) {
+      await removeInstanceRecord(newInstance.id)
+      const instancePath = path.join(app.getPath('userData'), 'instances', newInstance.id)
+      await fs.rm(instancePath, { recursive: true, force: true }).catch(() => undefined)
+    }
+    throw error
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
 async function installModpackFromVersion(data: {
   projectId: string
   versionId: string
@@ -1401,89 +1493,24 @@ async function installModpackFromVersion(data: {
     throw new Error('El modpack no tiene un archivo descargable valido.')
   }
 
-  const tempRoot = path.join(app.getPath('temp'), `mango-modpack-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
-  const archivePath = path.join(tempRoot, primaryPackFile.filename.toLowerCase().endsWith('.zip') ? primaryPackFile.filename : 'modpack.zip')
-  const extractedPath = path.join(tempRoot, 'extracted')
-
-  let newInstance: MinecraftInstance | null = null
+  const downloadTemp = path.join(app.getPath('temp'), `mango-mrpack-dl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+  const downloadedPath = path.join(downloadTemp, 'modpack.mrpack')
 
   try {
-    await fs.mkdir(tempRoot, { recursive: true })
-    await downloadUrlToFile(primaryPackFile.url, archivePath)
-    await extractZipArchive(archivePath, extractedPath)
-
-    const indexPath = path.join(extractedPath, 'modrinth.index.json')
-    if (!(await pathExists(indexPath))) {
-      throw new Error('No se encontro modrinth.index.json dentro del modpack.')
-    }
-
-    const packIndex = JSON.parse(await fs.readFile(indexPath, 'utf-8')) as ModrinthPackIndex
-    const dependencies = packIndex.dependencies ?? {}
-    const mcVersion = dependencies.minecraft || versionData.game_versions[0]
-    if (!mcVersion) {
-      throw new Error('No se pudo detectar la version de Minecraft del modpack.')
-    }
-
-    const loader =
-      dependencies['neoforge']
-        ? 'NeoForge'
-        : dependencies['quilt-loader']
-        ? 'Quilt'
-        : dependencies['fabric-loader']
-        ? 'Fabric'
-        : dependencies['forge']
-        ? 'Forge'
-        : 'Vanilla'
-
-    const loaderVersion =
-      dependencies['neoforge'] ||
-      dependencies['quilt-loader'] ||
-      dependencies['fabric-loader'] ||
-      dependencies['forge'] ||
-      undefined
-
-    const instanceName = data.name?.trim() || projectData.title || versionData.name || projectData.slug || 'Modpack'
-    const created = await createInstanceRecord({
-      name: instanceName,
-      version: mcVersion,
-      loader,
-      loaderVersion,
-      icon: data.icon || '📦'
+    await fs.mkdir(downloadTemp, { recursive: true })
+    await downloadUrlToFile(primaryPackFile.url, downloadedPath)
+    const result = await installModpackFromArchive(downloadedPath, {
+      name: data.name?.trim() || projectData.title || versionData.name || projectData.slug || 'Modpack',
+      icon: data.icon,
+      fallbackMcVersion: versionData.game_versions[0]
     })
-    const { instances } = created
-    newInstance = created.newInstance
-
-    const instancePath = path.join(app.getPath('userData'), 'instances', newInstance.id)
-    await fs.mkdir(instancePath, { recursive: true })
-
-    await copyDirectoryContents(path.join(extractedPath, 'overrides'), instancePath)
-    await copyDirectoryContents(path.join(extractedPath, 'client-overrides'), instancePath)
-
-    let installedFiles = 0
-
-    for (const entry of packIndex.files ?? []) {
-      if (!entry.path || !Array.isArray(entry.downloads) || entry.downloads.length === 0) continue
-      if (entry.env?.client === 'unsupported') continue
-
-      const destinationPath = path.resolve(instancePath, entry.path)
-      if (!destinationPath.startsWith(path.resolve(instancePath))) {
-        throw new Error(`Ruta invalida dentro del modpack: ${entry.path}`)
-      }
-
-      await downloadUrlToFile(entry.downloads[0], destinationPath)
-      installedFiles++
+    return {
+      instances: result.instances,
+      installedFiles: result.installedFiles,
+      instanceId: result.instanceId
     }
-
-    return { instances, installedFiles, instanceId: newInstance.id }
-  } catch (error) {
-    if (newInstance) {
-      await removeInstanceRecord(newInstance.id)
-      const instancePath = path.join(app.getPath('userData'), 'instances', newInstance.id)
-      await fs.rm(instancePath, { recursive: true, force: true }).catch(() => undefined)
-    }
-    throw error
   } finally {
-    await fs.rm(tempRoot, { recursive: true, force: true }).catch(() => undefined)
+    await fs.rm(downloadTemp, { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
@@ -2988,6 +3015,272 @@ app.whenReady().then(() => {
       console.error('[Mods] Error al borrar mod:', error)
       return { success: false, message: error.message }
     }
+  })
+
+  // --- IMPORTAR ARCHIVO .MRPACK LOCAL ---
+  ipcMain.handle('select-and-import-mrpack', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const dialogResult = await dialog.showOpenDialog(win ?? undefined!, {
+      title: 'Seleccionar Modpack (.mrpack)',
+      properties: ['openFile'],
+      filters: [{ name: 'Modrinth Modpack', extensions: ['mrpack', 'zip'] }]
+    })
+
+    if (dialogResult.canceled || dialogResult.filePaths.length === 0) {
+      return { canceled: true }
+    }
+
+    const result = await installModpackFromArchive(dialogResult.filePaths[0])
+    return { canceled: false, ...result }
+  })
+
+  ipcMain.handle('import-mrpack-file', async (_, filePath: string) => {
+    if (!filePath || typeof filePath !== 'string') {
+      throw new Error('Ruta de archivo .mrpack invalida.')
+    }
+    const lower = filePath.toLowerCase()
+    if (!lower.endsWith('.mrpack') && !lower.endsWith('.zip')) {
+      throw new Error('Solo se admiten archivos .mrpack o .zip de Modrinth/Prism.')
+    }
+    if (!(await pathExists(filePath))) {
+      throw new Error('No se encontro el archivo seleccionado.')
+    }
+    const result = await installModpackFromArchive(filePath)
+    return { canceled: false, ...result }
+  })
+
+  // --- SHADERS Y RESOURCE PACKS (MODRINTH) ---
+  const getContentFolderName = (contentType: 'shader' | 'resourcepack'): string =>
+    contentType === 'shader' ? 'shaderpacks' : 'resourcepacks'
+
+  const installShaderEngineIfNeeded = async (
+    instanceId: string,
+    mcVersion: string,
+    loader?: string
+  ): Promise<string | undefined> => {
+    const loaderParam = normalizeModrinthLoader(loader)
+    if (!loaderParam || loaderParam === 'vanilla') return undefined
+
+    const modsPath = path.join(app.getPath('userData'), 'instances', instanceId, 'mods')
+    await fsSync.promises.mkdir(modsPath, { recursive: true })
+    const existingMods = await fs.readdir(modsPath).catch(() => [] as string[])
+    const hasEngine = existingMods.some((name) => /iris|oculus|optifine/i.test(name) && !name.endsWith('.disabled'))
+    if (hasEngine) return undefined
+
+    // Iris (YL57xq9U) soporta Fabric, Quilt y NeoForge; Oculus (G1hIVOrD) soporta Forge.
+    const engineProjectId = loaderParam === 'forge' ? 'G1hIVOrD' : 'YL57xq9U'
+    const engineLabel = loaderParam === 'forge' ? 'Oculus' : 'Iris'
+    const mappedVersion = normalizeModrinthVersion(mcVersion) || mcVersion
+
+    try {
+      const processed = new Set<string>()
+      const downloadDep = async (id: string, isVersionId: boolean): Promise<boolean> => {
+        if (processed.has(id)) return false
+        let versionData: any
+        if (isVersionId) {
+          const res = await fetch(`https://api.modrinth.com/v2/version/${id}`)
+          if (!res.ok) return false
+          versionData = await res.json()
+        } else {
+          const params = new URLSearchParams({
+            game_versions: JSON.stringify([mappedVersion]),
+            loaders: JSON.stringify([loaderParam])
+          })
+          const res = await fetch(`https://api.modrinth.com/v2/project/${id}/version?${params}`)
+          if (!res.ok) return false
+          const versions = await res.json()
+          if (!Array.isArray(versions) || versions.length === 0) return false
+          versionData = versions[0]
+        }
+
+        processed.add(versionData.project_id || id)
+        const files = Array.isArray(versionData.files) ? versionData.files : []
+        const jarFiles = files.filter((f: any) => typeof f.filename === 'string' && f.filename.toLowerCase().endsWith('.jar'))
+        const primary = jarFiles.find((f: any) => f.primary) || jarFiles[0]
+        if (!primary?.url) return false
+
+        const targetPath = path.join(modsPath, path.basename(primary.filename))
+        if (!fsSync.existsSync(targetPath)) {
+          await downloadUrlToFile(primary.url, targetPath)
+        }
+
+        if (Array.isArray(versionData.dependencies)) {
+          for (const dep of versionData.dependencies) {
+            if (dep.dependency_type !== 'required') continue
+            if (dep.version_id) {
+              await downloadDep(dep.version_id, true)
+            } else if (dep.project_id) {
+              await downloadDep(dep.project_id, false)
+            }
+          }
+        }
+        return true
+      }
+
+      const installed = await downloadDep(engineProjectId, false)
+      return installed ? engineLabel : undefined
+    } catch (error) {
+      console.warn(`[Shaders] No se pudo auto-instalar ${engineLabel}:`, error)
+      return undefined
+    }
+  }
+
+  ipcMain.handle(
+    'search-modrinth-content',
+    async (_, query: string, contentType: 'shader' | 'resourcepack', mcVersion?: string) => {
+      try {
+        const facets: string[][] = [[`project_type:${contentType}`]]
+        const mappedVersion = normalizeModrinthVersion(mcVersion)
+        if (mappedVersion) {
+          facets.push([`versions:${mappedVersion}`])
+        }
+
+        const params = new URLSearchParams({
+          query: query || '',
+          facets: JSON.stringify(facets),
+          limit: '30',
+          sort: 'downloads'
+        })
+
+        const response = await fetch(`https://api.modrinth.com/v2/search?${params}`)
+        if (!response.ok) throw new Error(`Error: ${response.statusText}`)
+        const data: ModrinthSearchResult = await response.json()
+        return data.hits
+      } catch (error) {
+        console.error(`[Modrinth ${contentType}] Error:`, error)
+        throw error
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'install-modrinth-content',
+    async (
+      _,
+      projectId: string,
+      instanceId: string,
+      contentType: 'shader' | 'resourcepack',
+      mcVersion: string,
+      loader?: string
+    ) => {
+      try {
+        const folderName = getContentFolderName(contentType)
+        const targetDir = path.join(app.getPath('userData'), 'instances', instanceId, folderName)
+        await fsSync.promises.mkdir(targetDir, { recursive: true })
+
+        const mappedVersion = normalizeModrinthVersion(mcVersion) || mcVersion
+        const versionParams = new URLSearchParams({
+          game_versions: JSON.stringify([mappedVersion])
+        })
+
+        let response = await fetch(`https://api.modrinth.com/v2/project/${projectId}/version?${versionParams}`)
+        let versions = response.ok ? ((await response.json()) as any[]) : []
+
+        // Algunos shaders/resourcepacks funcionan en multiples versiones aunque no listen la ultima exacta.
+        if (!Array.isArray(versions) || versions.length === 0) {
+          response = await fetch(`https://api.modrinth.com/v2/project/${projectId}/version`)
+          if (!response.ok) throw new Error(`No se pudieron obtener versiones (${response.status})`)
+          versions = (await response.json()) as any[]
+        }
+
+        if (!Array.isArray(versions) || versions.length === 0) {
+          throw new Error('No se encontro ninguna version descargable en Modrinth.')
+        }
+
+        const versionData = versions[0]
+        const files = Array.isArray(versionData.files) ? versionData.files : []
+        const primaryFile = files.find((f: any) => f.primary) || files[0]
+        if (!primaryFile?.url || !primaryFile?.filename) {
+          throw new Error('No se encontro un archivo descargable valido.')
+        }
+
+        const safeName = path.basename(primaryFile.filename)
+        const destPath = path.join(targetDir, safeName)
+        await downloadUrlToFile(primaryFile.url, destPath)
+
+        let shaderEngineInstalled: string | undefined
+        if (contentType === 'shader') {
+          shaderEngineInstalled = await installShaderEngineIfNeeded(instanceId, mcVersion, loader)
+        }
+
+        const label = contentType === 'shader' ? 'Shader' : 'Resource Pack'
+        return {
+          success: true,
+          fileName: safeName,
+          shaderEngineInstalled,
+          message: shaderEngineInstalled
+            ? `${label} instalado: ${safeName} (+ ${shaderEngineInstalled} instalado automaticamente)`
+            : `${label} instalado: ${safeName}`
+        }
+      } catch (error: any) {
+        console.error(`[Modrinth ${contentType}] Error instalando:`, error)
+        return { success: false, message: error.message || 'Error al instalar contenido.' }
+      }
+    }
+  )
+
+  ipcMain.handle('get-installed-content', async (_, instanceId: string, contentType: 'shader' | 'resourcepack') => {
+    try {
+      const folderName = getContentFolderName(contentType)
+      const targetDir = path.join(app.getPath('userData'), 'instances', instanceId, folderName)
+      if (!fsSync.existsSync(targetDir)) return []
+
+      const files = await fs.readdir(targetDir)
+      return files
+        .filter((file) => {
+          const lower = file.toLowerCase()
+          return lower.endsWith('.zip') || lower.endsWith('.zip.disabled')
+        })
+        .map((file) => ({
+          fileName: file,
+          isEnabled: !file.endsWith('.disabled')
+        }))
+    } catch (error) {
+      console.error(`[Content ${contentType}] Error leyendo carpeta:`, error)
+      return []
+    }
+  })
+
+  ipcMain.handle(
+    'toggle-content',
+    async (_, instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => {
+      try {
+        const folderName = getContentFolderName(contentType)
+        const safeName = path.basename(fileName)
+        const targetDir = path.join(app.getPath('userData'), 'instances', instanceId, folderName)
+        const oldPath = path.join(targetDir, safeName)
+        const isDisabled = safeName.endsWith('.disabled')
+        const newFileName = isDisabled ? safeName.replace(/\.disabled$/, '') : `${safeName}.disabled`
+        await fsSync.promises.rename(oldPath, path.join(targetDir, newFileName))
+        return { success: true, newFileName }
+      } catch (error: any) {
+        return { success: false, message: error.message }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'delete-content',
+    async (_, instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => {
+      try {
+        const folderName = getContentFolderName(contentType)
+        const safeName = path.basename(fileName)
+        const filePath = path.join(app.getPath('userData'), 'instances', instanceId, folderName, safeName)
+        await fsSync.promises.unlink(filePath)
+        return { success: true }
+      } catch (error: any) {
+        return { success: false, message: error.message }
+      }
+    }
+  )
+
+  ipcMain.on('open-content-folder', (_, instanceId: string, contentType: 'shader' | 'resourcepack') => {
+    const folderName = getContentFolderName(contentType)
+    const targetPath = path.join(app.getPath('userData'), 'instances', instanceId, folderName)
+    if (!fsSync.existsSync(targetPath)) {
+      fsSync.mkdirSync(targetPath, { recursive: true })
+    }
+    void shell.openPath(targetPath)
   })
 
   ipcMain.on('open-screenshots-folder', (_, instanceId: string) => {

@@ -92,7 +92,41 @@ function getInstalledVisualState(mod: InstalledMod) {
       }
 }
 
+type ContentType = 'mod' | 'shader' | 'resourcepack'
+
+const CONTENT_LABELS: Record<
+  ContentType,
+  { plural: string; singular: string; explore: string; installed: string; folder: string; placeholder: string }
+> = {
+  mod: {
+    plural: 'Mods',
+    singular: 'Mod',
+    explore: 'Explorar Mods',
+    installed: 'Mis Mods',
+    folder: 'Abrir carpeta de mods',
+    placeholder: 'Buscar mods'
+  },
+  shader: {
+    plural: 'Shaders',
+    singular: 'Shader',
+    explore: 'Explorar Shaders',
+    installed: 'Mis Shaders',
+    folder: 'Abrir carpeta shaderpacks',
+    placeholder: 'Buscar shaders (Iris se instala automático si falta)'
+  },
+  resourcepack: {
+    plural: 'Resource Packs',
+    singular: 'Resource Pack',
+    explore: 'Explorar Packs',
+    installed: 'Mis Packs',
+    folder: 'Abrir carpeta resourcepacks',
+    placeholder: 'Buscar resource packs'
+  }
+}
+
 function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManagerProps): React.JSX.Element {
+  const isVanilla = instanceLoader.toLowerCase() === 'vanilla'
+  const [contentType, setContentType] = useState<ContentType>(isVanilla ? 'resourcepack' : 'mod')
   const [activeTab, setActiveTab] = useState<'search' | 'installed'>('search')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<ModrinthMod[]>([])
@@ -103,8 +137,9 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   const [installedMods, setInstalledMods] = useState<InstalledMod[]>([])
   const [notification, setNotification] = useState<{ msg: string; files?: string[] } | null>(null)
 
-  const isVanilla = instanceLoader.toLowerCase() === 'vanilla'
   const theme = useMemo(() => getLoaderTheme(instanceLoader), [instanceLoader])
+  const labels = CONTENT_LABELS[contentType]
+  const isModBlockedByVanilla = isVanilla && contentType === 'mod'
 
   const normalizeLoader = (loader: string) => {
     const value = loader.toLowerCase()
@@ -124,23 +159,28 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   }
 
   const loadInstalledMods = async () => {
-    if (isVanilla) return
+    if (isModBlockedByVanilla) {
+      setInstalledMods([])
+      return
+    }
 
     try {
-      // @ts-ignore
-      const files = await window.api.getInstalledMods(instanceId)
+      const files =
+        contentType === 'mod'
+          ? await window.api.getInstalledMods(instanceId)
+          : await window.api.getInstalledContent(instanceId, contentType)
       setInstalledMods(files)
     } catch (err) {
-      console.error('Error al cargar mods instalados', err)
+      console.error('Error al cargar contenido instalado', err)
     }
   }
 
   useEffect(() => {
-    loadInstalledMods()
-  }, [instanceId])
+    void loadInstalledMods()
+  }, [instanceId, contentType])
 
   const performSearch = async (searchTerm: string) => {
-    if (isVanilla) {
+    if (isModBlockedByVanilla) {
       setResults([])
       setSelectedMod(null)
       return
@@ -152,13 +192,15 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
     setResults([])
 
     try {
-      // @ts-ignore
-      const data = await window.api.searchMods(trimmed, instanceVersion, instanceLoader)
+      const data =
+        contentType === 'mod'
+          ? await window.api.searchMods(trimmed, instanceVersion, instanceLoader)
+          : await window.api.searchModrinthContent(trimmed, contentType, instanceVersion)
       setResults(data)
       setSelectedMod(null)
     } catch (err: any) {
-      console.error('Error al buscar mods:', err)
-      setError('Hubo un error al buscar mods. Revisa tu conexion e intentalo de nuevo.')
+      console.error(`Error al buscar ${labels.plural.toLowerCase()}:`, err)
+      setError(`Hubo un error al buscar ${labels.plural.toLowerCase()}. Revisa tu conexion e intentalo de nuevo.`)
       setSelectedMod(null)
     } finally {
       setIsSearching(false)
@@ -171,15 +213,19 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   }
 
   useEffect(() => {
-    if (isVanilla) return
+    if (isModBlockedByVanilla) {
+      setResults([])
+      setSelectedMod(null)
+      return
+    }
 
     const trimmed = query.trim()
     const timer = setTimeout(() => {
-      performSearch(trimmed)
+      void performSearch(trimmed)
     }, 350)
 
     return () => clearTimeout(timer)
-  }, [query, instanceVersion, instanceLoader, isVanilla])
+  }, [query, instanceVersion, instanceLoader, contentType, isModBlockedByVanilla])
 
   const handleSelectMod = (mod: ModrinthMod) => {
     setSelectedMod(mod)
@@ -189,20 +235,38 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
     setInstallingMods((prev) => new Set(prev).add(mod.project_id))
 
     try {
-      // @ts-ignore
-      const result = await window.api.installMod(mod.project_id, instanceId, instanceVersion, instanceLoader)
+      if (contentType === 'mod') {
+        const result = await window.api.installMod(mod.project_id, instanceId, instanceVersion, instanceLoader)
 
-      if (result.success) {
-        await loadInstalledMods()
-        const files = result.downloadedFiles || []
-        const hasDependencies = files.length > 1
+        if (result.success) {
+          await loadInstalledMods()
+          const files = result.downloadedFiles || []
+          const hasDependencies = files.length > 1
 
-        setNotification({
-          msg: hasDependencies ? 'Se descargaron el mod y sus dependencias.' : 'Mod instalado correctamente.',
-          files
-        })
+          setNotification({
+            msg: hasDependencies ? 'Se descargaron el mod y sus dependencias.' : 'Mod instalado correctamente.',
+            files
+          })
+        } else {
+          setError(`Error: ${result.message}`)
+        }
       } else {
-        setError(`Error: ${result.message}`)
+        const result = await window.api.installModrinthContent(
+          mod.project_id,
+          instanceId,
+          contentType,
+          instanceVersion,
+          instanceLoader
+        )
+        if (result.success) {
+          await loadInstalledMods()
+          setNotification({
+            msg: result.message,
+            files: result.fileName ? [result.fileName] : undefined
+          })
+        } else {
+          setError(`Error: ${result.message}`)
+        }
       }
     } catch (err: any) {
       console.error('Error al instalar:', err)
@@ -218,13 +282,15 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
 
   const handleToggleMod = async (fileName: string) => {
     try {
-      // @ts-ignore
-      const result = await window.api.toggleMod(instanceId, fileName)
+      const result =
+        contentType === 'mod'
+          ? await window.api.toggleMod(instanceId, fileName)
+          : await window.api.toggleContent(instanceId, contentType, fileName)
       if (result.success) {
         await loadInstalledMods()
       }
     } catch (toggleError) {
-      console.error('Error al alternar mod:', toggleError)
+      console.error('Error al alternar archivo:', toggleError)
     }
   }
 
@@ -232,13 +298,15 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
     if (!confirm(`Estas seguro de que deseas eliminar ${fileName}?`)) return
 
     try {
-      // @ts-ignore
-      const result = await window.api.deleteMod(instanceId, fileName)
+      const result =
+        contentType === 'mod'
+          ? await window.api.deleteMod(instanceId, fileName)
+          : await window.api.deleteContent(instanceId, contentType, fileName)
       if (result.success) {
         await loadInstalledMods()
       }
     } catch (deleteError) {
-      console.error('Error al borrar mod:', deleteError)
+      console.error('Error al borrar archivo:', deleteError)
     }
   }
 
@@ -259,6 +327,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   }
 
   const compatibleResults = results.filter((mod) => {
+    if (contentType !== 'mod') return true
     const compatibleVersion = mod.versions?.includes(normalizeVersion(instanceVersion)) ?? true
     const compatibleLoader = mod.categories?.includes(normalizeLoader(instanceLoader)) ?? true
     return compatibleVersion && compatibleLoader
@@ -267,95 +336,119 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   const installedCount = installedMods.length
   const enabledCount = installedMods.filter((mod) => mod.isEnabled).length
 
-  if (isVanilla) {
-    return (
-      <div className="flex h-full w-full items-center justify-center p-8">
-        <div className="max-w-xl rounded-[26px] border border-white/8 bg-[#16181d] p-10 text-center shadow-[0_20px_80px_rgba(0,0,0,0.35)]">
-          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
-            <div className="h-7 w-7 rounded-lg border border-zinc-500/30 bg-zinc-500/10" />
-          </div>
-          <h3 className="mb-3 text-2xl font-semibold text-zinc-100">Esta instancia no admite mods</h3>
-          <p className="mx-auto max-w-md text-sm leading-7 text-zinc-400">
-            Estas usando una instancia Vanilla. Para explorar e instalar mods desde Modrinth,
-            crea una nueva instancia con un loader compatible como Fabric, Forge, NeoForge o Quilt.
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <span className="rounded-full border border-white/8 bg-white/5 px-3 py-1 text-xs text-zinc-300">Vanilla</span>
-            <span className="rounded-full border border-sky-300/15 bg-sky-400/10 px-3 py-1 text-xs text-sky-200">Fabric</span>
-            <span className="rounded-full border border-orange-300/15 bg-orange-400/10 px-3 py-1 text-xs text-orange-200">Forge</span>
-            <span className="rounded-full border border-teal-300/15 bg-teal-400/10 px-3 py-1 text-xs text-teal-200">NeoForge</span>
-          </div>
-        </div>
-      </div>
-    )
+  const handleOpenCurrentFolder = () => {
+    if (contentType === 'mod') {
+      window.api.openModsFolder(instanceId)
+    } else {
+      window.api.openContentFolder(instanceId, contentType)
+    }
   }
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[linear-gradient(180deg,rgba(255,255,255,0.03),transparent_22%)]">
       <div className="border-b border-[color:var(--app-border)] px-4 py-4 sm:px-5">
-        <div className="mb-4 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-1">
-              <div className="flex items-center gap-1 rounded-[14px] bg-[var(--app-surface)] p-1">
-                <button
-                  onClick={() => setActiveTab('search')}
-                  className={`rounded-xl px-4 py-2 text-sm font-medium transition-all ${
-                    activeTab === 'search'
-                      ? `${theme.accentSoft} shadow-lg`
-                      : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]'
-                  }`}
-                >
-                  Explorar Mods
-                </button>
-                <button
-                  onClick={() => setActiveTab('installed')}
-                  className={`rounded-xl px-4 py-2 text-sm font-medium transition-all ${
-                    activeTab === 'installed'
-                      ? `${theme.accentSoft} shadow-lg`
-                      : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]'
-                  }`}
-                >
-                  Mis Mods
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 text-xs text-[var(--app-muted)]">
-              <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-1">
-                {instanceLoader} {instanceVersion}
-              </span>
-              <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-1">
-                {installedCount} instalados
-              </span>
-              <span className="rounded-full border border-emerald-300/12 bg-emerald-400/8 px-3 py-1 text-emerald-200">
-                {enabledCount} activos
-              </span>
-            </div>
-          </div>
-
-          <button
-            onClick={() => window.api.openModsFolder(instanceId)}
-            className="group inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-2.5 text-sm text-[var(--app-muted)] transition-all hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)] sm:w-auto"
-            title="Abrir carpeta de mods"
-          >
-            <svg className="h-4 w-4 transition-transform group-hover:scale-110" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-            </svg>
-            Abrir carpeta de mods
-          </button>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {(['mod', 'shader', 'resourcepack'] as ContentType[]).map((type) => {
+            const isSelected = contentType === type
+            const disabledForVanilla = isVanilla && type === 'mod'
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => {
+                  setContentType(type)
+                  setError(null)
+                  setSelectedMod(null)
+                }}
+                className={`rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                  isSelected
+                    ? `${theme.accentSoft} shadow-sm`
+                    : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]'
+                } ${disabledForVanilla ? 'opacity-50' : ''}`}
+              >
+                {CONTENT_LABELS[type].plural}
+              </button>
+            )
+          })}
+          {contentType === 'shader' && !isVanilla && (
+            <span className="ml-auto text-[11px] text-[var(--app-muted)]">
+              Iris / Oculus se instala automáticamente si falta
+            </span>
+          )}
         </div>
 
-        {activeTab === 'search' && (
-          <form onSubmit={handleSearch} className="relative">
-            <div className={`pointer-events-none absolute inset-y-0 left-4 my-auto h-10 w-10 rounded-xl bg-gradient-to-br ${theme.accentLine}`} />
-            <input
-              type="text"
-              placeholder={`Buscar mods para ${instanceLoader} ${instanceVersion}...`}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="w-full rounded-[22px] border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-5 py-3.5 pl-16 text-sm text-[var(--app-text)] outline-none transition-all placeholder:text-[var(--app-subtle)] focus:border-[var(--app-accent)] focus:bg-[var(--app-surface-2)] sm:py-4"
-            />
-          </form>
+        {isModBlockedByVanilla ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-[var(--app-muted)]">
+            Esta instancia es <strong className="text-[var(--app-text)]">Vanilla</strong> y no admite mods. Puedes usar{' '}
+            <strong className="text-[var(--app-text)]">Resource Packs</strong> o crear una instancia con Fabric/Forge/NeoForge.
+          </div>
+        ) : (
+          <>
+            <div className="mb-4 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-1">
+                  <div className="flex items-center gap-1 rounded-[14px] bg-[var(--app-surface)] p-1">
+                    <button
+                      onClick={() => setActiveTab('search')}
+                      className={`rounded-xl px-4 py-2 text-sm font-medium transition-all ${
+                        activeTab === 'search'
+                          ? `${theme.accentSoft} shadow-lg`
+                          : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]'
+                      }`}
+                    >
+                      {labels.explore}
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('installed')}
+                      className={`rounded-xl px-4 py-2 text-sm font-medium transition-all ${
+                        activeTab === 'installed'
+                          ? `${theme.accentSoft} shadow-lg`
+                          : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]'
+                      }`}
+                    >
+                      {labels.installed}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs text-[var(--app-muted)]">
+                  <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-1">
+                    {instanceLoader} {instanceVersion}
+                  </span>
+                  <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-1">
+                    {installedCount} instalados
+                  </span>
+                  <span className="rounded-full border border-emerald-300/12 bg-emerald-400/8 px-3 py-1 text-emerald-200">
+                    {enabledCount} activos
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleOpenCurrentFolder}
+                className="group inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-2.5 text-sm text-[var(--app-muted)] transition-all hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)] sm:w-auto"
+                title={labels.folder}
+              >
+                <svg className="h-4 w-4 transition-transform group-hover:scale-110" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                </svg>
+                {labels.folder}
+              </button>
+            </div>
+
+            {activeTab === 'search' && (
+              <form onSubmit={handleSearch} className="relative">
+                <div className={`pointer-events-none absolute inset-y-0 left-4 my-auto h-10 w-10 rounded-xl bg-gradient-to-br ${theme.accentLine}`} />
+                <input
+                  type="text"
+                  placeholder={`${labels.placeholder} para ${instanceVersion}...`}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="w-full rounded-[22px] border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-5 py-3.5 pl-16 text-sm text-[var(--app-text)] outline-none transition-all placeholder:text-[var(--app-subtle)] focus:border-[var(--app-accent)] focus:bg-[var(--app-surface-2)] sm:py-4"
+                />
+              </form>
+            )}
+          </>
         )}
       </div>
 

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
 interface DownloadProgressData { percentage: number; speed: string; phase?: string; isDownloading?: boolean; downloadFile?: string; assetsCompleted?: number; assetsTotal?: number; assetsRemaining?: number; remainingBytes?: number; totalBytes?: number }
@@ -79,6 +79,27 @@ const api = {
   getInstalledMods: async (instanceId: string) => { return await ipcRenderer.invoke('get-installed-mods', instanceId) },
   toggleMod: async (instanceId: string, fileName: string) => { return await ipcRenderer.invoke('toggle-mod', instanceId, fileName) },
   deleteMod: async (instanceId: string, fileName: string) => { return await ipcRenderer.invoke('delete-mod', instanceId, fileName) },
+  selectAndImportMrpack: async () => { return await ipcRenderer.invoke('select-and-import-mrpack') },
+  importMrpackFile: async (filePath: string) => { return await ipcRenderer.invoke('import-mrpack-file', filePath) },
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+  searchModrinthContent: async (query: string, contentType: 'shader' | 'resourcepack', mcVersion?: string): Promise<ModrinthProject[]> => {
+    return await ipcRenderer.invoke('search-modrinth-content', query, contentType, mcVersion)
+  },
+  installModrinthContent: async (projectId: string, instanceId: string, contentType: 'shader' | 'resourcepack', mcVersion: string, loader?: string) => {
+    return await ipcRenderer.invoke('install-modrinth-content', projectId, instanceId, contentType, mcVersion, loader)
+  },
+  getInstalledContent: async (instanceId: string, contentType: 'shader' | 'resourcepack') => {
+    return await ipcRenderer.invoke('get-installed-content', instanceId, contentType)
+  },
+  toggleContent: async (instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => {
+    return await ipcRenderer.invoke('toggle-content', instanceId, contentType, fileName)
+  },
+  deleteContent: async (instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => {
+    return await ipcRenderer.invoke('delete-content', instanceId, contentType, fileName)
+  },
+  openContentFolder: (instanceId: string, contentType: 'shader' | 'resourcepack'): void => {
+    ipcRenderer.send('open-content-folder', instanceId, contentType)
+  },
   openModsFolder: (instanceId: string): void => { ipcRenderer.send('open-mods-folder', instanceId) },
   // === ESTA ES LA FUNCIÓN QUE FALTABA ===
   openDataFolder: (): void => { ipcRenderer.send('open-data-folder') },

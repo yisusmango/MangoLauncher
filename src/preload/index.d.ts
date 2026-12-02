@@ -179,6 +179,15 @@ declare global {
       getInstalledMods: (instanceId: string) => Promise<{fileName: string, isEnabled: boolean}[]>;
       toggleMod: (instanceId: string, fileName: string) => Promise<{success: boolean, newFileName?: string, message?: string}>;
       deleteMod: (instanceId: string, fileName: string) => Promise<{success: boolean, message?: string}>;
+      selectAndImportMrpack: () => Promise<{ canceled: boolean; instances?: MinecraftInstance[]; installedFiles?: number; instanceId?: string; instanceName?: string }>;
+      importMrpackFile: (filePath: string) => Promise<{ canceled: boolean; instances?: MinecraftInstance[]; installedFiles?: number; instanceId?: string; instanceName?: string }>;
+      getPathForFile: (file: File) => string;
+      searchModrinthContent: (query: string, contentType: 'shader' | 'resourcepack', mcVersion?: string) => Promise<ModrinthProject[]>;
+      installModrinthContent: (projectId: string, instanceId: string, contentType: 'shader' | 'resourcepack', mcVersion: string, loader?: string) => Promise<{ success: boolean; message: string; fileName?: string; shaderEngineInstalled?: string }>;
+      getInstalledContent: (instanceId: string, contentType: 'shader' | 'resourcepack') => Promise<{ fileName: string; isEnabled: boolean }[]>;
+      toggleContent: (instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => Promise<{ success: boolean; newFileName?: string; message?: string }>;
+      deleteContent: (instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => Promise<{ success: boolean; message?: string }>;
+      openContentFolder: (instanceId: string, contentType: 'shader' | 'resourcepack') => void;
       onUpdateAvailable: (callback: (version: string) => void) => void
       startDownloadUpdate: () => void
       onUpdateReady: (callback: () => void) => void
