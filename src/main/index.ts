@@ -261,6 +261,35 @@ interface SocialAuthData {
 const DEFAULT_SOCIAL_BACKEND_URL = 'https://social.panastecnicos.live'
 const MICROSOFT_TOKEN_REFRESH_BUFFER_MS = 10 * 60 * 1000
 
+interface ActiveSocialGameSession {
+  instanceName: string
+  version: string
+  loader: string
+}
+
+const activeSocialGameSessions = new Map<string, ActiveSocialGameSession>()
+
+function emitLatestSocialGameActivity(sender: Electron.WebContents): void {
+  if (sender.isDestroyed()) return
+
+  const sessions = Array.from(activeSocialGameSessions.values())
+  const latest = sessions[sessions.length - 1]
+
+  if (latest) {
+    sender.send('social-game-activity', {
+      state: 'playing',
+      instanceName: latest.instanceName,
+      version: latest.version,
+      loader: latest.loader
+    })
+    return
+  }
+
+  sender.send('social-game-activity', {
+    state: 'launcher'
+  })
+}
+
 interface ImportSourceSummary {
   sourcePath: string
   suggestedName: string
@@ -2161,6 +2190,7 @@ app.whenReady().then(() => {
 
   ipcMain.on('launch-instance', async (event, instance: MinecraftInstance) => {
     console.log(`[Main Process] Preparando lanzamiento de la instancia: ${instance.name}`)
+    const gameSessionId = randomUUID()
 
     try {
       const launcher = new Client()
@@ -2312,6 +2342,13 @@ app.whenReady().then(() => {
           event.sender.send('download-progress', {
             percentage: 100, speed: '', phase: '¡Listo!', isDownloading: false
           });
+          activeSocialGameSessions.set(gameSessionId, {
+            instanceName: instance.name,
+            version: instance.version,
+            loader: instance.loader
+          });
+          emitLatestSocialGameActivity(event.sender);
+          setDiscordActivity(`Jugando: ${instance.name}`, `Versión: ${instance.version} [${instance.loader}]`, true);
         }
         console.log(`[MINECRAFT] ${msg}`)
         event.sender.send('minecraft-log', msg)
@@ -2334,6 +2371,8 @@ app.whenReady().then(() => {
           currentPhase = ''
           downloadTracker.lastBytesDownloaded = 0
           downloadTracker.lastTimestamp = Date.now()
+          activeSocialGameSessions.delete(gameSessionId)
+          emitLatestSocialGameActivity(event.sender)
 
           event.sender.send(
             'minecraft-log',
@@ -2372,11 +2411,12 @@ app.whenReady().then(() => {
           }
         }
 
+        activeSocialGameSessions.delete(gameSessionId)
         event.sender.send('minecraft-log', `[SISTEMA] El juego se cerró con el código: ${code}`)
-        event.sender.send('social-game-activity', {
-          state: 'launcher'
-        })
-        setDiscordActivity('Navegando en el Launcher', 'Menú Principal', true)
+        emitLatestSocialGameActivity(event.sender)
+        if (activeSocialGameSessions.size === 0) {
+          setDiscordActivity('Navegando en el Launcher', 'Menú Principal', true)
+        }
       })
 
       let currentPhase = '';
@@ -2447,23 +2487,14 @@ app.whenReady().then(() => {
 
       console.log(`[Main Process] Iniciando motor de descarga (MCLC)...`)
       
-      event.sender.send('social-game-activity', {
-        state: 'playing',
-        instanceName: instance.name,
-        version: instance.version,
-        loader: instance.loader
-      })
-      setDiscordActivity(`Jugando: ${instance.name}`, `Versión: ${instance.version} [${instance.loader}]`, true)
-      
       await launcher.launch(opts)
 
     } catch (error) {
       console.error(`[Main Process] Error FATAL al lanzar instancia: ${instance.name}`, error)
       event.sender.send('minecraft-log', `[ERROR] Falló al lanzar: ${error}`)
       
-      event.sender.send('social-game-activity', {
-        state: 'launcher'
-      })
+      activeSocialGameSessions.delete(gameSessionId)
+      emitLatestSocialGameActivity(event.sender)
       event.sender.send('download-progress', {
           percentage: 0, speed: '', phase: 'Error al iniciar', isDownloading: false
       });
