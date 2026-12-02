@@ -197,6 +197,7 @@ interface AppSettings {
   javaMaxMemory: string
   theme: string
   autoUpdate: boolean
+  shareServerAddress?: boolean
   windowWidth?: number
   windowHeight?: number
 }
@@ -265,9 +266,42 @@ interface ActiveSocialGameSession {
   instanceName: string
   version: string
   loader: string
+  serverAddress: string | null
 }
 
 const activeSocialGameSessions = new Map<string, ActiveSocialGameSession>()
+let cachedShareServerAddress = true
+
+function extractServerAddressFromMinecraftLog(logLine: string): string | null {
+  const match = logLine.match(/Connecting to\s+([^\s,]+)\s*,\s*(\d{2,5})/i)
+  if (!match) return null
+
+  const rawHost = (match[1] ?? '').trim().replace(/\.+$/, '')
+  const rawPort = (match[2] ?? '').trim()
+  if (!rawHost) return null
+
+  const lowerHost = rawHost.toLowerCase()
+  if (
+    lowerHost === 'localhost' ||
+    lowerHost === '127.0.0.1' ||
+    lowerHost === '0.0.0.0' ||
+    lowerHost === '::1' ||
+    lowerHost === '[::1]'
+  ) {
+    return null
+  }
+
+  return rawPort && rawPort !== '25565' ? `${rawHost}:${rawPort}` : rawHost
+}
+
+function isMinecraftServerDisconnectLog(logLine: string): boolean {
+  return (
+    /Stopping singleplayer server/i.test(logLine) ||
+    /Stopping server/i.test(logLine) ||
+    /Disconnected from server/i.test(logLine) ||
+    /Lost connection:/i.test(logLine)
+  )
+}
 
 function emitLatestSocialGameActivity(sender: Electron.WebContents): void {
   if (sender.isDestroyed()) return
@@ -280,7 +314,8 @@ function emitLatestSocialGameActivity(sender: Electron.WebContents): void {
       state: 'playing',
       instanceName: latest.instanceName,
       version: latest.version,
-      loader: latest.loader
+      loader: latest.loader,
+      serverAddress: cachedShareServerAddress ? latest.serverAddress : null
     })
     return
   }
@@ -444,6 +479,7 @@ const defaultSettings: AppSettings = {
   javaMaxMemory: '4',
   theme: 'dark',
   autoUpdate: true,
+  shareServerAddress: true,
   windowWidth: 900,  // Ancho por defecto
   windowHeight: 670  // Alto por defecto
 }
@@ -2023,8 +2059,19 @@ app.whenReady().then(() => {
 
   ipcMain.on('ping', () => console.log('pong'))
 
-  ipcMain.handle('get-settings', async () => await getSettings())
-  ipcMain.handle('save-settings', async (_, settings) => await saveSettings(settings))
+  ipcMain.handle('get-settings', async () => {
+    const loaded = await getSettings()
+    cachedShareServerAddress = loaded.shareServerAddress !== false
+    return loaded
+  })
+  ipcMain.handle('save-settings', async (event, settings: AppSettings) => {
+    cachedShareServerAddress = settings.shareServerAddress !== false
+    const result = await saveSettings(settings)
+    if (activeSocialGameSessions.size > 0) {
+      emitLatestSocialGameActivity(event.sender)
+    }
+    return result
+  })
   ipcMain.handle('get-auth-data', async () => await getAuthData())
   ipcMain.handle('get-social-auth-data', async () => await getSocialAuthData())
   ipcMain.handle('save-social-auth-data', async (_, data) => await saveSocialAuthData(data))
@@ -2339,16 +2386,30 @@ app.whenReady().then(() => {
         if (!hasStarted) {
           hasStarted = true;
           sessionStartTime = Date.now();
+          cachedShareServerAddress = currentSettings.shareServerAddress !== false;
           event.sender.send('download-progress', {
             percentage: 100, speed: '', phase: '¡Listo!', isDownloading: false
           });
           activeSocialGameSessions.set(gameSessionId, {
             instanceName: instance.name,
             version: instance.version,
-            loader: instance.loader
+            loader: instance.loader,
+            serverAddress: null
           });
           emitLatestSocialGameActivity(event.sender);
           setDiscordActivity(`Jugando: ${instance.name}`, `Versión: ${instance.version} [${instance.loader}]`, true);
+        }
+
+        const activeSession = activeSocialGameSessions.get(gameSessionId);
+        if (activeSession) {
+          const detectedServer = extractServerAddressFromMinecraftLog(msg);
+          if (detectedServer && activeSession.serverAddress !== detectedServer) {
+            activeSession.serverAddress = detectedServer;
+            emitLatestSocialGameActivity(event.sender);
+          } else if (activeSession.serverAddress && isMinecraftServerDisconnectLog(msg)) {
+            activeSession.serverAddress = null;
+            emitLatestSocialGameActivity(event.sender);
+          }
         }
         console.log(`[MINECRAFT] ${msg}`)
         event.sender.send('minecraft-log', msg)

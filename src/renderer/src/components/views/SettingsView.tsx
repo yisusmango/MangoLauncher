@@ -5,6 +5,7 @@ interface SettingsState {
   javaMaxMemory: string
   theme: string
   autoUpdate: boolean
+  shareServerAddress: boolean
 }
 
 interface SettingsViewProps {
@@ -59,7 +60,8 @@ function SettingsView({
     javaMinMemory: '2',
     javaMaxMemory: '4',
     theme: normalizeThemeValue(currentTheme),
-    autoUpdate: true
+    autoUpdate: true,
+    shareServerAddress: true
   })
 
   useEffect(() => {
@@ -74,7 +76,8 @@ function SettingsView({
         javaMinMemory: savedSettings.javaMinMemory ?? '2',
         javaMaxMemory: savedSettings.javaMaxMemory ?? '4',
         theme: normalizeThemeValue(savedSettings.theme),
-        autoUpdate: savedSettings.autoUpdate ?? true
+        autoUpdate: savedSettings.autoUpdate ?? true,
+        shareServerAddress: savedSettings.shareServerAddress ?? true
       })
     }
 
@@ -123,6 +126,13 @@ function SettingsView({
     void saveAndApplySettings({
       ...settings,
       autoUpdate: !settings.autoUpdate
+    })
+  }
+
+  const handleShareServerToggle = () => {
+    void saveAndApplySettings({
+      ...settings,
+      shareServerAddress: !settings.shareServerAddress
     })
   }
 
@@ -287,6 +297,36 @@ function SettingsView({
                   <span
                     className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
                       settings.autoUpdate ? 'translate-x-8' : 'translate-x-1.5'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-[26px] border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="max-w-xl">
+                  <label className="block text-sm font-semibold text-[var(--app-text)]">
+                    Mostrar servidor de Minecraft a mis amigos
+                  </label>
+                  <p className="mt-1 text-sm text-[var(--app-muted)]">
+                    Comparte automaticamente la IP del servidor multijugador en tu presencia social
+                    para que tus amigos puedan copiarla o unirse.
+                  </p>
+                </div>
+
+                <button
+                  onClick={handleShareServerToggle}
+                  className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all ${
+                    settings.shareServerAddress
+                      ? 'bg-[var(--app-accent)] shadow-[0_10px_26px_var(--app-glow)]'
+                      : 'bg-[var(--app-surface-3)]'
+                  }`}
+                  aria-label="Alternar visibilidad de servidor de Minecraft"
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
+                      settings.shareServerAddress ? 'translate-x-8' : 'translate-x-1.5'
                     }`}
                   />
                 </button>

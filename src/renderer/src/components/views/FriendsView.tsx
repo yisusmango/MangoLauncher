@@ -4,8 +4,11 @@ import { playSocialSound } from '../../utils/socialSounds'
 import type {
   ActivityItem,
   AuthData,
+  ChatMessageEventPayload,
+  DirectMessageItem,
   FriendAcceptedPayload,
   FriendConnectedPayload,
+  FriendInviteItem,
   FriendItem,
   FriendPresence,
   FriendPresencePayload,
@@ -24,18 +27,18 @@ import type {
 import {
   DEFAULT_SOCIAL_AUTH_DATA,
   MIN_OFFLINE_PASSWORD_LENGTH,
-  describePresence,
   emitSocialToast,
   formatActivityElapsed,
   formatRelativeTime,
-  getMinecraftHeadUrl,
   getNoticeStyles,
   getSelectedAccount,
-  getStatusStyles,
   normalizePresence,
   normalizeSocialStats,
   sessionMatchesSelectedAccount
 } from '../../social/utils'
+import { FriendCard } from './social/FriendCard'
+import { FriendChatPanel } from './social/FriendChatPanel'
+import { MinecraftHeadAvatar } from './social/MinecraftHeadAvatar'
 
 interface FriendsViewProps {
   isOpen: boolean
@@ -44,43 +47,13 @@ interface FriendsViewProps {
   onClose: () => void
 }
 
-function MinecraftHeadAvatar({
-  username,
-  size = 'h-11 w-11',
-  textSize = 'text-sm'
-}: {
-  username: string
-  size?: string
-  textSize?: string
-}): React.JSX.Element {
-  const [hasError, setHasError] = useState(false)
-
-  return (
-    <div
-      className={`flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)]`}
-    >
-      {!hasError ? (
-        <img
-          src={getMinecraftHeadUrl(username)}
-          alt={`Avatar de ${username}`}
-          className="h-full w-full object-cover"
-          loading="lazy"
-          onError={() => setHasError(true)}
-        />
-      ) : (
-        <span className={`${textSize} font-semibold text-[var(--app-accent)]`}>
-          {username.slice(0, 2).toUpperCase()}
-        </span>
-      )}
-    </div>
-  )
-}
-
 function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: FriendsViewProps): React.JSX.Element {
   const socketRef = useRef<Socket | null>(null)
   const noticeTimeoutRef = useRef<number | null>(null)
   const latestPresenceContextRef = useRef(presenceContext)
   const onStatsChangeRef = useRef(onStatsChange)
+  const isOpenRef = useRef(isOpen)
+  const activeChatFriendIdRef = useRef<number | null>(null)
 
   const [isReady, setIsReady] = useState(false)
   const [isPremiumConnecting, setIsPremiumConnecting] = useState(false)
@@ -100,9 +73,18 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   const [premiumConnectError, setPremiumConnectError] = useState<string | null>(null)
   const [pendingFriendRemoval, setPendingFriendRemoval] = useState<string | null>(null)
   const [activityNow, setActivityNow] = useState(() => Date.now())
+  const [activeChatFriendId, setActiveChatFriendId] = useState<number | null>(null)
+  const [messagesByFriend, setMessagesByFriend] = useState<Record<number, DirectMessageItem[]>>({})
+  const [unreadByUser, setUnreadByUser] = useState<Record<number, number>>({})
+  const [isChatLoading, setIsChatLoading] = useState(false)
+  const [isChatSending, setIsChatSending] = useState(false)
+  const [incomingInvites, setIncomingInvites] = useState<FriendInviteItem[]>([])
+  const [invitingFriendId, setInvitingFriendId] = useState<number | null>(null)
 
   const session = socialAuth.session
   const sessionToken = session?.token ?? null
+  const sessionUserId = session?.user.id ?? null
+  const sessionUserIdRef = useRef<number | null>(sessionUserId)
   const baseUrl = socialAuth.backendUrl.replace(/\/+$/, '')
   const activeAccount = useMemo(() => getSelectedAccount(launcherAuthData), [launcherAuthData])
   const isOfflineAccount = activeAccount?.type === 'offline'
@@ -111,6 +93,11 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   const socialAccountLabel =
     session?.authType === 'premium' && activeAccount ? activeAccount.username : session?.user.username ?? ''
   const onlineCount = friends.filter((friend) => friend.presence.status !== 'offline').length
+  const activeChatFriend = useMemo(
+    () => (activeChatFriendId === null ? null : friends.find((friend) => friend.id === activeChatFriendId) ?? null),
+    [activeChatFriendId, friends]
+  )
+  const canInviteToServer = Boolean(presenceContext.status === 'in_game' && presenceContext.serverAddress)
 
   useEffect(() => {
     latestPresenceContextRef.current = presenceContext
@@ -119,6 +106,18 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   useEffect(() => {
     onStatsChangeRef.current = onStatsChange
   }, [onStatsChange])
+
+  useEffect(() => {
+    isOpenRef.current = isOpen
+  }, [isOpen])
+
+  useEffect(() => {
+    activeChatFriendIdRef.current = activeChatFriendId
+  }, [activeChatFriendId])
+
+  useEffect(() => {
+    sessionUserIdRef.current = sessionUserId
+  }, [sessionUserId])
 
   const groupedFriends = useMemo(() => {
     const inGame = friends.filter((friend) => friend.presence.status === 'in_game')
@@ -168,6 +167,10 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     setFriends([])
     setIncomingRequests([])
     setOutgoingRequests([])
+    setActiveChatFriendId(null)
+    setMessagesByFriend({})
+    setUnreadByUser({})
+    setIncomingInvites([])
   }
 
   const fetchJson = async <T,>(
@@ -240,6 +243,20 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     setOutgoingRequests(response.outgoing)
   }
 
+  const refreshUnreadCounts = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
+    try {
+      const response = await fetchJson<{ unreadByUser: Record<number, number> }>(
+        '/messages/unread',
+        { method: 'GET' },
+        explicitSession,
+        explicitBaseUrl
+      )
+      setUnreadByUser(response.unreadByUser ?? {})
+    } catch {
+      // Ignore if backend has not been updated yet with /messages/unread
+    }
+  }
+
   const refreshSocialStats = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
     try {
       const response = await fetchJson<SocialStats>(
@@ -294,6 +311,7 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     await Promise.all([
       refreshFriends(activeSession, explicitBaseUrl),
       refreshRequests(activeSession, explicitBaseUrl),
+      refreshUnreadCounts(activeSession, explicitBaseUrl),
       refreshSocialStats(activeSession, explicitBaseUrl)
     ])
   }
@@ -607,8 +625,58 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
 
     socket.on('friend:removed', (payload: FriendRemovedPayload) => {
       setFriends((previous) => previous.filter((friend) => friend.id !== payload.byUserId))
+      if (activeChatFriendIdRef.current === payload.byUserId) {
+        setActiveChatFriendId(null)
+      }
       removeFriendConnectionActivity(payload.byUsername)
       void refreshRequests()
+    })
+
+    socket.on('chat:message', (payload: ChatMessageEventPayload) => {
+      const msg = payload.message
+      const myUserId = sessionUserIdRef.current
+      if (!msg || myUserId === null) return
+
+      const peerId = msg.sender_id === myUserId ? msg.receiver_id : msg.sender_id
+      setMessagesByFriend((previous) => {
+        const existing = previous[peerId] ?? []
+        if (existing.some((item) => item.id === msg.id)) {
+          return previous
+        }
+        return {
+          ...previous,
+          [peerId]: [...existing, msg].slice(-120)
+        }
+      })
+
+      if (msg.sender_id !== myUserId) {
+        const isViewingThisChat = isOpenRef.current && activeChatFriendIdRef.current === msg.sender_id
+        if (isViewingThisChat) {
+          void fetchJson(`/messages/${msg.sender_id}/read`, { method: 'POST' }).catch(() => {})
+        } else {
+          setUnreadByUser((previous) => ({
+            ...previous,
+            [msg.sender_id]: (previous[msg.sender_id] ?? 0) + 1
+          }))
+          void playSocialSound('friendRequestReceived')
+          emitSocialToast({
+            kind: 'chat-message',
+            message: `${payload.senderUsername}: ${msg.content.slice(0, 48)}`,
+            username: payload.senderUsername
+          })
+        }
+      }
+    })
+
+    socket.on('friend:invite', (payload: FriendInviteItem) => {
+      setIncomingInvites((previous) => [payload, ...previous.filter((item) => item.id !== payload.id)].slice(0, 5))
+      void playSocialSound('friendRequestReceived')
+      emitSocialToast({
+        kind: 'friend-invite',
+        message: `${payload.fromUsername} te invito a ${payload.serverAddress}`,
+        username: payload.fromUsername
+      })
+      pushActivity(`${payload.fromUsername} te invito a ${payload.serverAddress}`)
     })
 
     socket.on('stats:update', (payload: SocialStats) => {
@@ -871,6 +939,118 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
     }
   }
 
+  const handleCopyServerIp = (serverAddress: string) => {
+    void navigator.clipboard?.writeText(serverAddress)
+    void playSocialSound('confirmAction')
+    setTimedNotice({
+      kind: 'success',
+      message: `IP copiada al portapapeles: ${serverAddress}`
+    })
+  }
+
+  const handleInviteFriend = async (friend: FriendItem) => {
+    if (!presenceContext.serverAddress) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: 'Entra a un servidor de Minecraft para poder invitar a un amigo.'
+      })
+      return
+    }
+
+    setInvitingFriendId(friend.id)
+    try {
+      await fetchJson<{ ok: boolean }>('/friends/invite', {
+        method: 'POST',
+        body: JSON.stringify({
+          friendId: friend.id,
+          serverAddress: presenceContext.serverAddress,
+          instanceName: presenceContext.currentInstance,
+          mcVersion: presenceContext.mcVersion,
+          loader: presenceContext.loader
+        })
+      })
+
+      void playSocialSound('friendRequestSent')
+      setTimedNotice({
+        kind: 'success',
+        message: `Invitacion enviada a ${friend.username}.`
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo enviar la invitacion.'
+      })
+    } finally {
+      setInvitingFriendId(null)
+    }
+  }
+
+  const dismissInvite = (inviteId: string) => {
+    setIncomingInvites((previous) => previous.filter((item) => item.id !== inviteId))
+  }
+
+  const openFriendChat = async (friend: FriendItem) => {
+    setActiveChatFriendId(friend.id)
+    setUnreadByUser((previous) => {
+      if (!previous[friend.id]) return previous
+      const next = { ...previous }
+      delete next[friend.id]
+      return next
+    })
+
+    setIsChatLoading(true)
+    try {
+      const response = await fetchJson<{ messages: DirectMessageItem[] }>(`/messages/${friend.id}`, {
+        method: 'GET'
+      })
+      setMessagesByFriend((previous) => ({
+        ...previous,
+        [friend.id]: response.messages
+      }))
+      void fetchJson(`/messages/${friend.id}/read`, { method: 'POST' }).catch(() => {})
+    } catch (error) {
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudieron cargar los mensajes.'
+      })
+    } finally {
+      setIsChatLoading(false)
+    }
+  }
+
+  const handleSendChatMessage = async (content: string) => {
+    if (!activeChatFriend) return
+
+    setIsChatSending(true)
+    try {
+      const response = await fetchJson<{ message: DirectMessageItem }>(`/messages/${activeChatFriend.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ content })
+      })
+
+      setMessagesByFriend((previous) => {
+        const existing = previous[activeChatFriend.id] ?? []
+        if (existing.some((item) => item.id === response.message.id)) {
+          return previous
+        }
+        return {
+          ...previous,
+          [activeChatFriend.id]: [...existing, response.message].slice(-120)
+        }
+      })
+    } catch (error) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'No se pudo enviar el mensaje.'
+      })
+    } finally {
+      setIsChatSending(false)
+    }
+  }
+
   const renderFriendList = (items: FriendItem[], label: string) => {
     if (items.length === 0) return null
 
@@ -886,47 +1066,19 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         </div>
 
         <div className="space-y-2">
-          {items.map((friend) => {
-            const summary = describePresence(friend.presence)
-
-            return (
-              <div
-                key={friend.id}
-                className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-3 transition-all hover:border-[color:var(--app-accent)]"
-              >
-                <div className="flex items-start gap-3">
-                  <MinecraftHeadAvatar username={friend.username} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-[var(--app-text)]">
-                          {friend.username}
-                        </p>
-                        <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] ${getStatusStyles(friend.presence.status)}`}
-                        >
-                          {summary.badge}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setPendingFriendRemoval(friend.username)}
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-red-300/20 bg-red-400/10 text-xs font-semibold text-red-200 transition-all hover:brightness-110"
-                        aria-label={`Eliminar a ${friend.username}`}
-                        title={`Eliminar a ${friend.username}`}
-                      >
-                        ×
-                      </button>
-                    </div>
-                    <p className="mt-1 text-xs font-medium text-[var(--app-text)]">{summary.subtitle}</p>
-                    <p className="mt-1 line-clamp-2 text-xs leading-5 text-[var(--app-muted)]">
-                      {summary.detail}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
+          {items.map((friend) => (
+            <FriendCard
+              key={friend.id}
+              friend={friend}
+              unreadCount={unreadByUser[friend.id] ?? 0}
+              canInvite={canInviteToServer}
+              isInviting={invitingFriendId === friend.id}
+              onOpenChat={(target) => void openFriendChat(target)}
+              onCopyServerIp={handleCopyServerIp}
+              onInviteFriend={(target) => void handleInviteFriend(target)}
+              onRequestRemove={setPendingFriendRemoval}
+            />
+          ))}
         </div>
       </section>
     )
@@ -1150,8 +1302,76 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
             renderPremiumBridgeCard()
           ) : isOfflineAccount && !canUseSocialFeatures ? (
             renderOfflineAuthCard()
+          ) : activeChatFriend && session ? (
+            <FriendChatPanel
+              friend={activeChatFriend}
+              currentUserId={session.user.id}
+              messages={messagesByFriend[activeChatFriend.id] ?? []}
+              isLoading={isChatLoading}
+              isSending={isChatSending}
+              onBack={() => setActiveChatFriendId(null)}
+              onSendMessage={handleSendChatMessage}
+            />
           ) : (
             <div className="space-y-5">
+              {incomingInvites.length > 0 && (
+                <section className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-sky-300">
+                      Invitaciones de servidor
+                    </h3>
+                    <span className="rounded-full border border-sky-300/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+                      {incomingInvites.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {incomingInvites.map((invite) => {
+                      const versionLine = [invite.mcVersion, invite.loader].filter(Boolean).join(' ')
+                      return (
+                        <div
+                          key={invite.id}
+                          className="rounded-2xl border border-sky-300/25 bg-sky-400/10 px-3 py-3"
+                        >
+                          <div className="flex items-start gap-3">
+                            <MinecraftHeadAvatar username={invite.fromUsername} size="h-10 w-10" textSize="text-xs" />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-[var(--app-text)]">
+                                {invite.fromUsername} te invito
+                              </p>
+                              <p className="mt-0.5 truncate text-xs font-medium text-sky-100">
+                                {invite.serverAddress}
+                              </p>
+                              {(versionLine || invite.instanceName) && (
+                                <p className="mt-0.5 truncate text-[11px] text-[var(--app-muted)]">
+                                  {[versionLine, invite.instanceName].filter(Boolean).join(' · ')}
+                                </p>
+                              )}
+                              <div className="mt-2.5 flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyServerIp(invite.serverAddress)}
+                                  className="rounded-xl border border-emerald-300/25 bg-emerald-400/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-100 transition-all hover:brightness-110"
+                                >
+                                  Copiar IP
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => dismissInvite(invite.id)}
+                                  className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-1.5 text-[11px] font-semibold text-[var(--app-muted)] transition-all hover:text-[var(--app-text)]"
+                                >
+                                  Descartar
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )}
+
               <section className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
                 <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
                   Agregar amigo
