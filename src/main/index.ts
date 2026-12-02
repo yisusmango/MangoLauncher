@@ -3283,6 +3283,274 @@ app.whenReady().then(() => {
     void shell.openPath(targetPath)
   })
 
+  // --- GESTOR DE SKINS 3D ---
+  interface SavedSkinRecord {
+    id: string
+    name: string
+    variant: 'classic' | 'slim'
+    fileName: string
+    createdAt: number
+  }
+
+  const skinsDir = path.join(app.getPath('userData'), 'skins')
+  const skinsMetaFile = path.join(skinsDir, 'skins.json')
+
+  const readSavedSkinsMeta = async (): Promise<SavedSkinRecord[]> => {
+    try {
+      if (!fsSync.existsSync(skinsMetaFile)) return []
+      const raw = await fs.readFile(skinsMetaFile, 'utf-8')
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+
+  const writeSavedSkinsMeta = async (records: SavedSkinRecord[]): Promise<void> => {
+    await fs.mkdir(skinsDir, { recursive: true })
+    await fs.writeFile(skinsMetaFile, JSON.stringify(records, null, 2), 'utf-8')
+  }
+
+  const hydrateSavedSkins = async (records: SavedSkinRecord[]) => {
+    const hydrated: Array<{
+      id: string
+      name: string
+      variant: 'classic' | 'slim'
+      dataUrl: string
+      createdAt: number
+    }> = []
+
+    for (const rec of records) {
+      const pngPath = path.join(skinsDir, path.basename(rec.fileName))
+      if (!fsSync.existsSync(pngPath)) continue
+      try {
+        const buf = await fs.readFile(pngPath)
+        hydrated.push({
+          id: rec.id,
+          name: rec.name,
+          variant: rec.variant === 'slim' ? 'slim' : 'classic',
+          dataUrl: `data:image/png;base64,${buf.toString('base64')}`,
+          createdAt: rec.createdAt
+        })
+      } catch {
+        // Ignore unreadable skin file
+      }
+    }
+    return hydrated
+  }
+
+  ipcMain.handle('get-saved-skins', async () => {
+    const records = await readSavedSkinsMeta()
+    return await hydrateSavedSkins(records)
+  })
+
+  ipcMain.handle('import-skin-file', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const dialogResult = await dialog.showOpenDialog(win ?? undefined!, {
+      title: 'Seleccionar Skin de Minecraft (.png)',
+      properties: ['openFile'],
+      filters: [{ name: 'Skin PNG', extensions: ['png'] }]
+    })
+
+    if (dialogResult.canceled || dialogResult.filePaths.length === 0) {
+      return { canceled: true }
+    }
+
+    const sourcePath = dialogResult.filePaths[0]
+    const buffer = await fs.readFile(sourcePath)
+    if (buffer.byteLength < 64 || buffer.byteLength > 1024 * 1024) {
+      throw new Error('El archivo PNG debe pesar menos de 1 MB.')
+    }
+    // Verificar firma PNG (89 50 4E 47)
+    if (buffer[0] !== 0x89 || buffer[1] !== 0x50 || buffer[2] !== 0x4e || buffer[3] !== 0x47) {
+      throw new Error('El archivo seleccionado no es un PNG valido.')
+    }
+
+    await fs.mkdir(skinsDir, { recursive: true })
+    const id = `skin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const fileName = `${id}.png`
+    await fs.writeFile(path.join(skinsDir, fileName), buffer)
+
+    const baseName = path.basename(sourcePath, path.extname(sourcePath)).slice(0, 40) || 'Mi Skin'
+    const records = await readSavedSkinsMeta()
+    const nextRecord: SavedSkinRecord = {
+      id,
+      name: baseName,
+      variant: 'classic',
+      fileName,
+      createdAt: Date.now()
+    }
+    const updated = [nextRecord, ...records]
+    await writeSavedSkinsMeta(updated)
+
+    return {
+      canceled: false,
+      skinId: id,
+      skins: await hydrateSavedSkins(updated)
+    }
+  })
+
+  ipcMain.handle('import-skin-by-username', async (_, rawUsername: string) => {
+    const username = typeof rawUsername === 'string' ? rawUsername.trim() : ''
+    if (!/^[a-zA-Z0-9_]{3,16}$/.test(username)) {
+      throw new Error('Ingresa un username de Minecraft valido (3 a 16 caracteres).')
+    }
+
+    const res = await fetch(`https://mc-heads.net/skin/${encodeURIComponent(username)}`)
+    if (!res.ok) {
+      throw new Error(`No se pudo descargar la skin de ${username} (${res.status}).`)
+    }
+
+    const buffer = Buffer.from(await res.arrayBuffer())
+    if (buffer.byteLength < 64 || buffer[0] !== 0x89 || buffer[1] !== 0x50) {
+      throw new Error(`No se encontro una skin PNG valida para ${username}.`)
+    }
+
+    await fs.mkdir(skinsDir, { recursive: true })
+    const id = `skin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const fileName = `${id}.png`
+    await fs.writeFile(path.join(skinsDir, fileName), buffer)
+
+    const records = await readSavedSkinsMeta()
+    const nextRecord: SavedSkinRecord = {
+      id,
+      name: username,
+      variant: 'classic',
+      fileName,
+      createdAt: Date.now()
+    }
+    const updated = [nextRecord, ...records]
+    await writeSavedSkinsMeta(updated)
+
+    return {
+      skinId: id,
+      skins: await hydrateSavedSkins(updated)
+    }
+  })
+
+  ipcMain.handle('update-skin-variant', async (_, skinId: string, variant: 'classic' | 'slim') => {
+    const records = await readSavedSkinsMeta()
+    const updated = records.map((rec) =>
+      rec.id === skinId ? { ...rec, variant: variant === 'slim' ? ('slim' as const) : ('classic' as const) } : rec
+    )
+    await writeSavedSkinsMeta(updated)
+    return await hydrateSavedSkins(updated)
+  })
+
+  ipcMain.handle('delete-saved-skin', async (_, skinId: string) => {
+    const records = await readSavedSkinsMeta()
+    const target = records.find((rec) => rec.id === skinId)
+    const updated = records.filter((rec) => rec.id !== skinId)
+    await writeSavedSkinsMeta(updated)
+    if (target) {
+      await fs.unlink(path.join(skinsDir, path.basename(target.fileName))).catch(() => undefined)
+    }
+    return await hydrateSavedSkins(updated)
+  })
+
+  ipcMain.handle('get-active-minecraft-skin', async () => {
+    const authData = await getAuthData()
+    const refreshed = await refreshSelectedMicrosoftAccount(authData)
+    if (refreshed.changed) {
+      await saveAuthData(refreshed.data)
+    }
+    const account = refreshed.data.accounts.find((a) => a.uuid === refreshed.data.selectedId)
+    if (!account) {
+      return { hasAccount: false, isMicrosoft: false, username: null, skinUrl: null, variant: 'classic' as const }
+    }
+
+    if (account.type === 'microsoft' && account.access_token) {
+      try {
+        const profileRes = await fetch('https://api.minecraftservices.com/minecraft/profile', {
+          headers: { Authorization: `Bearer ${account.access_token}` }
+        })
+        if (profileRes.ok) {
+          const profile = (await profileRes.json()) as {
+            skins?: Array<{ state?: string; url?: string; variant?: string }>
+          }
+          const activeSkin = profile.skins?.find((s) => s.state === 'ACTIVE') || profile.skins?.[0]
+          if (activeSkin?.url) {
+            return {
+              hasAccount: true,
+              isMicrosoft: true,
+              username: account.username,
+              skinUrl: activeSkin.url,
+              variant: activeSkin.variant?.toLowerCase() === 'slim' ? ('slim' as const) : ('classic' as const)
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[Skins] Error consultando perfil de Mojang:', err)
+      }
+    }
+
+    return {
+      hasAccount: true,
+      isMicrosoft: account.type === 'microsoft',
+      username: account.username,
+      skinUrl: `https://mc-heads.net/skin/${encodeURIComponent(account.username)}`,
+      variant: 'classic' as const
+    }
+  })
+
+  ipcMain.handle('apply-minecraft-skin', async (_, skinId: string, overrideVariant?: 'classic' | 'slim') => {
+    try {
+      const authData = await getAuthData()
+      const refreshed = await refreshSelectedMicrosoftAccount(authData)
+      if (refreshed.changed) {
+        await saveAuthData(refreshed.data)
+      }
+
+      const account = refreshed.data.accounts.find((a) => a.uuid === refreshed.data.selectedId)
+      if (!account || account.type !== 'microsoft' || !account.access_token) {
+        return {
+          success: false,
+          message: 'Necesitas tener una cuenta Microsoft (premium) activa para cambiar tu skin oficial.'
+        }
+      }
+
+      const records = await readSavedSkinsMeta()
+      const target = records.find((rec) => rec.id === skinId)
+      if (!target) {
+        return { success: false, message: 'No se encontro la skin seleccionada.' }
+      }
+
+      const pngPath = path.join(skinsDir, path.basename(target.fileName))
+      const buffer = await fs.readFile(pngPath)
+      const variant = overrideVariant || target.variant || 'classic'
+
+      const form = new FormData()
+      form.append('variant', variant)
+      form.append('file', new Blob([new Uint8Array(buffer)], { type: 'image/png' }), 'skin.png')
+
+      const response = await fetch('https://api.minecraftservices.com/minecraft/profile/skins', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${account.access_token}`
+        },
+        body: form
+      })
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => '')
+        return {
+          success: false,
+          message: `Mojang rechazo el cambio de skin (${response.status}). ${text.slice(0, 120)}`
+        }
+      }
+
+      return {
+        success: true,
+        message: `Skin "${target.name}" aplicada a tu cuenta ${account.username}.`
+      }
+    } catch (error: any) {
+      return {
+        success: false,
+        message: error?.message || 'Error al aplicar la skin en Minecraft.'
+      }
+    }
+  })
+
   ipcMain.on('open-screenshots-folder', (_, instanceId: string) => {
     let targetPath: string;
 
