@@ -10,6 +10,20 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.3.0',
+    date: '1 de Diciembre, 2026',
+    title: 'Chat Directo, Servidores en Vivo e Invitaciones',
+    type: 'minor',
+    changes: [
+      'Chat directo 1 a 1 integrado en el panel de Amigos con indicador de escribiendo, historial y checks de Visto (✓ / ✓✓) con privacidad reciproca estilo WhatsApp configurable en Ajustes.',
+      'Deteccion automatica del servidor multijugador de Minecraft en el que estas jugando (con toggle de privacidad en Ajustes), boton Copiar IP y boton para lanzar una instancia compatible en 1 clic.',
+      'Sistema de invitaciones de servidor en tiempo real para invitar amigos conectados a tu partida.',
+      'Nuevos modos de presencia: Disponible, No molestar (silencia toasts y sonidos) e Invisible, ademas de nota de estado personalizada.',
+      'Badge de notificaciones en la barra lateral sobre el boton de Amigos para ver mensajes sin leer, solicitudes e invitaciones pendientes.',
+      'Tarjeta de perfil rapido al tocar a un amigo (skin de cuerpo completo, tipo Premium/Offline, fecha de amistad) y sistema completo de bloqueo/desbloqueo de usuarios.'
+    ]
+  },
+  {
     version: 'v1.2.4',
     date: '1 de Diciembre, 2026',
     title: 'Presencia Social en Tiempo Real y Estabilidad',

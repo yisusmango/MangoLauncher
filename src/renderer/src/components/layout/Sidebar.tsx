@@ -13,6 +13,7 @@ interface SidebarProps {
   onToggleConsole: () => void 
   isConsoleOpen: boolean
   isFriendsOpen: boolean
+  socialBadgeCount?: number
 }
 
 interface UserAccount {
@@ -73,7 +74,7 @@ function formatPlaytimeDetailed(totalSeconds: number): string {
   return parts.join(' ')
 }
 
-function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFriendsOpen }: SidebarProps): React.JSX.Element {
+function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFriendsOpen, socialBadgeCount = 0 }: SidebarProps): React.JSX.Element {
   const [authData, setAuthData] = useState<AuthData>({ selectedId: null, accounts: [] })
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
@@ -213,6 +214,11 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFri
           }`}
         >
           <span className="text-xl">{item.icon}</span>
+          {item.id === 'friends' && socialBadgeCount > 0 && (
+            <span className="absolute -right-1 -top-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-[0_0_12px_rgba(244,63,94,0.65)]">
+              {socialBadgeCount > 99 ? '99+' : socialBadgeCount}
+            </span>
+          )}
           <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
             {item.label}
           </span>

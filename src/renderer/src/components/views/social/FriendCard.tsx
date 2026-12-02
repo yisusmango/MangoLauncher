@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FriendItem } from '../../../social/types'
+import type { FriendItem, LauncherInstanceSummary } from '../../../social/types'
 import { describePresence, getStatusStyles } from '../../../social/utils'
 import { MinecraftHeadAvatar } from './MinecraftHeadAvatar'
 
@@ -8,8 +8,11 @@ interface FriendCardProps {
   unreadCount: number
   canInvite: boolean
   isInviting: boolean
+  compatibleInstance: LauncherInstanceSummary | null
+  onOpenProfile: (friend: FriendItem) => void
   onOpenChat: (friend: FriendItem) => void
   onCopyServerIp: (serverAddress: string) => void
+  onLaunchCompatibleInstance: (instance: LauncherInstanceSummary, serverAddress: string) => void
   onInviteFriend: (friend: FriendItem) => void
   onRequestRemove: (username: string) => void
 }
@@ -19,8 +22,11 @@ export function FriendCard({
   unreadCount,
   canInvite,
   isInviting,
+  compatibleInstance,
+  onOpenProfile,
   onOpenChat,
   onCopyServerIp,
+  onLaunchCompatibleInstance,
   onInviteFriend,
   onRequestRemove
 }: FriendCardProps): React.JSX.Element {
@@ -38,13 +44,28 @@ export function FriendCard({
   return (
     <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-3 transition-all hover:border-[color:var(--app-accent)]">
       <div className="flex items-start gap-3">
-        <MinecraftHeadAvatar username={friend.username} />
+        <button
+          type="button"
+          onClick={() => onOpenProfile(friend)}
+          className="shrink-0 rounded-2xl transition-transform hover:scale-[1.03]"
+          title={`Ver perfil de ${friend.username}`}
+        >
+          <MinecraftHeadAvatar username={friend.username} />
+        </button>
+
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <p className="truncate text-sm font-semibold text-[var(--app-text)]">{friend.username}</p>
+              <button
+                type="button"
+                onClick={() => onOpenProfile(friend)}
+                className="truncate text-left text-sm font-semibold text-[var(--app-text)] transition-colors hover:text-[var(--app-accent)]"
+                title={`Ver perfil de ${friend.username}`}
+              >
+                {friend.username}
+              </button>
               <span
-                className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] ${getStatusStyles(friend.presence.status)}`}
+                className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] ${getStatusStyles(friend.presence.status, friend.presence.presence_mode)}`}
               >
                 {summary.badge}
               </span>
@@ -63,15 +84,26 @@ export function FriendCard({
           <p className="mt-1 line-clamp-2 text-xs leading-5 text-[var(--app-muted)]">{summary.detail}</p>
 
           {serverAddress && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1.5">
-              <span className="truncate text-[11px] font-medium text-emerald-100">{serverAddress}</span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="shrink-0 rounded-lg border border-emerald-200/30 bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition-all hover:brightness-110"
-              >
-                {justCopied ? 'Copiada' : 'Copiar IP'}
-              </button>
+            <div className="mt-2 space-y-1.5 rounded-xl border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[11px] font-medium text-emerald-100">{serverAddress}</span>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="shrink-0 rounded-lg border border-emerald-200/30 bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition-all hover:brightness-110"
+                >
+                  {justCopied ? 'Copiada' : 'Copiar IP'}
+                </button>
+              </div>
+              {compatibleInstance && (
+                <button
+                  type="button"
+                  onClick={() => onLaunchCompatibleInstance(compatibleInstance, serverAddress)}
+                  className="w-full rounded-lg border border-emerald-200/30 bg-emerald-500/25 px-2.5 py-1 text-[10px] font-semibold text-emerald-50 transition-all hover:brightness-110"
+                >
+                  Lanzar {compatibleInstance.name} y copiar IP
+                </button>
+              )}
             </div>
           )}
 

@@ -6,6 +6,7 @@ interface SettingsState {
   theme: string
   autoUpdate: boolean
   shareServerAddress: boolean
+  readReceiptsEnabled: boolean
 }
 
 interface SettingsViewProps {
@@ -61,7 +62,8 @@ function SettingsView({
     javaMaxMemory: '4',
     theme: normalizeThemeValue(currentTheme),
     autoUpdate: true,
-    shareServerAddress: true
+    shareServerAddress: true,
+    readReceiptsEnabled: true
   })
 
   useEffect(() => {
@@ -77,7 +79,8 @@ function SettingsView({
         javaMaxMemory: savedSettings.javaMaxMemory ?? '4',
         theme: normalizeThemeValue(savedSettings.theme),
         autoUpdate: savedSettings.autoUpdate ?? true,
-        shareServerAddress: savedSettings.shareServerAddress ?? true
+        shareServerAddress: savedSettings.shareServerAddress ?? true,
+        readReceiptsEnabled: savedSettings.readReceiptsEnabled ?? true
       })
     }
 
@@ -134,6 +137,19 @@ function SettingsView({
       ...settings,
       shareServerAddress: !settings.shareServerAddress
     })
+  }
+
+  const handleReadReceiptsToggle = () => {
+    const nextValue = !settings.readReceiptsEnabled
+    void saveAndApplySettings({
+      ...settings,
+      readReceiptsEnabled: nextValue
+    })
+    window.dispatchEvent(
+      new CustomEvent('mango-social-preferences-changed', {
+        detail: { readReceiptsEnabled: nextValue }
+      })
+    )
   }
 
   const handleThemeSelectChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -327,6 +343,36 @@ function SettingsView({
                   <span
                     className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
                       settings.shareServerAddress ? 'translate-x-8' : 'translate-x-1.5'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-[26px] border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="max-w-xl">
+                  <label className="block text-sm font-semibold text-[var(--app-text)]">
+                    Confirmaciones de lectura (Visto)
+                  </label>
+                  <p className="mt-1 text-sm text-[var(--app-muted)]">
+                    Si lo desactivas, tus amigos no veran cuando lees sus mensajes y tu tampoco
+                    veras si leyeron los tuyos.
+                  </p>
+                </div>
+
+                <button
+                  onClick={handleReadReceiptsToggle}
+                  className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all ${
+                    settings.readReceiptsEnabled
+                      ? 'bg-[var(--app-accent)] shadow-[0_10px_26px_var(--app-glow)]'
+                      : 'bg-[var(--app-surface-3)]'
+                  }`}
+                  aria-label="Alternar confirmaciones de lectura"
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
+                      settings.readReceiptsEnabled ? 'translate-x-8' : 'translate-x-1.5'
                     }`}
                   />
                 </button>

@@ -198,6 +198,7 @@ interface AppSettings {
   theme: string
   autoUpdate: boolean
   shareServerAddress?: boolean
+  readReceiptsEnabled?: boolean
   windowWidth?: number
   windowHeight?: number
 }
@@ -480,6 +481,7 @@ const defaultSettings: AppSettings = {
   theme: 'dark',
   autoUpdate: true,
   shareServerAddress: true,
+  readReceiptsEnabled: true,
   windowWidth: 900,  // Ancho por defecto
   windowHeight: 670  // Alto por defecto
 }
