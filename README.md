@@ -1,99 +1,95 @@
-# Mango Launcher
+# Mango Launcher 🥭
 
-![Version](https://img.shields.io/badge/version-1.2.3-blue.svg)
+![Version](https://img.shields.io/badge/version-1.5.0-orange.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Electron](https://img.shields.io/badge/Electron-191970?style=flat&logo=Electron&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=flat&logo=typescript&logoColor=white)
+![Web](https://img.shields.io/badge/web-mangolauncher.me-ff8c2b.svg)
 
-**Mango Launcher** es un launcher de Minecraft para Windows construido con Electron, React y TypeScript. La meta es simple: abrir Minecraft de forma confiable, administrar instancias sin pelearse con carpetas raras, instalar mods con menos friccion y darle al launcher una capa social propia para jugar con amigos.
+**Mango Launcher** es un launcher moderno y técnico de Minecraft para Windows construido con Electron, React y TypeScript. La meta es simple: abrir Minecraft de forma confiable, administrar instancias sin pelearse con carpetas, instalar mods/shaders/packs sin fricción y jugar con amigos (incluso convirtiendo mundos Singleplayer en Multiplayer) desde una capa social integrada.
 
-La version `1.2.3` estabiliza el indicador global de usuarios online con heartbeats autenticados, manteniendo el pulido de seguridad social introducido en la rama 1.2.x.
-
----
-
-## Caracteristicas Principales
-
-- **📦 Instancias aisladas:** crea perfiles separados de Minecraft, cada uno con su propia carpeta, mods, mundos, configuracion, version y tiempo jugado.
-- **🔐 Cuentas Microsoft y modo Offline:** administra varias cuentas, cambia de usuario dentro del launcher y usa perfiles offline cuando haga falta.
-- **🤝 Sistema Social Mango:** panel lateral estilo lista de amigos con solicitudes, presencia en vivo, feed social, Minecraft heads, notificaciones toast y sonidos dedicados.
-- **🛡️ Identidad social segura:** las cuentas Premium se vinculan con la cuenta de Minecraft seleccionada; las cuentas Offline quedan limitadas a un perfil social por instalacion para reducir duplicados.
-- **🧩 Gestor de Mods con Modrinth:** busca, revisa e instala mods compatibles desde una ventana moderna, con deteccion de mods ya instalados y acciones locales para administrar `.jar`.
-- **🎒 Modpacks desde Modrinth:** busca modpacks, revisa versiones disponibles e instala packs como nuevas instancias con icono y metadatos.
-- **🔧 Soporte para modloaders:** Fabric y Forge estan integrados en el flujo de creacion/arranque. NeoForge y Quilt tienen busqueda/listado de versiones, con instalacion completa marcada como objetivo pendiente.
-- **🔥 Forge moderno mas estable:** incluye ajustes para versiones recientes de Forge, reintento automatico cuando Forge termina de preparar el cliente parcheado y mejoras en assets.
-- **⚡ Descargas mas claras:** los assets ya no se muestran solo como hashes; el launcher intenta resolver nombres reales de texturas, sonidos y archivos del juego durante la descarga.
-- **📸 Galeria de Capturas:** visualiza screenshots de tus instancias, abre carpetas y elimina capturas desde el launcher.
-- **🎨 Iconos personalizados de instancia:** elige presets estilo Minecraft o sube tu propia imagen para que cada instancia tenga identidad visual.
-- **🌗 Temas visuales:** Oscuro, Claro, Mango y Auto, aplicados tambien a ventanas secundarias como gestor de mods y creacion de instancia.
-- **🖥️ Mango Terminal:** consola integrada para ver logs en tiempo real, detectar errores de mods y seguir el arranque de Minecraft.
-- **🎮 Discord Rich Presence:** muestra estados dinamicos al navegar por el launcher o jugar una instancia.
-- **🔔 SFX y toasts:** sonidos para acciones sociales y notificaciones finas dentro de la interfaz.
-- **🚀 Auto-update:** integracion con GitHub Releases para publicar builds y permitir actualizaciones del launcher.
+Sitio oficial: **[mangolauncher.me](https://mangolauncher.me)**
 
 ---
 
-## Sistema Social
+## Novedades de la versión `1.5.0`
 
-Mango incluye un cliente social integrado en el launcher. Permite:
+- **👕 Gestor de Skins 3D integrado:** previsualiza tu skin en 3D con `skinview3d` (rotación 360°, animaciones de caminar/correr/quieto y modelo Steve/Alex), guarda tu biblioteca local de skins favoritas (auto-guardando la actual), importa archivos `.png` o descarga la skin de cualquier username y aplícala a tu cuenta Microsoft en 1 clic sin entrar a `minecraft.net`.
+- **✨ Shaders y Resource Packs desde Modrinth:** pestañas dedicadas de **Mods | Shaders | Resource Packs** en cada instancia, con instalación automática de **Iris** (Fabric/Quilt/NeoForge) u **Oculus** (Forge) cuando instalas un shader y aún no tienes motor compatible.
+- **📥 Importar `.mrpack` (Modrinth / Prism):** arrastra y suelta un archivo `.mrpack` sobre tus Instancias (o usa el botón **Importar .mrpack**) para crear la instancia automáticamente con su versión, loader, mods y archivos de configuración.
+- **👥 Parties / Chat Grupal:** crea grupos de hasta 8 amigos, chatea en tiempo real y usa **Invitar a toda la party** para mandar invitación a todo el grupo (servidor público o mundo LAN P2P) en 1 clic.
+- **📦 Compartir Instancias / Modpacks por Chat (1 clic):** envía tu instancia desde el chat 1-a-1 o de party; tus amigos verán una tarjeta con **Instalar instancia (1 clic)** para bajar exactamente la misma versión, loader y mods de Modrinth.
+- **📸 Enviar capturas de Galería al Chat:** comparte tus screenshots `F2` directo desde la Galería hacia cualquier amigo o party con vista ampliada al hacer clic.
 
-- 🧑‍🤝‍🧑 Agregar amigos por username social.
-- ✅ Aceptar, denegar o cancelar solicitudes.
-- ❌ Eliminar amigos con confirmacion dentro de la UI.
-- 🟢 Ver si un amigo esta online, idle o jugando.
-- 🕹️ Mostrar la version/modloader cuando un amigo esta en partida.
-- 🔔 Recibir toast cuando un amigo se conecta o cuando aceptan tu solicitud.
-- 📰 Mantener un feed social limpio con eventos recientes.
+---
 
-El backend social se despliega por separado. Este repositorio contiene el cliente del launcher y se conecta al servicio configurado para Mango Social.
+## Características Principales
+
+- **📦 Instancias aisladas:** perfiles separados de Minecraft con su propia carpeta, mods, shaders, resource packs, mundos, configuración, versión y contador de tiempo jugado.
+- **🌍 Mango World Share (Singleplayer → Multiplayer gratis):**
+  - **Modo P2P directo (WebRTC):** abre tu mundo Singleplayer en LAN, invita a tus amigos desde el panel Social y conéctense PC a PC sin abrir puertos ni instalar mods (funciona incluso en **Vanilla**).
+  - **Soporte integrado para `e4mc`:** detección automática de dominios `*.e4mc.link` e instalación en 1 clic para amigos con NAT estricto.
+- **🤝 Sistema Social completo:**
+  - Lista de amigos, solicitudes, perfiles, bloqueo de usuarios y detección automática del servidor o mundo en el que estás jugando (con toggle de privacidad).
+  - **Chat 1-a-1 y Parties grupales** en tiempo real con indicador de *"escribiendo..."*, checks de visto recíprocos estilo WhatsApp (`✓` / `✓✓` configurables por privacidad), envío de capturas e instancias compartidas.
+  - Modos de presencia (**Disponible**, **No molestar**, **Invisible**) y nota de estado personalizada.
+  - Invitaciones a partida con botón de **lanzar instancia compatible en 1 clic**.
+- **👕 Gestor de Skins 3D:** visor interactivo, biblioteca local y subida directa a la API oficial de Mojang.
+- **🧩 Contenido con Modrinth:** buscador e instalador de **Mods** (con dependencias recursivas), **Shaders**, **Resource Packs** y **Modpacks**, además de importador local `.mrpack`.
+- **🔐 Cuentas Microsoft y modo Offline:** administra múltiples cuentas y cambia de perfil dentro del launcher.
+- **📸 Galería de Capturas:** explora, comparte en el chat, abre la carpeta o elimina screenshots de cada instancia.
+- **🌗 Temas visuales:** Oscuro, Claro, Mango y Auto en la ventana principal y ventanas secundarias.
+- **🖥️ Mango Terminal:** consola integrada para ver logs en tiempo real y detectar errores de mods.
+- **🎮 Discord Rich Presence:** estados dinámicos al navegar por el launcher o jugar una instancia.
+- **🚀 Auto-update:** actualizaciones automáticas conectadas a GitHub Releases.
 
 ---
 
 ## Estado de Modloaders
 
-- 🟩 **Vanilla:** estable.
-- 🧵 **Fabric:** estable para creacion y arranque.
-- 🔥 **Forge:** integrado, con mejoras especiales para Forge moderno.
-- 🧪 **NeoForge:** consulta/listado disponible; instalacion completa pendiente.
-- 🧶 **Quilt:** consulta/listado disponible; instalacion completa pendiente.
+- 🟩 **Vanilla:** estable (con soporte de Resource Packs y Mango World Share P2P).
+- 🧵 **Fabric:** estable para creación, arranque, mods, shaders (`Iris`) y `e4mc`.
+- 🔥 **Forge:** integrado, con mejoras para Forge moderno, shaders (`Oculus`) y `e4mc`.
+- 🧪 **NeoForge:** búsqueda/listado disponible; instalación completa en progreso.
+- 🧶 **Quilt:** búsqueda/listado disponible; instalación completa en progreso.
 
 ---
 
 ## Roadmap
 
-El launcher ya tiene una base bastante fuerte. Los siguientes objetivos apuntan a pulirlo como producto y hacerlo mas util para grupos de amigos:
-
-- [x] 🖥️ Consola de logs en tiempo real.
-- [x] 🎮 Discord Rich Presence.
+### Completado
+- [x] 🖥️ Consola de logs en tiempo real y Discord Rich Presence.
 - [x] 🔐 Soporte de cuentas Microsoft y Offline.
-- [x] 📦 Instancias aisladas con playtime.
-- [x] ⚡ Descarga optimizada de Minecraft, librerias y assets.
-- [x] 🧩 Gestor de mods con Modrinth.
-- [x] 🎒 Instalacion de modpacks desde Modrinth.
-- [x] 🤝 Sistema social con amigos, solicitudes y presencia en vivo.
-- [x] 🔔 Toasts sociales con sonidos.
-- [x] 🌗 Temas Oscuro, Claro, Mango y Auto.
-- [x] 🎨 Iconos personalizados para instancias.
-- [ ] 🌐 Publicar Mango Social en un entorno 24/7 mas solido.
-- [ ] 🧪 Completar instalacion real de NeoForge y Quilt.
-- [ ] ✉️ Invitar amigos a una instancia o servidor desde el panel social.
-- [ ] 🛰️ Detectar servidor/mundo actual y mostrarlo en la presencia social.
-- [ ] 👥 Sistema de grupos o salas para comunidades pequenas.
-- [ ] 🔁 Sincronizacion de modpacks compartidos para grupos.
-- [ ] 🔊 Ajustes de sonido/notificaciones por usuario.
-- [ ] 🩺 Mejor diagnostico automatico de crasheos y mods incompatibles.
-- [ ] 📤 Exportar/importar instancias completas.
+- [x] 📦 Instancias aisladas con playtime, iconos personalizados y temas visuales.
+- [x] 🧩 Gestor de Mods, Shaders (con auto-Iris/Oculus), Resource Packs y Modpacks con Modrinth.
+- [x] 📥 Importador local de archivos `.mrpack` con drag-and-drop.
+- [x] 🤝 Sistema Social completo: amigos, chat 1-a-1, vistos recíprocos, typing, DND/Invisible, bloqueos y perfiles.
+- [x] 🛰️ Detección automática de servidor/mundo LAN e invitaciones a partida con lanzamiento compatible en 1 clic.
+- [x] 🌍 Mango World Share (P2P WebRTC directo + soporte `e4mc` en 1 clic).
+- [x] 👥 Parties / Chat Grupal e invitación masiva a toda la party.
+- [x] 🔁 Compartir instancias y modpacks por chat con instalación en 1 clic.
+- [x] 📸 Galería de capturas con envío directo al chat social.
+- [x] 👕 Gestor de Skins 3D integrado con subida oficial a Mojang.
+
+### A futuro
+- [ ] 🪟 **Overlay Social in-game:** abrir el panel social sobre Minecraft con un atajo global (`Alt + M` / `Shift + Tab`) y toasts flotantes sin minimizar el juego.
+- [ ] 💾 **Backups de mundos Singleplayer (1 clic):** respaldar y restaurar mundos locales antes de jugar con amigos por P2P.
+- [ ] ⚡ **Botón "FPS Boost" automático:** instalar en 1 clic los mods de rendimiento recomendados para cada loader y versión (Sodium/Lithium/Embeddium).
+- [ ] 🩺 **Analizador inteligente de crasheos:** leer `crash-report` / `latest.log` y explicar en español qué mod o dependencia falló.
+- [ ] 🧪 **Instalación completa de NeoForge y Quilt.**
+- [ ] 🔊 **Ajustes granulares de sonidos y notificaciones por usuario.**
 
 ---
 
-## Stack Tecnologico
+## Stack Tecnológico
 
 - **⚙️ Core:** Electron
-- **⚛️ Frontend:** React + Vite
-- **🧠 Lenguaje:** TypeScript
-- **🎨 Estilos:** Tailwind CSS + CSS variables por tema
+- **⚛️ Frontend:** React + Vite + TypeScript
+- **🎨 Estilos:** Tailwind CSS + variables CSS por tema
+- **👕 Visor 3D:** skinview3d
 - **⛏️ Minecraft:** minecraft-launcher-core
 - **🔑 Auth Premium:** msmc
-- **📡 Social realtime:** socket.io-client
+- **📡 Social & P2P:** socket.io-client + WebRTC DataChannel
 - **🚀 Actualizaciones:** electron-updater + GitHub Releases
 - **🎮 Discord:** discord-rpc
 
@@ -102,65 +98,35 @@ El launcher ya tiene una base bastante fuerte. Los siguientes objetivos apuntan 
 ## Desarrollo
 
 ### Requisitos
-
-- Node.js 18 o superior
+- Node.js 20 o superior
 - Git
-- Windows recomendado para probar builds `.exe`
+- Windows recomendado para compilar builds `.exe`
 
-### Instalacion
+### Instalación y uso local
 
 ```bash
 git clone https://github.com/yisusmango/MangoLauncher.git
 cd MangoLauncher
 npm install
-```
-
-### Ejecutar en desarrollo
-
-```bash
 npm run dev
 ```
 
-### Typecheck
+### Typecheck y Build
 
 ```bash
 npm run typecheck
-```
-
-### Build
-
-```bash
+npm run build
 npm run build:win
 ```
 
-Los archivos compilados aparecen en `dist/`.
-
-### Publicar release
-
-```bash
-npm run release
-```
-
-Ese comando compila y publica usando la configuracion de `electron-builder`.
+Los instaladores compilados aparecen en `dist/`.
 
 ---
 
-## Notas
+## Contribuciones y Licencia
 
-- 🌐 El cliente social usa un backend externo de Mango Social. Si el servicio social no esta disponible, el launcher sigue funcionando para instancias, mods y cuentas.
-- 🧱 Algunas funciones futuras como grupos, invitaciones y presencia detallada de servidor dependen de ampliar el backend social.
-- 🧪 El soporte de NeoForge y Quilt aun no debe considerarse completo hasta terminar su instalacion real.
+Las ideas, issues y pull requests son bienvenidos. Este proyecto está bajo la **Licencia MIT** (revisa `LICENSE` para más detalles).
 
 ---
 
-## Contribuciones
-
-Las ideas, issues y pull requests son bienvenidos. Mango Launcher esta creciendo con enfoque en estabilidad, buena experiencia visual y herramientas reales para jugar Minecraft con amigos sin tanto dolor de cabeza.
-
-## Licencia
-
-Este proyecto esta bajo la Licencia MIT. Revisa el archivo `LICENSE` para mas detalles.
-
----
-
-Hecho con mango 🥭 y mucho codigo.
+Hecho con mango 🥭 y mucho código.
