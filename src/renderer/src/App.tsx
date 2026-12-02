@@ -108,6 +108,12 @@ function App(): React.JSX.Element {
     isDownloading: false
   })
 
+  useEffect(() => {
+    const handleShareScreenshot = () => setIsFriendsOpen(true)
+    window.addEventListener('mango-share-screenshot', handleShareScreenshot)
+    return () => window.removeEventListener('mango-share-screenshot', handleShareScreenshot)
+  }, [])
+
   const updateDiscordForRoute = (route: ViewType | 'friends'): void => {
     const statusMap: Record<ViewType | 'friends', string> = {
       instances: 'Gestionando Instancias',

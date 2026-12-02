@@ -195,6 +195,8 @@ declare global {
       deleteSavedSkin: (skinId: string) => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
       getActiveMinecraftSkin: () => Promise<{ hasAccount: boolean; isMicrosoft: boolean; username: string | null; skinUrl: string | null; variant: 'classic' | 'slim' }>;
       applyMinecraftSkin: (skinId: string, variant?: 'classic' | 'slim') => Promise<{ success: boolean; message: string }>;
+      exportInstanceShareManifest: (instanceId: string) => Promise<{ name: string; version: string; loader: string; loaderVersion?: string; mods: Array<{ projectId: string; versionId?: string; fileName: string }>; unresolvedCount: number }>;
+      installSharedInstance: (manifest: { name: string; version: string; loader: string; loaderVersion?: string; mods?: Array<{ projectId: string; versionId?: string; fileName?: string }> }) => Promise<{ success: boolean; instanceId?: string; instanceName?: string; installedMods?: number; message: string }>;
       onUpdateAvailable: (callback: (version: string) => void) => void
       startDownloadUpdate: () => void
       onUpdateReady: (callback: () => void) => void
