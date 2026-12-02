@@ -1,153 +1,47 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { playSocialSound } from '../../utils/socialSounds'
-
-interface UserAccount {
-  type: 'microsoft' | 'offline' | 'premium'
-  username: string
-  uuid: string
-  access_token?: string
-}
-
-interface AuthData {
-  selectedId: string | null
-  accounts: UserAccount[]
-}
-
-interface SocialUser {
-  id: number
-  username: string
-}
-
-interface SocialSession {
-  token: string
-  user: SocialUser
-  authType: 'premium' | 'offline'
-  linkedUuid: string | null
-  linkedDeviceId: string | null
-}
-
-interface SocialAuthData {
-  backendUrl: string
-  deviceId: string
-  session: SocialSession | null
-}
-
-interface FriendPresence {
-  status: 'online' | 'in_game' | 'offline'
-  launcher_state: string | null
-  current_instance: string | null
-  mc_version: string | null
-  loader: string | null
-  server_address: string | null
-  last_seen: string | null
-}
-
-interface FriendItem {
-  id: number
-  username: string
-  presence: FriendPresence
-}
-
-interface FriendRequestItem {
-  id: number
-  user_id: number
-  username: string
-  created_at: string
-}
-
-interface SocialStats {
-  onlineUsers: number
-  launcherUsers?: number
-  playingUsers?: number
-}
-
-interface FriendAcceptedPayload {
-  byUserId: number
-  byUsername: string
-}
-
-interface FriendConnectedPayload {
-  userId: number
-  username: string
-  message: string
-}
-
-interface FriendPresencePayload {
-  userId: number
-  username: string
-  presence: Partial<FriendPresence> | null
-}
-
-interface FriendRequestPayload {
-  fromUserId: number
-  fromUsername: string
-}
-
-interface FriendRequestCancelledPayload {
-  byUserId: number
-  byUsername: string
-  requestId: number
-}
-
-interface ActivityItem {
-  id: string
-  title: string
-  createdAt: number
-}
-
-interface InlineNotice {
-  kind: 'success' | 'error' | 'info'
-  message: string
-}
+import type {
+  ActivityItem,
+  AuthData,
+  FriendAcceptedPayload,
+  FriendConnectedPayload,
+  FriendItem,
+  FriendPresence,
+  FriendPresencePayload,
+  FriendRemovedPayload,
+  FriendRequestCancelledPayload,
+  FriendRequestItem,
+  FriendRequestPayload,
+  InlineNotice,
+  SocialAuthData,
+  SocialPresenceContext,
+  SocialSession,
+  SocialStats,
+  SocialUser,
+  UserAccount
+} from '../../social/types'
+import {
+  DEFAULT_SOCIAL_AUTH_DATA,
+  MIN_OFFLINE_PASSWORD_LENGTH,
+  describePresence,
+  emitSocialToast,
+  formatActivityElapsed,
+  formatRelativeTime,
+  getMinecraftHeadUrl,
+  getNoticeStyles,
+  getSelectedAccount,
+  getStatusStyles,
+  normalizePresence,
+  normalizeSocialStats,
+  sessionMatchesSelectedAccount
+} from '../../social/utils'
 
 interface FriendsViewProps {
   isOpen: boolean
-  presenceContext: {
-    status: 'online' | 'in_game'
-    launcherState: string
-    currentInstance: string | null
-    mcVersion: string | null
-    loader: string | null
-    serverAddress: string | null
-  }
+  presenceContext: SocialPresenceContext
   onStatsChange?: (stats: SocialStats | null) => void
   onClose: () => void
-}
-
-function emitSocialToast(detail: {
-  kind: 'friend-connected' | 'friend-request' | 'friend-accepted'
-  message: string
-  username: string
-}): void {
-  window.dispatchEvent(
-    new CustomEvent('mango-social-toast', {
-      detail: {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        ...detail
-      }
-    })
-  )
-}
-
-const defaultSocialAuthData: SocialAuthData = {
-  backendUrl: 'https://social.panastecnicos.live',
-  deviceId: '',
-  session: null
-}
-
-const defaultPresence: FriendPresence = {
-  status: 'offline',
-  launcher_state: 'offline',
-  current_instance: null,
-  mc_version: null,
-  loader: null,
-  server_address: null,
-  last_seen: null
-}
-
-function getMinecraftHeadUrl(username: string, size = 64): string {
-  return `https://mc-heads.net/avatar/${encodeURIComponent(username)}/${size}`
 }
 
 function MinecraftHeadAvatar({
@@ -182,217 +76,18 @@ function MinecraftHeadAvatar({
   )
 }
 
-function getSelectedAccount(authData: AuthData): UserAccount | null {
-  return authData.accounts.find((account) => account.uuid === authData.selectedId) ?? null
-}
-
-function normalizePresence(input: Partial<FriendPresence> | null | undefined): FriendPresence {
-  return {
-    status:
-      input?.status === 'online' || input?.status === 'in_game' || input?.status === 'offline'
-        ? input.status
-        : defaultPresence.status,
-    launcher_state:
-      typeof input?.launcher_state === 'string' || input?.launcher_state === null
-        ? input.launcher_state
-        : defaultPresence.launcher_state,
-    current_instance:
-      typeof input?.current_instance === 'string' || input?.current_instance === null
-        ? input.current_instance
-        : defaultPresence.current_instance,
-    mc_version:
-      typeof input?.mc_version === 'string' || input?.mc_version === null
-        ? input.mc_version
-        : defaultPresence.mc_version,
-    loader:
-      typeof input?.loader === 'string' || input?.loader === null ? input.loader : defaultPresence.loader,
-    server_address:
-      typeof input?.server_address === 'string' || input?.server_address === null
-        ? input.server_address
-        : defaultPresence.server_address,
-    last_seen:
-      typeof input?.last_seen === 'string' || input?.last_seen === null
-        ? input.last_seen
-        : defaultPresence.last_seen
-  }
-}
-
-function normalizeSocialStats(input: Partial<SocialStats> | null | undefined): SocialStats {
-  return {
-    onlineUsers: Math.max(0, Number(input?.onlineUsers) || 0),
-    launcherUsers: Math.max(0, Number(input?.launcherUsers) || 0),
-    playingUsers: Math.max(0, Number(input?.playingUsers) || 0)
-  }
-}
-
-function formatRelativeTime(value: string | null): string {
-  if (!value) return 'Sin registro'
-
-  const parsed = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
-  if (Number.isNaN(parsed.getTime())) return 'Sin registro'
-
-  const diffMs = Date.now() - parsed.getTime()
-  const diffMinutes = Math.max(0, Math.floor(diffMs / 60000))
-
-  if (diffMinutes < 1) return 'Hace unos segundos'
-  if (diffMinutes < 60) return `Hace ${diffMinutes} min`
-
-  const diffHours = Math.floor(diffMinutes / 60)
-  if (diffHours < 24) return `Hace ${diffHours} h`
-
-  const diffDays = Math.floor(diffHours / 24)
-  return `Hace ${diffDays} d`
-}
-
-function formatActivityElapsed(createdAt: number, now: number): string {
-  const diffMs = Math.max(0, now - createdAt)
-  const diffSeconds = Math.floor(diffMs / 1000)
-
-  if (diffSeconds < 60) return `Hace ${diffSeconds}s`
-
-  const diffMinutes = Math.floor(diffSeconds / 60)
-  if (diffMinutes < 60) return `Hace ${diffMinutes}m`
-
-  const diffHours = Math.floor(diffMinutes / 60)
-  if (diffHours < 24) return `Hace ${diffHours}h`
-
-  const diffDays = Math.floor(diffHours / 24)
-  return `Hace ${diffDays}d`
-}
-
-function getStatusStyles(status: FriendPresence['status']): string {
-  if (status === 'in_game') {
-    return 'border-emerald-300/20 bg-emerald-400/10 text-emerald-200'
-  }
-
-  if (status === 'online') {
-    return 'border-sky-300/20 bg-sky-400/10 text-sky-200'
-  }
-
-  return 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-subtle)]'
-}
-
-function getNoticeStyles(kind: InlineNotice['kind']): string {
-  if (kind === 'success') {
-    return 'border-emerald-300/20 bg-emerald-400/10 text-emerald-100'
-  }
-
-  if (kind === 'error') {
-    return 'border-red-300/20 bg-red-400/10 text-red-100'
-  }
-
-  return 'border-sky-300/20 bg-sky-400/10 text-sky-100'
-}
-
-function describePresence(presence: FriendPresence): { badge: string; subtitle: string; detail: string } {
-  if (presence.status === 'in_game') {
-    const versionLine = [presence.mc_version, presence.loader].filter(Boolean).join(' ')
-    const currentInstance = presence.current_instance?.trim() || null
-    const normalizedInstance = currentInstance?.toLowerCase() || ''
-    const normalizedVersion = (presence.mc_version || '').trim().toLowerCase()
-    const normalizedVersionLine = versionLine.trim().toLowerCase()
-    const repeatsVersion =
-      Boolean(normalizedInstance) &&
-      (normalizedInstance === normalizedVersion || normalizedInstance === normalizedVersionLine)
-
-    const detail = currentInstance && !repeatsVersion
-      ? `Instancia: ${currentInstance}`
-      : presence.server_address
-        ? `Servidor: ${presence.server_address}`
-        : 'Dentro del juego.'
-
-    return {
-      badge: 'Jugando',
-      subtitle: versionLine ? `Jugando ${versionLine}` : 'Jugando Minecraft',
-      detail
-    }
-  }
-
-  if (presence.status === 'online') {
-    const launcherState = (presence.launcher_state || '').toLowerCase()
-
-    const launcherLabels: Record<string, { badge: string; subtitle: string; detail: string }> = {
-      idle: {
-        badge: 'Idle',
-        subtitle: 'Idle en Mango Launcher',
-        detail: 'Sin actividad desde hace 5 minutos.'
-      },
-      instances: {
-        badge: 'En linea',
-        subtitle: 'Viendo Instancias',
-        detail: 'Gestionando sus perfiles y versiones de juego.'
-      },
-      settings: {
-        badge: 'En linea',
-        subtitle: 'Viendo Ajustes',
-        detail: 'Configurando el launcher.'
-      },
-      updates: {
-        badge: 'En linea',
-        subtitle: 'Viendo Notas de version',
-        detail: 'Revisando cambios y novedades.'
-      },
-      gallery: {
-        badge: 'En linea',
-        subtitle: 'Viendo Galeria',
-        detail: 'Revisando capturas de pantalla.'
-      },
-      friends: {
-        badge: 'En linea',
-        subtitle: 'Viendo Amigos',
-        detail: 'Revisando solicitudes y presencia social.'
-      },
-      console: {
-        badge: 'En linea',
-        subtitle: 'Viendo Consola',
-        detail: 'Revisando logs del launcher.'
-      }
-    }
-
-    const resolved = launcherLabels[launcherState]
-    if (resolved) {
-      return resolved
-    }
-
-    return {
-      badge: 'En linea',
-      subtitle: 'En Mango Launcher',
-      detail: 'Activo dentro del launcher.'
-    }
-  }
-
-  return {
-    badge: 'Desconectado',
-    subtitle: 'Sin conexion activa',
-    detail: `Ultima vez visto: ${formatRelativeTime(presence.last_seen)}`
-  }
-}
-
-function sessionMatchesSelectedAccount(
-  session: SocialSession | null,
-  deviceId: string,
-  account: UserAccount | null
-): boolean {
-  if (!session || !account) return false
-
-  if (account.type === 'offline') {
-    return session.authType === 'offline' && session.linkedDeviceId === deviceId
-  }
-
-  return session.authType === 'premium' && session.linkedUuid === account.uuid
-}
-
 function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: FriendsViewProps): React.JSX.Element {
   const socketRef = useRef<Socket | null>(null)
   const noticeTimeoutRef = useRef<number | null>(null)
   const latestPresenceContextRef = useRef(presenceContext)
+  const onStatsChangeRef = useRef(onStatsChange)
 
   const [isReady, setIsReady] = useState(false)
   const [isPremiumConnecting, setIsPremiumConnecting] = useState(false)
   const [isOfflineAuthSubmitting, setIsOfflineAuthSubmitting] = useState(false)
   const [isRequestSubmitting, setIsRequestSubmitting] = useState(false)
   const [launcherAuthData, setLauncherAuthData] = useState<AuthData>({ selectedId: null, accounts: [] })
-  const [socialAuth, setSocialAuth] = useState<SocialAuthData>(defaultSocialAuthData)
+  const [socialAuth, setSocialAuth] = useState<SocialAuthData>(DEFAULT_SOCIAL_AUTH_DATA)
   const [offlineAuthMode, setOfflineAuthMode] = useState<'login' | 'register'>('login')
   const [offlineUsername, setOfflineUsername] = useState('')
   const [offlinePassword, setOfflinePassword] = useState('')
@@ -407,6 +102,7 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   const [activityNow, setActivityNow] = useState(() => Date.now())
 
   const session = socialAuth.session
+  const sessionToken = session?.token ?? null
   const baseUrl = socialAuth.backendUrl.replace(/\/+$/, '')
   const activeAccount = useMemo(() => getSelectedAccount(launcherAuthData), [launcherAuthData])
   const isOfflineAccount = activeAccount?.type === 'offline'
@@ -419,6 +115,10 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   useEffect(() => {
     latestPresenceContextRef.current = presenceContext
   }, [presenceContext])
+
+  useEffect(() => {
+    onStatsChangeRef.current = onStatsChange
+  }, [onStatsChange])
 
   const groupedFriends = useMemo(() => {
     const inGame = friends.filter((friend) => friend.presence.status === 'in_game')
@@ -549,9 +249,9 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         explicitBaseUrl
       )
       const nextStats = normalizeSocialStats(response)
-      onStatsChange?.(nextStats)
+      onStatsChangeRef.current?.(nextStats)
     } catch {
-      onStatsChange?.(null)
+      onStatsChangeRef.current?.(null)
     }
   }
 
@@ -580,14 +280,16 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       explicitBaseUrl
     )
 
-    onStatsChange?.(normalizeSocialStats(response.stats))
+    onStatsChangeRef.current?.(normalizeSocialStats(response.stats))
   }
 
   const refreshSocialData = async (explicitSession?: SocialSession | null, explicitBaseUrl?: string) => {
     const activeSession = explicitSession ?? session
     if (!activeSession) return
 
-    await sendPresenceHeartbeat(activeSession, explicitBaseUrl)
+    if (!socketRef.current?.connected) {
+      await sendPresenceHeartbeat(activeSession, explicitBaseUrl)
+    }
 
     await Promise.all([
       refreshFriends(activeSession, explicitBaseUrl),
@@ -786,7 +488,7 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
   }, [])
 
   useEffect(() => {
-    if (!session || !sessionMatchesAccount) return
+    if (!sessionToken || !sessionMatchesAccount) return
 
     const handleWindowFocus = () => {
       void refreshSocialData()
@@ -802,21 +504,21 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       window.clearInterval(intervalId)
       window.removeEventListener('focus', handleWindowFocus)
     }
-  }, [session, sessionMatchesAccount])
+  }, [sessionToken, sessionMatchesAccount])
 
   useEffect(() => {
-    if (!session || !sessionMatchesAccount) {
+    if (!sessionToken || !sessionMatchesAccount) {
       if (socketRef.current) {
         socketRef.current.disconnect()
         socketRef.current = null
       }
-      onStatsChange?.(null)
+      onStatsChangeRef.current?.(null)
       return
     }
 
     const socket = io(baseUrl, {
       auth: {
-        token: session.token
+        token: sessionToken
       },
       transports: ['websocket', 'polling'],
       reconnection: true,
@@ -836,9 +538,6 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
         loader: latestPresence.loader,
         serverAddress: latestPresence.serverAddress
       })
-
-      void sendPresenceHeartbeat()
-      void refreshSocialStats(session, baseUrl)
     })
 
     socket.on('friend:connected', (payload: FriendConnectedPayload) => {
@@ -862,6 +561,7 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
           friend.id === payload.userId
             ? {
                 ...friend,
+                username: payload.username || friend.username,
                 presence: nextPresence
               }
             : friend
@@ -905,30 +605,40 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       void refreshRequests()
     })
 
+    socket.on('friend:removed', (payload: FriendRemovedPayload) => {
+      setFriends((previous) => previous.filter((friend) => friend.id !== payload.byUserId))
+      removeFriendConnectionActivity(payload.byUsername)
+      void refreshRequests()
+    })
+
     socket.on('stats:update', (payload: SocialStats) => {
       const nextStats = normalizeSocialStats(payload)
-      onStatsChange?.(nextStats)
+      onStatsChangeRef.current?.(nextStats)
     })
 
     return () => {
       socket.disconnect()
       socketRef.current = null
     }
-  }, [baseUrl, onStatsChange, session, sessionMatchesAccount, socialAccountLabel])
+  }, [baseUrl, sessionToken, sessionMatchesAccount])
 
   useEffect(() => {
-    if (!socketRef.current || !session || !sessionMatchesAccount) return
+    if (!sessionToken || !sessionMatchesAccount) return
 
-    socketRef.current.emit('presence:update', {
-      status: presenceContext.status,
-      launcherState: presenceContext.launcherState,
-      currentInstance: presenceContext.currentInstance,
-      mcVersion: presenceContext.mcVersion,
-      loader: presenceContext.loader,
-      serverAddress: presenceContext.serverAddress
-    })
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('presence:update', {
+        status: presenceContext.status,
+        launcherState: presenceContext.launcherState,
+        currentInstance: presenceContext.currentInstance,
+        mcVersion: presenceContext.mcVersion,
+        loader: presenceContext.loader,
+        serverAddress: presenceContext.serverAddress
+      })
+      return
+    }
+
     void sendPresenceHeartbeat()
-  }, [presenceContext, session, sessionMatchesAccount])
+  }, [presenceContext, sessionToken, sessionMatchesAccount])
 
   useEffect(() => {
     if (!isOpen) return
@@ -955,6 +665,15 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       return
     }
 
+    if (offlineAuthMode === 'register' && offlinePassword.length < MIN_OFFLINE_PASSWORD_LENGTH) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: `La password debe tener al menos ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres.`
+      })
+      return
+    }
+
     setIsOfflineAuthSubmitting(true)
     try {
       const endpoint = offlineAuthMode === 'login' ? '/auth/login' : '/auth/register'
@@ -973,7 +692,7 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
       )
 
       const saved = await persistSocialAuth({
-        backendUrl: socialAuth.backendUrl || defaultSocialAuthData.backendUrl,
+        backendUrl: socialAuth.backendUrl || DEFAULT_SOCIAL_AUTH_DATA.backendUrl,
         deviceId: socialAuth.deviceId,
         session: {
           token: response.token,
@@ -1270,7 +989,11 @@ function FriendsView({ isOpen, presenceContext, onStatsChange, onClose }: Friend
               type="password"
               value={offlinePassword}
               onChange={(event) => setOfflinePassword(event.target.value)}
-              placeholder="1234"
+              placeholder={
+                offlineAuthMode === 'register'
+                  ? `Minimo ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres`
+                  : 'Tu password'
+              }
               className="mt-2 h-11 w-full rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-4 text-sm text-[var(--app-text)] outline-none transition-all focus:border-[color:var(--app-accent)]"
             />
           </label>
