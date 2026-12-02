@@ -73,6 +73,7 @@ protocol.registerSchemesAsPrivileged([
 // --- CONFIGURACIÓN DE ACTUALIZACIONES ---
 autoUpdater.autoDownload = false
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns')
 
 function checkUpdates(mainWindow: BrowserWindow): void {
   autoUpdater.checkForUpdatesAndNotify()
