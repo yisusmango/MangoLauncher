@@ -10,6 +10,19 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.2.4',
+    date: '1 de Diciembre, 2026',
+    title: 'Presencia Social en Tiempo Real y Estabilidad',
+    type: 'patch',
+    changes: [
+      'Presencia en tiempo real mas precisa: los amigos pasan a Desconectado al instante al cerrar el launcher y la ultima vez visto ahora respeta correctamente la zona horaria local (UTC).',
+      'El estado Jugando ahora se activa cuando Minecraft arranca realmente y soporta multiples instancias abiertas al mismo tiempo.',
+      'Eliminar un amigo ahora actualiza la lista en tiempo real en ambos lados sin esperar al refresco periodico.',
+      'Conexion social mas ligera y estable: se elimino el trafico duplicado entre Socket.IO y heartbeat HTTP, evitando reconexiones innecesarias.',
+      'Mayor seguridad en perfiles offline: las cuentas nuevas ahora requieren una password minima de 8 caracteres.'
+    ]
+  },
+  {
     version: 'v1.2.3',
     date: '3 de Junio, 2026',
     title: 'Heartbeat Social Estable',
