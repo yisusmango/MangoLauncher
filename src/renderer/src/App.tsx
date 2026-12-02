@@ -93,6 +93,11 @@ function App(): React.JSX.Element {
   const [showUpdateToast, setShowUpdateToast] = useState(false)
   const [socialToasts, setSocialToasts] = useState<SocialToastItem[]>([])
   const [socialStats, setSocialStats] = useState<SocialStats | null>(null)
+  const [adminDailyStats, setAdminDailyStats] = useState<{
+    uniqueUsers: number
+    peakOnline: number
+    adminUrl: string
+  } | null>(null)
   const [socialBadgeCount, setSocialBadgeCount] = useState(0)
   const [isLauncherIdle, setIsLauncherIdle] = useState(false)
   const [socialGameActivity, setSocialGameActivity] = useState<SocialGameActivity | null>(null)
@@ -406,8 +411,28 @@ function App(): React.JSX.Element {
 
       <main className="custom-scrollbar flex-1 overflow-auto bg-[var(--app-bg)]">
         {currentView === 'instances' && socialStats && (
-          <div className="pointer-events-none fixed right-8 top-10 z-30">
-            <div className="flex items-center gap-3 rounded-full border border-[color:var(--app-border-soft)] bg-[color:var(--app-surface-overlay)] px-4 py-2 shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
+          <div className="fixed right-8 top-10 z-30 flex items-center gap-2.5">
+            {adminDailyStats && (
+              <button
+                type="button"
+                onClick={() => void window.api?.openExternalUrl?.(adminDailyStats.adminUrl)}
+                title="Estadísticas privadas (solo visible para admin) — clic para abrir el panel web"
+                className="flex items-center gap-2.5 rounded-full border border-amber-300/25 bg-[color:var(--app-surface-overlay)] px-4 py-2 text-left shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-all hover:border-amber-300/60"
+              >
+                <div className="leading-none">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300/90">
+                    Hoy (Privado)
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-[var(--app-text)]">
+                    {adminDailyStats.uniqueUsers}{' '}
+                    <span className="text-[11px] font-normal text-[var(--app-muted)]">
+                      · pico {adminDailyStats.peakOnline}
+                    </span>
+                  </p>
+                </div>
+              </button>
+            )}
+            <div className="pointer-events-none flex items-center gap-3 rounded-full border border-[color:var(--app-border-soft)] bg-[color:var(--app-surface-overlay)] px-4 py-2 shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
               <span className="relative flex h-3 w-3">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
                 <span className="relative inline-flex h-3 w-3 rounded-full border border-emerald-100/70 bg-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.65)]" />
@@ -432,6 +457,7 @@ function App(): React.JSX.Element {
         isOpen={isFriendsOpen}
         presenceContext={socialPresenceContext}
         onStatsChange={setSocialStats}
+        onAdminDailyStatsChange={setAdminDailyStats}
         onBadgeCountChange={setSocialBadgeCount}
         onClose={() => {
           setIsFriendsOpen(false)

@@ -57,6 +57,7 @@ interface FriendsViewProps {
   isOpen: boolean
   presenceContext: SocialPresenceContext
   onStatsChange?: (stats: SocialStats | null) => void
+  onAdminDailyStatsChange?: (stats: { uniqueUsers: number; peakOnline: number; adminUrl: string } | null) => void
   onBadgeCountChange?: (count: number) => void
   onClose: () => void
 }
@@ -65,6 +66,7 @@ function FriendsView({
   isOpen,
   presenceContext,
   onStatsChange,
+  onAdminDailyStatsChange,
   onBadgeCountChange,
   onClose
 }: FriendsViewProps): React.JSX.Element {
@@ -1484,6 +1486,55 @@ function FriendsView({
     window.addEventListener('mango-share-screenshot', handleIncomingScreenshot)
     return () => window.removeEventListener('mango-share-screenshot', handleIncomingScreenshot)
   }, [])
+
+  useEffect(() => {
+    if (!isReady || !socialAuth.deviceId) return
+    void fetch(`${baseUrl}/telemetry/ping`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: socialAuth.deviceId,
+        username: activeAccount?.username ?? null
+      })
+    }).catch(() => undefined)
+  }, [isReady, socialAuth.deviceId, baseUrl, activeAccount?.username])
+
+  useEffect(() => {
+    if (!sessionToken || !sessionMatchesAccount) {
+      onAdminDailyStatsChange?.(null)
+      return
+    }
+
+    let cancelled = false
+    const fetchAdminStats = async () => {
+      try {
+        const res = await fetch(`${baseUrl}/admin/stats?days=1`, {
+          headers: { Authorization: `Bearer ${sessionToken}` }
+        })
+        if (!res.ok) {
+          if (!cancelled) onAdminDailyStatsChange?.(null)
+          return
+        }
+        const data = (await res.json()) as { today?: { uniqueUsers?: number; peakOnline?: number } }
+        if (!cancelled && data?.today) {
+          onAdminDailyStatsChange?.({
+            uniqueUsers: Number(data.today.uniqueUsers ?? 0),
+            peakOnline: Number(data.today.peakOnline ?? 0),
+            adminUrl: `${baseUrl}/admin`
+          })
+        }
+      } catch {
+        if (!cancelled) onAdminDailyStatsChange?.(null)
+      }
+    }
+
+    void fetchAdminStats()
+    const timer = window.setInterval(() => void fetchAdminStats(), 60_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [sessionToken, sessionMatchesAccount, baseUrl, onAdminDailyStatsChange])
 
   useEffect(() => {
     if (!sessionToken || !sessionMatchesAccount) {
