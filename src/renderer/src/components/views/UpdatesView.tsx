@@ -10,6 +10,16 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.4.1',
+    date: '1 de Diciembre, 2026',
+    title: 'Hotfix Deteccion de Mundos LAN',
+    type: 'patch',
+    changes: [
+      'Corregida la deteccion automatica de mundos abiertos en LAN en Minecraft 1.19 a 1.21.8+ (ahora detecta "Started serving on <puerto>" independientemente del idioma).',
+      'Se agrego un campo de respaldo manual en el panel Social por si algun mod cambia el mensaje de LAN en los logs.'
+    ]
+  },
+  {
     version: 'v1.4.0',
     date: '1 de Diciembre, 2026',
     title: 'Mango World Share (Mundos Singleplayer a Multiplayer)',

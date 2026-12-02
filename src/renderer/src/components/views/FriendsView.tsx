@@ -115,6 +115,9 @@ function FriendsView({
   const [guestTunnel, setGuestTunnel] = useState<GuestTunnelState | null>(null)
   const [hostP2pPeersCount, setHostP2pPeersCount] = useState(0)
   const [isInstallingE4mc, setIsInstallingE4mc] = useState(false)
+  const [manualLanPort, setManualLanPort] = useState<number | null>(null)
+  const [manualLanPortDraft, setManualLanPortDraft] = useState('')
+  const effectiveLanPortRef = useRef<number | null>(null)
 
   if (!p2pManagerRef.current) {
     p2pManagerRef.current = new MangoP2pManager((count) => setHostP2pPeersCount(count))
@@ -140,21 +143,33 @@ function FriendsView({
     () => (profileFriendId === null ? null : friends.find((friend) => friend.id === profileFriendId) ?? null),
     [profileFriendId, friends]
   )
+  const effectiveLanPort = presenceContext.lanPort ?? manualLanPort
   const canInviteServer = Boolean(presenceContext.status === 'in_game' && presenceContext.serverAddress)
   const canInviteP2p = Boolean(
-    presenceContext.status === 'in_game' && !presenceContext.serverAddress && presenceContext.lanPort
+    presenceContext.status === 'in_game' && !presenceContext.serverAddress && effectiveLanPort
   )
   const canInviteToServer = canInviteServer || canInviteP2p
   const inviteButtonLabel = canInviteP2p ? 'Invitar a mi mundo' : 'Invitar a servidor'
   const canOfferE4mcInstall = Boolean(
     presenceContext.status === 'in_game' &&
-      presenceContext.lanPort &&
+      effectiveLanPort &&
       !presenceContext.serverAddress &&
       presenceContext.instanceId &&
       presenceContext.mcVersion &&
       presenceContext.loader &&
       presenceContext.loader.toLowerCase() !== 'vanilla'
   )
+
+  useEffect(() => {
+    effectiveLanPortRef.current = effectiveLanPort
+  }, [effectiveLanPort])
+
+  useEffect(() => {
+    if (presenceContext.status !== 'in_game' || presenceContext.serverAddress) {
+      setManualLanPort(null)
+      setManualLanPortDraft('')
+    }
+  }, [presenceContext.status, presenceContext.serverAddress])
 
   useEffect(() => {
     latestPresenceContextRef.current = presenceContext
@@ -902,7 +917,7 @@ function FriendsView({
     socket.on('p2p:signal', (payload: P2pSignalPayload) => {
       void p2pManagerRef.current?.handleIncomingSignal({
         signal: payload,
-        getLanPort: () => latestPresenceContextRef.current.lanPort ?? null,
+        getLanPort: () => effectiveLanPortRef.current,
         sendSignal: (signalOut) => {
           socket.emit('p2p:signal', signalOut)
         }
@@ -922,10 +937,10 @@ function FriendsView({
   }, [baseUrl, sessionToken, sessionMatchesAccount])
 
   useEffect(() => {
-    if (!presenceContext.lanPort) {
+    if (!effectiveLanPort) {
       p2pManagerRef.current?.closeAllHostTunnels()
     }
-  }, [presenceContext.lanPort])
+  }, [effectiveLanPort])
 
   useEffect(() => {
     if (!sessionToken || !sessionMatchesAccount) return
@@ -1187,8 +1202,27 @@ function FriendsView({
     })
   }
 
+  const handleApplyManualLanPort = () => {
+    const parsed = Number.parseInt(manualLanPortDraft.trim(), 10)
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+      void playSocialSound('friendActionError')
+      setTimedNotice({
+        kind: 'error',
+        message: 'Ingresa un puerto LAN valido entre 1 y 65535 (ej. 54321).'
+      })
+      return
+    }
+    setManualLanPort(parsed)
+    setManualLanPortDraft('')
+    void playSocialSound('confirmAction')
+    setTimedNotice({
+      kind: 'success',
+      message: `Puerto LAN ${parsed} activado para compartir por P2P.`
+    })
+  }
+
   const handleInviteFriend = async (friend: FriendItem) => {
-    const isP2pInvite = Boolean(!presenceContext.serverAddress && presenceContext.lanPort)
+    const isP2pInvite = Boolean(!presenceContext.serverAddress && effectiveLanPort)
 
     if (!presenceContext.serverAddress && !isP2pInvite) {
       void playSocialSound('friendActionError')
@@ -1904,9 +1938,20 @@ function FriendsView({
                     <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-violet-200">
                       Mundo LAN detectado
                     </p>
-                    <span className="rounded-full border border-violet-300/30 bg-violet-400/15 px-2 py-0.5 text-[10px] font-semibold text-violet-100">
-                      Puerto {presenceContext.lanPort}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-full border border-violet-300/30 bg-violet-400/15 px-2 py-0.5 text-[10px] font-semibold text-violet-100">
+                        Puerto {effectiveLanPort}
+                      </span>
+                      {manualLanPort && !presenceContext.lanPort && (
+                        <button
+                          type="button"
+                          onClick={() => setManualLanPort(null)}
+                          className="rounded-full border border-white/15 bg-black/20 px-2 py-0.5 text-[10px] font-semibold text-[var(--app-muted)] transition-colors hover:text-[var(--app-text)]"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <p className="mt-1.5 text-xs leading-5 text-[var(--app-muted)]">
                     Ya puedes pulsar <strong className="text-[var(--app-text)]">Invitar a mi mundo</strong> en
@@ -1933,6 +1978,41 @@ function FriendsView({
                       </button>
                     </div>
                   )}
+                </section>
+              )}
+
+              {presenceContext.status === 'in_game' && !presenceContext.serverAddress && !effectiveLanPort && (
+                <section className="rounded-2xl border border-[color:var(--app-border-soft)] bg-black/15 p-3.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-violet-200">
+                    ¿Abriste tu mundo en LAN?
+                  </p>
+                  <p className="mt-1 text-[11px] leading-4 text-[var(--app-muted)]">
+                    Normalmente se detecta solo. Si Minecraft mostro el puerto en el chat pero no aparecio arriba,
+                    escribelo aqui:
+                  </p>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={manualLanPortDraft}
+                      onChange={(event) => setManualLanPortDraft(event.target.value.replace(/\D/g, '').slice(0, 5))}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          handleApplyManualLanPort()
+                        }
+                      }}
+                      placeholder="Ej. 54321"
+                      className="min-w-0 flex-1 rounded-xl border border-[color:var(--app-border-soft)] bg-black/25 px-3 py-1.5 text-xs text-[var(--app-text)] placeholder:text-[var(--app-muted)] focus:border-violet-300/50 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyManualLanPort}
+                      className="shrink-0 rounded-xl border border-violet-300/30 bg-violet-500/20 px-3 py-1.5 text-xs font-semibold text-violet-100 transition-all hover:brightness-110"
+                    >
+                      Activar P2P
+                    </button>
+                  </div>
                 </section>
               )}
 

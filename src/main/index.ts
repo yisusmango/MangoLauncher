@@ -305,9 +305,10 @@ function extractServerAddressFromMinecraftLog(logLine: string): string | null {
 
 function extractLanPortFromMinecraftLog(logLine: string): number | null {
   const match =
-    logLine.match(/Local game hosted on port\s+(\d{2,5})/i) ??
-    logLine.match(/hosted on port\s+(\d{2,5})/i) ??
-    logLine.match(/(?:alojada|abierta)\s+en\s+el\s+puerto\s+(\d{2,5})/i)
+    logLine.match(/Started serving on\s+\[?(\d{2,5})\]?/i) ??
+    logLine.match(/Local game hosted on port[:\s]+\[?(\d{2,5})\]?/i) ??
+    logLine.match(/hosted on port[:\s]+\[?(\d{2,5})\]?/i) ??
+    logLine.match(/(?:alojada|abierta)\s+en\s+el\s+puerto[:\s]+\[?(\d{2,5})\]?/i)
   if (!match?.[1]) return null
 
   const port = Number(match[1])
