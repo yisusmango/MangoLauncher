@@ -10,6 +10,16 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.4.3',
+    date: '1 de Diciembre, 2026',
+    title: 'Fix WebRTC P2P en Windows (mDNS) y Diagnostico',
+    type: 'patch',
+    changes: [
+      'Desactivado el ocultamiento mDNS (.local) en Electron para que los candidatos ICE locales IPv4 conecten al instante en Windows y redes locales.',
+      'Mensajes de diagnostico claros si el tunel P2P falla (indicando si falto respuesta del anfitrion o si el NAT/firewall bloqueo ICE).'
+    ]
+  },
+  {
     version: 'v1.4.2',
     date: '1 de Diciembre, 2026',
     title: 'Hotfix Conexion P2P WebRTC',

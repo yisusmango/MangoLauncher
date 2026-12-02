@@ -46,6 +46,7 @@ interface ManagedPeer {
   dc: RTCDataChannel | null
   pendingIce: RTCIceCandidateInit[]
   remoteDescriptionSet: boolean
+  remoteIceCount: number
   lanPort?: number
   localPort?: number
   connectTimeout?: number
@@ -213,6 +214,7 @@ export class MangoP2pManager {
       dc: null,
       pendingIce: [],
       remoteDescriptionSet: false,
+      remoteIceCount: 0,
       localPort: port,
       sendSignal: options.sendSignal,
       onGuestState: (next) => {
@@ -272,14 +274,16 @@ export class MangoP2pManager {
 
     peer.connectTimeout = window.setTimeout(() => {
       if (peer.dc?.readyState === 'open') return
+      const reason = !peer.remoteDescriptionSet
+        ? 'El anfitrion no respondio a la senal P2P (sin answer). Verifica que el servidor social este actualizado y ambos sigan conectados.'
+        : `El anfitrion respondio, pero la red/firewall bloqueo la conexion P2P (ICE: ${pc.iceConnectionState}, candidatos remotos: ${peer.remoteIceCount}). Prueba instalar e4mc.`
       peer.onGuestState?.({
         tunnelId: options.tunnelId,
         hostUserId: options.hostUserId,
         hostUsername: options.hostUsername,
         localPort: port,
         status: 'error',
-        errorMessage:
-          'Tiempo de espera agotado al conectar por P2P. Verifica que el anfitrion siga en el mundo LAN o usa e4mc.'
+        errorMessage: reason
       })
       this.closeTunnel(options.tunnelId, true, true)
     }, 15_000)
@@ -369,6 +373,7 @@ export class MangoP2pManager {
         dc: null,
         pendingIce: [...queuedEarlyIce],
         remoteDescriptionSet: false,
+        remoteIceCount: queuedEarlyIce.length,
         lanPort,
         sendSignal
       }
@@ -458,6 +463,7 @@ export class MangoP2pManager {
     }
 
     if (signal.signalType === 'ice' && signal.data) {
+      peer.remoteIceCount += 1
       const candidate = signal.data as RTCIceCandidateInit
       if (peer.remoteDescriptionSet) {
         await peer.pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {})
