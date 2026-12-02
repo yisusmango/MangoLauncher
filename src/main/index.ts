@@ -3459,6 +3459,9 @@ app.whenReady().then(() => {
       return { hasAccount: false, isMicrosoft: false, username: null, skinUrl: null, variant: 'classic' as const }
     }
 
+    let remoteSkinUrl: string | null = null
+    let variant: 'classic' | 'slim' = 'classic'
+
     if (account.type === 'microsoft' && account.access_token) {
       try {
         const profileRes = await fetch('https://api.minecraftservices.com/minecraft/profile', {
@@ -3470,13 +3473,8 @@ app.whenReady().then(() => {
           }
           const activeSkin = profile.skins?.find((s) => s.state === 'ACTIVE') || profile.skins?.[0]
           if (activeSkin?.url) {
-            return {
-              hasAccount: true,
-              isMicrosoft: true,
-              username: account.username,
-              skinUrl: activeSkin.url,
-              variant: activeSkin.variant?.toLowerCase() === 'slim' ? ('slim' as const) : ('classic' as const)
-            }
+            remoteSkinUrl = activeSkin.url.replace(/^http:\/\//i, 'https://')
+            variant = activeSkin.variant?.toLowerCase() === 'slim' ? 'slim' : 'classic'
           }
         }
       } catch (err) {
@@ -3484,12 +3482,88 @@ app.whenReady().then(() => {
       }
     }
 
+    const candidateUrls = [
+      ...(remoteSkinUrl ? [remoteSkinUrl] : []),
+      `https://mc-heads.net/skin/${encodeURIComponent(account.username)}`
+    ]
+
+    let skinBuffer: Buffer | null = null
+    for (const url of candidateUrls) {
+      try {
+        const res = await fetch(url)
+        if (!res.ok) continue
+        const buf = Buffer.from(await res.arrayBuffer())
+        if (buf.byteLength >= 64 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+          skinBuffer = buf
+          break
+        }
+      } catch {
+        // Try next candidate
+      }
+    }
+
+    let skinDataUrl: string | null = null
+    let savedSkins: Array<{
+      id: string
+      name: string
+      variant: 'classic' | 'slim'
+      dataUrl: string
+      createdAt: number
+    }> | undefined
+
+    if (skinBuffer) {
+      skinDataUrl = `data:image/png;base64,${skinBuffer.toString('base64')}`
+
+      // Guardar automaticamente en la biblioteca local si aun no existe una skin con el mismo SHA-1
+      try {
+        const newHash = createHash('sha1').update(skinBuffer).digest('hex')
+        const records = await readSavedSkinsMeta()
+        let alreadySaved = false
+
+        for (const rec of records) {
+          const existingPath = path.join(skinsDir, path.basename(rec.fileName))
+          if (!fsSync.existsSync(existingPath)) continue
+          try {
+            const existingBuf = await fs.readFile(existingPath)
+            if (createHash('sha1').update(existingBuf).digest('hex') === newHash) {
+              alreadySaved = true
+              break
+            }
+          } catch {
+            // Ignore unreadable file
+          }
+        }
+
+        if (!alreadySaved) {
+          await fs.mkdir(skinsDir, { recursive: true })
+          const id = `skin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+          const fileName = `${id}.png`
+          await fs.writeFile(path.join(skinsDir, fileName), skinBuffer)
+          const updated: SavedSkinRecord[] = [
+            {
+              id,
+              name: `${account.username} (Actual)`,
+              variant,
+              fileName,
+              createdAt: Date.now()
+            },
+            ...records
+          ]
+          await writeSavedSkinsMeta(updated)
+          savedSkins = await hydrateSavedSkins(updated)
+        }
+      } catch (err) {
+        console.warn('[Skins] No se pudo auto-guardar la skin actual:', err)
+      }
+    }
+
     return {
       hasAccount: true,
       isMicrosoft: account.type === 'microsoft',
       username: account.username,
-      skinUrl: `https://mc-heads.net/skin/${encodeURIComponent(account.username)}`,
-      variant: 'classic' as const
+      skinUrl: skinDataUrl,
+      variant,
+      skins: savedSkins
     }
   })
 
