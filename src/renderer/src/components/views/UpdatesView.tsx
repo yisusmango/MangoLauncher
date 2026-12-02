@@ -10,6 +10,20 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.5.0',
+    date: '2 de Diciembre, 2026',
+    title: 'Skins 3D, Shaders, Resource Packs, .mrpack y Parties',
+    type: 'minor',
+    changes: [
+      'Gestor de Skins 3D integrado: previsualiza tu skin en 3D con animaciones (Quieto, Caminar, Correr), guarda tus skins favoritas en tu biblioteca local, importa por PNG o username de Minecraft y aplicala en 1 clic a tu cuenta Microsoft.',
+      'Instalador de Shaders y Resource Packs desde Modrinth dentro del gestor de cada instancia, con instalacion automatica de Iris u Oculus si tu instancia aun no tiene motor de shaders.',
+      'Importador local de modpacks .mrpack (Modrinth / Prism): arrastra y suelta un archivo .mrpack en Instancias o usa el boton Importar .mrpack para crear la instancia automaticamente.',
+      'Parties / Chat Grupal: crea grupos de hasta 8 amigos, chatea en tiempo real y usa el boton "Invitar a toda la party" para llevar a todo tu grupo a tu servidor o mundo LAN P2P en 1 clic.',
+      'Compartir Instancias / Modpacks por Chat (1 clic): manda tus instancias con sus mods de Modrinth a un amigo o party para que la instalen en 1 clic.',
+      'Compartir capturas de la Galeria directo en el chat social (1-a-1 o en party) con vista ampliada al hacer clic.'
+    ]
+  },
+  {
     version: 'v1.4.3',
     date: '1 de Diciembre, 2026',
     title: 'Fix WebRTC P2P en Windows (mDNS) y Diagnostico',
