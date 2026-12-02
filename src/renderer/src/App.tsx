@@ -179,7 +179,13 @@ function App(): React.JSX.Element {
       return
     }
 
-    if (route === 'instances' || route === 'settings' || route === 'updates' || route === 'gallery') {
+    if (
+      route === 'instances' ||
+      route === 'skins' ||
+      route === 'settings' ||
+      route === 'updates' ||
+      route === 'gallery'
+    ) {
       setCurrentView(route as ViewType)
       updateDiscordForRoute(route as ViewType)
     }
