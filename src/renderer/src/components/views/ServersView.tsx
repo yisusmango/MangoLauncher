@@ -15,6 +15,7 @@ interface ServerPingState {
   motd: string
   version: string
   icon?: string | null
+  latencyMs?: number | null
 }
 
 interface MinecraftInstanceSummary {
@@ -72,7 +73,8 @@ export default function ServersView(): React.JSX.Element {
           playersMax: res.playersMax,
           motd: res.motd,
           version: res.version,
-          icon: res.icon ?? null
+          icon: res.icon ?? null,
+          latencyMs: res.latencyMs ?? null
         }
       }))
     } catch {
@@ -286,7 +288,7 @@ export default function ServersView(): React.JSX.Element {
                         {ping?.loading
                           ? 'Ping...'
                           : ping?.online
-                            ? `${ping.playersOnline}/${ping.playersMax}`
+                            ? `${ping.playersOnline}/${ping.playersMax}${typeof ping.latencyMs === 'number' ? ` · ${ping.latencyMs} ms` : ''}`
                             : 'Offline'}
                       </span>
                     </div>

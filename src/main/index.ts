@@ -1,5 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, safeStorage, clipboard, nativeImage, type OpenDialogOptions } from 'electron'
 import os from 'os'
+import nodeNet from 'net'
+import dns from 'dns/promises'
 import { join } from 'path'
 import path from 'path'
 import { promises as fs } from 'fs'
@@ -3442,21 +3444,214 @@ app.whenReady().then(() => {
     }
   )
 
+  const encodeMcVarInt = (value: number): Buffer => {
+    const bytes: number[] = []
+    let v = value >>> 0
+    while (true) {
+      if ((v & ~0x7f) === 0) {
+        bytes.push(v)
+        break
+      }
+      bytes.push((v & 0x7f) | 0x80)
+      v >>>= 7
+    }
+    return Buffer.from(bytes)
+  }
+
+  const readMcVarInt = (buf: Buffer, offset: number): { value: number; nextOffset: number } | null => {
+    let numRead = 0
+    let result = 0
+    while (offset + numRead < buf.length && numRead < 5) {
+      const read = buf[offset + numRead]
+      result |= (read & 0x7f) << (7 * numRead)
+      numRead++
+      if ((read & 0x80) === 0) {
+        return { value: result, nextOffset: offset + numRead }
+      }
+    }
+    return null
+  }
+
+  const extractMcDescriptionText = (desc: any): string => {
+    if (!desc) return ''
+    if (typeof desc === 'string') return desc.replace(/§[0-9a-fk-or]/gi, '').trim()
+    let out = typeof desc.text === 'string' ? desc.text : ''
+    if (Array.isArray(desc.extra)) {
+      for (const part of desc.extra) {
+        out += extractMcDescriptionText(part)
+      }
+    }
+    return out.replace(/§[0-9a-fk-or]/gi, '').replace(/\s+/g, ' ').trim()
+  }
+
+  const pingMinecraftServerDirect = async (
+    rawAddress: string
+  ): Promise<{
+    online: boolean
+    playersOnline: number
+    playersMax: number
+    motd: string
+    version: string
+    icon: string | null
+    latencyMs: number | null
+  } | null> => {
+    let host = rawAddress
+    let port = 25565
+    let explicitPort = false
+
+    const colonIdx = rawAddress.lastIndexOf(':')
+    if (colonIdx > 0 && rawAddress.indexOf(':') === colonIdx) {
+      const parsedPort = Number(rawAddress.slice(colonIdx + 1))
+      if (Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535) {
+        host = rawAddress.slice(0, colonIdx)
+        port = parsedPort
+        explicitPort = true
+      }
+    }
+
+    let connectHost = host
+    let connectPort = port
+
+    if (!explicitPort && !nodeNet.isIP(host)) {
+      try {
+        const srv = await dns.resolveSrv(`_minecraft._tcp.${host}`)
+        if (srv && srv.length > 0 && srv[0].name && srv[0].port) {
+          connectHost = srv[0].name.replace(/\.$/, '')
+          connectPort = srv[0].port
+        }
+      } catch {
+        // No SRV record, use direct host:25565
+      }
+    }
+
+    return await new Promise((resolve) => {
+      let settled = false
+      const finish = (
+        result: {
+          online: boolean
+          playersOnline: number
+          playersMax: number
+          motd: string
+          version: string
+          icon: string | null
+          latencyMs: number | null
+        } | null
+      ) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        socket.destroy()
+        resolve(result)
+      }
+
+      const startTime = Date.now()
+      const socket = nodeNet.createConnection({ host: connectHost, port: connectPort })
+      const timer = setTimeout(() => finish(null), 4500)
+
+      let chunks: Buffer[] = []
+      let totalLen = 0
+
+      socket.on('connect', () => {
+        try {
+          const hostBuf = Buffer.from(host, 'utf-8')
+          const portBuf = Buffer.alloc(2)
+          portBuf.writeUInt16BE(connectPort, 0)
+
+          const handshakePayload = Buffer.concat([
+            encodeMcVarInt(0x00),
+            encodeMcVarInt(767),
+            encodeMcVarInt(hostBuf.length),
+            hostBuf,
+            portBuf,
+            encodeMcVarInt(1)
+          ])
+          const handshakePacket = Buffer.concat([encodeMcVarInt(handshakePayload.length), handshakePayload])
+          const statusRequest = Buffer.from([0x01, 0x00])
+
+          socket.write(Buffer.concat([handshakePacket, statusRequest]))
+        } catch {
+          finish(null)
+        }
+      })
+
+      socket.on('data', (chunk) => {
+        chunks.push(chunk)
+        totalLen += chunk.length
+        if (totalLen > 512 * 1024) {
+          finish(null)
+          return
+        }
+
+        const buf = Buffer.concat(chunks, totalLen)
+        const packetLenInfo = readMcVarInt(buf, 0)
+        if (!packetLenInfo) return
+        if (buf.length < packetLenInfo.nextOffset + packetLenInfo.value) return
+
+        const packetIdInfo = readMcVarInt(buf, packetLenInfo.nextOffset)
+        if (!packetIdInfo || packetIdInfo.value !== 0x00) {
+          finish(null)
+          return
+        }
+
+        const strLenInfo = readMcVarInt(buf, packetIdInfo.nextOffset)
+        if (!strLenInfo) return
+        const jsonStart = strLenInfo.nextOffset
+        const jsonEnd = jsonStart + strLenInfo.value
+        if (buf.length < jsonEnd) return
+
+        try {
+          const jsonStr = buf.subarray(jsonStart, jsonEnd).toString('utf-8')
+          const parsed = JSON.parse(jsonStr) as {
+            version?: { name?: string }
+            players?: { online?: number; max?: number }
+            description?: unknown
+            favicon?: string
+          }
+          const latencyMs = Math.max(1, Date.now() - startTime)
+          finish({
+            online: true,
+            playersOnline: Number(parsed.players?.online || 0),
+            playersMax: Number(parsed.players?.max || 0),
+            motd: extractMcDescriptionText(parsed.description).slice(0, 140),
+            version: typeof parsed.version?.name === 'string'
+              ? parsed.version.name.replace(/§[0-9a-fk-or]/gi, '').trim().slice(0, 40)
+              : '',
+            icon: typeof parsed.favicon === 'string' && parsed.favicon.startsWith('data:image/') ? parsed.favicon : null,
+            latencyMs
+          })
+        } catch {
+          finish(null)
+        }
+      })
+
+      socket.on('error', () => finish(null))
+      socket.on('close', () => finish(null))
+    })
+  }
+
   ipcMain.handle('ping-minecraft-server', async (_, rawAddress: string) => {
     const cleanAddr = String(rawAddress || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
     if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(cleanAddr)) {
-      return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null }
+      return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null, latencyMs: null }
     }
+
+    // 1. Ping directo TCP en tiempo real (sin cache externa)
+    const direct = await pingMinecraftServerDirect(cleanAddr)
+    if (direct && direct.online) {
+      return direct
+    }
+
+    // 2. Respaldo via mcsrvstat si el servidor bloquea SLP directo
     try {
       const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 6500)
+      const timer = setTimeout(() => controller.abort(), 6000)
       const res = await fetch(`https://api.mcsrvstat.us/3/${encodeURIComponent(cleanAddr)}`, {
-        headers: { 'User-Agent': 'MangoLauncher/1.6.0' },
+        headers: { 'User-Agent': 'MangoLauncher/1.6.1' },
         signal: controller.signal
       })
       clearTimeout(timer)
       if (!res.ok) {
-        return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null }
+        return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null, latencyMs: null }
       }
       const data = (await res.json()) as {
         online?: boolean
@@ -3471,10 +3666,11 @@ app.whenReady().then(() => {
         playersMax: Number(data.players?.max || 0),
         motd: Array.isArray(data.motd?.clean) ? data.motd.clean.join(' ').trim().slice(0, 140) : '',
         version: typeof data.version === 'string' ? data.version.slice(0, 40) : '',
-        icon: typeof data.icon === 'string' && data.icon.startsWith('data:image/') ? data.icon : null
+        icon: typeof data.icon === 'string' && data.icon.startsWith('data:image/') ? data.icon : null,
+        latencyMs: null
       }
     } catch {
-      return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null }
+      return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null, latencyMs: null }
     }
   })
 
