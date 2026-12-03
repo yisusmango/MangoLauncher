@@ -3,7 +3,7 @@ import { join } from 'path'
 import path from 'path'
 import { promises as fs } from 'fs'
 import * as fsSync from 'fs' 
-import { exec } from 'child_process'
+import { execFile } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
 import { promisify } from 'util'
 import { Readable } from 'stream'
@@ -18,7 +18,28 @@ import packageInfo from '../../package.json'
 import { closeAllP2pTunnels, registerP2pIpcHandlers } from './p2pBridge'
 const MclcHandler = require('minecraft-launcher-core/components/handler')
 
-const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
+
+function escapePowerShellLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
+}
+
+function isSafeExternalUrl(rawUrl: string): boolean {
+  if (typeof rawUrl !== 'string') return false
+  try {
+    const parsed = new URL(rawUrl.trim())
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+function isPathInsideDir(targetPath: string, baseDir: string): boolean {
+  const resolvedBase = path.resolve(baseDir)
+  const resolvedTarget = path.resolve(targetPath)
+  const relative = path.relative(resolvedBase, resolvedTarget)
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+}
 
 function patchMinecraftLauncherCoreForgeSupport(): void {
   const handlerPrototype = MclcHandler?.prototype as { isModernForge?: (json: any) => boolean } | undefined
@@ -461,13 +482,18 @@ async function extractZipArchive(archivePath: string, destination: string): Prom
   await fs.mkdir(destination, { recursive: true })
 
   if (process.platform === 'win32') {
-    const quotedArchive = `"${archivePath.replace(/"/g, '""')}"`
-    const quotedDestination = `"${destination.replace(/"/g, '""')}"`
-    await execAsync(`powershell -NoProfile -Command Expand-Archive -LiteralPath ${quotedArchive} -DestinationPath ${quotedDestination} -Force`)
+    const safeArchive = escapePowerShellLiteral(archivePath)
+    const safeDestination = escapePowerShellLiteral(destination)
+    await execFileAsync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Expand-Archive -LiteralPath ${safeArchive} -DestinationPath ${safeDestination} -Force`
+    ])
     return
   }
 
-  await execAsync(`unzip -o "${archivePath}" -d "${destination}"`)
+  await execFileAsync('unzip', ['-o', archivePath, '-d', destination])
 }
 
 async function copyDirectoryContents(sourceDir: string, destinationDir: string): Promise<void> {
@@ -606,7 +632,7 @@ function parseJavaMajorVersion(output: string): number | null {
 
 async function getJavaMajorFromBinary(javaPath: string): Promise<number | null> {
   try {
-    const { stderr } = await execAsync(`"${javaPath}" -version`)
+    const { stderr } = await execFileAsync(javaPath, ['-version'])
     const major = parseJavaMajorVersion(stderr)
     return major
   } catch (error) {
@@ -1875,11 +1901,16 @@ async function setupNeoForge(instancePath: string, mcVersion: string): Promise<s
 
 async function extractArchive(tempFile: string, destination: string, isWin: boolean): Promise<void> {
   if (isWin) {
-    const quotedTemp = `"${tempFile.replace(/"/g, '""')}"`
-    const quotedDest = `"${destination.replace(/"/g, '""')}"`
-    await execAsync(`powershell -NoProfile -Command Expand-Archive -LiteralPath ${quotedTemp} -DestinationPath ${quotedDest} -Force`)
+    const safeTemp = escapePowerShellLiteral(tempFile)
+    const safeDest = escapePowerShellLiteral(destination)
+    await execFileAsync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Expand-Archive -LiteralPath ${safeTemp} -DestinationPath ${safeDest} -Force`
+    ])
   } else {
-    await execAsync(`tar -xf "${tempFile}" -C "${destination}"`)
+    await execFileAsync('tar', ['-xf', tempFile, '-C', destination])
   }
 }
 
@@ -2071,7 +2102,9 @@ function createWindow(): void {
     })
 
     mainWindow.webContents.setWindowOpenHandler((details) => {
-      shell.openExternal(details.url)
+      if (isSafeExternalUrl(details.url)) {
+        void shell.openExternal(details.url)
+      }
       return { action: 'deny' }
     })
 
@@ -2089,17 +2122,33 @@ app.whenReady().then(() => {
   // Inicializar cache de loaders Fabric (lectura de archivo local)
   initializeFabricCache()
 
+  const allowedMangoFileRoots = [
+    app.getPath('userData'),
+    process.resourcesPath,
+    path.resolve(__dirname, '../../resources'),
+    path.resolve(__dirname, '../renderer')
+  ].filter((dir): dir is string => typeof dir === 'string' && dir.length > 0)
+
   protocol.handle('mango-file', (request) => {
-    let filePath = decodeURIComponent(request.url.replace(/^mango-file:\/\/\/?/, ''));
+    let filePath: string
+    try {
+      filePath = decodeURIComponent(request.url.replace(/^mango-file:\/\/\/?/, ''))
+    } catch {
+      return new Response('Bad Request', { status: 400 })
+    }
     if (process.platform === 'win32') {
-      filePath = filePath.replace(/^\/+/, '');
+      filePath = filePath.replace(/^\/+/, '')
       if (/^[a-zA-Z]\//.test(filePath)) {
-        filePath = filePath[0] + ':' + filePath.substring(1);
+        filePath = filePath[0] + ':' + filePath.substring(1)
       }
     }
-    const finalPath = path.normalize(filePath);
-    return net.fetch('file:///' + finalPath);
-  });
+    const finalPath = path.resolve(filePath)
+    const isAllowed = allowedMangoFileRoots.some((root) => isPathInsideDir(finalPath, root))
+    if (!isAllowed) {
+      return new Response('Forbidden', { status: 403 })
+    }
+    return net.fetch('file:///' + finalPath)
+  })
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
@@ -2863,7 +2912,11 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('open-external-url', async (_, url: string) => {
-    await shell.openExternal(url)
+    if (!isSafeExternalUrl(url)) {
+      console.warn('[Security] URL externa bloqueada por protocolo no permitido:', url)
+      return false
+    }
+    await shell.openExternal(url.trim())
     return true
   })
 
@@ -2988,16 +3041,25 @@ app.whenReady().then(() => {
 
   ipcMain.handle('toggle-mod', async (_, instanceId: string, fileName: string) => {
     try {
-      const modsPath = path.join(app.getPath('userData'), 'instances', instanceId, 'mods')
-      const oldPath = path.join(modsPath, fileName)
-      const isCurrentlyDisabled = fileName.endsWith('.disabled')
-      
-      const newFileName = isCurrentlyDisabled 
-        ? fileName.replace('.disabled', '') 
-        : `${fileName}.disabled`
-        
-      const newPath = path.join(modsPath, newFileName)
-      
+      const safeInstanceId = path.basename(String(instanceId || ''))
+      const safeFileName = path.basename(String(fileName || ''))
+      if (!safeInstanceId || !safeFileName || safeFileName !== fileName) {
+        return { success: false, message: 'Nombre de archivo invalido.' }
+      }
+
+      const modsPath = path.resolve(app.getPath('userData'), 'instances', safeInstanceId, 'mods')
+      const oldPath = path.resolve(modsPath, safeFileName)
+      const isCurrentlyDisabled = safeFileName.endsWith('.disabled')
+
+      const newFileName = isCurrentlyDisabled
+        ? safeFileName.slice(0, -'.disabled'.length)
+        : `${safeFileName}.disabled`
+
+      const newPath = path.resolve(modsPath, newFileName)
+      if (!isPathInsideDir(oldPath, modsPath) || !isPathInsideDir(newPath, modsPath)) {
+        return { success: false, message: 'Ruta de mod fuera del directorio permitido.' }
+      }
+
       await fsSync.promises.rename(oldPath, newPath)
       return { success: true, newFileName }
     } catch (error: any) {
@@ -3008,7 +3070,18 @@ app.whenReady().then(() => {
 
   ipcMain.handle('delete-mod', async (_, instanceId: string, fileName: string) => {
     try {
-      const filePath = path.join(app.getPath('userData'), 'instances', instanceId, 'mods', fileName)
+      const safeInstanceId = path.basename(String(instanceId || ''))
+      const safeFileName = path.basename(String(fileName || ''))
+      if (!safeInstanceId || !safeFileName || safeFileName !== fileName) {
+        return { success: false, message: 'Nombre de archivo invalido.' }
+      }
+
+      const modsPath = path.resolve(app.getPath('userData'), 'instances', safeInstanceId, 'mods')
+      const filePath = path.resolve(modsPath, safeFileName)
+      if (!isPathInsideDir(filePath, modsPath)) {
+        return { success: false, message: 'Ruta de mod fuera del directorio permitido.' }
+      }
+
       await fsSync.promises.unlink(filePath)
       return { success: true }
     } catch (error: any) {

@@ -10,6 +10,18 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.5.1',
+    date: '3 de Diciembre, 2026',
+    title: 'Parche de Seguridad y Proteccion del Cliente',
+    type: 'patch',
+    changes: [
+      'Blindaje del importador de modpacks (.mrpack) y extraccion de archivos para prevenir inyeccion de comandos mediante nombres de archivo manipulados.',
+      'Restriccion estricta del protocolo interno mango-file y de enlaces externos (solo http/https) para proteger tus archivos locales.',
+      'Proteccion anti-path-traversal al activar o eliminar mods y limite de sockets simultaneos en tuneles P2P locales.',
+      'Compatibilidad con verificacion de version minima del cliente en Mango Social.'
+    ]
+  },
+  {
     version: 'v1.5.0',
     date: '2 de Diciembre, 2026',
     title: 'Skins 3D, Shaders, Resource Packs, .mrpack y Parties',

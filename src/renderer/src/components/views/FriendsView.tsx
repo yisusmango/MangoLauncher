@@ -293,6 +293,7 @@ function FriendsView({
     const activeBaseUrl = (explicitBaseUrl ?? baseUrl).replace(/\/+$/, '')
 
     const headers = new Headers(init?.headers)
+    headers.set('X-Mango-Version', '1.5.1')
     if (!headers.has('Content-Type') && init?.body) {
       headers.set('Content-Type', 'application/json')
     }
@@ -732,7 +733,8 @@ function FriendsView({
 
     const socket = io(baseUrl, {
       auth: {
-        token: sessionToken
+        token: sessionToken,
+        clientVersion: '1.5.1'
       },
       transports: ['websocket', 'polling'],
       reconnection: true,
