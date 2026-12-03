@@ -15,6 +15,8 @@ interface HostTunnel {
 
 const guestTunnels = new Map<string, GuestTunnel>()
 const hostTunnels = new Map<string, HostTunnel>()
+const MAX_HOST_TUNNELS = 12
+const MAX_HOST_SOCKETS_PER_TUNNEL = 16
 
 function sendTcpEvent(
   sender: WebContents,
@@ -134,6 +136,10 @@ export function registerP2pIpcHandlers(ipcMain: IpcMain): void {
 
       let tunnel = hostTunnels.get(tunnelId)
       if (!tunnel) {
+        if (hostTunnels.size >= MAX_HOST_TUNNELS) {
+          sendTcpEvent(event.sender, { tunnelId, connId, event: 'close' })
+          return
+        }
         tunnel = {
           sender: event.sender,
           sockets: new Map<number, net.Socket>()
@@ -145,6 +151,11 @@ export function registerP2pIpcHandlers(ipcMain: IpcMain): void {
       if (existing) {
         existing.destroy()
         tunnel.sockets.delete(connId)
+      }
+
+      if (tunnel.sockets.size >= MAX_HOST_SOCKETS_PER_TUNNEL) {
+        sendTcpEvent(tunnel.sender, { tunnelId, connId, event: 'close' })
+        return
       }
 
       const socket = net.createConnection({ host: '127.0.0.1', port: lanPort })
