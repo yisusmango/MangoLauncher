@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, safeStorage, type OpenDialogOptions } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, safeStorage, clipboard, nativeImage, type OpenDialogOptions } from 'electron'
 import os from 'os'
 import { join } from 'path'
 import path from 'path'
@@ -439,6 +439,7 @@ interface MinecraftInstance {
   pinned?: boolean
   javaMinMemory?: string | null
   javaMaxMemory?: string | null
+  quickPlayServer?: string
 }
 
 interface ModrinthSearchHit {
@@ -2992,6 +2993,27 @@ app.whenReady().then(() => {
         opts.version.custom = loaderVersion
       }
 
+      if (typeof instance.quickPlayServer === 'string' && instance.quickPlayServer.trim()) {
+        const cleanAddr = instance.quickPlayServer.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
+        if (/^[a-zA-Z0-9._:-]{1,120}$/.test(cleanAddr)) {
+          const versionNums = parseVersion(instance.version)
+          const supportsQuickPlay = (versionNums[0] ?? 0) > 1 || (versionNums[1] ?? 0) >= 20
+          if (supportsQuickPlay) {
+            opts.quickPlay = {
+              type: 'multiplayer',
+              identifier: cleanAddr
+            }
+          } else {
+            const [host, portStr] = cleanAddr.split(':')
+            opts.server = {
+              host,
+              port: portStr || '25565'
+            }
+          }
+          console.log(`[QuickJoin] Conectando directamente a ${cleanAddr} (quickPlay=${supportsQuickPlay})`)
+        }
+      }
+
       launcher.on('debug', (msg: string) => {
         console.log(`[MCLC] ${msg}`)
         event.sender.send('minecraft-log', `[LAUNCHER] ${msg}`)
@@ -3366,6 +3388,94 @@ app.whenReady().then(() => {
 
   ipcMain.handle('delete-screenshot', async (_, instanceId: string, fileName: string) => {
     return await deleteScreenshot(instanceId, fileName)
+  })
+
+  ipcMain.handle('copy-screenshot-to-clipboard', async (_, instanceId: string, fileName: string) => {
+    try {
+      const screenshotsDir = resolveInstanceSubdir(instanceId, 'screenshots')
+      const safeName = path.basename(String(fileName || ''))
+      if (!screenshotsDir || !safeName || safeName !== fileName) {
+        return { success: false, message: 'Ruta de captura invalida.' }
+      }
+      const filePath = path.resolve(screenshotsDir, safeName)
+      if (!isPathInsideDir(filePath, screenshotsDir) || !(await pathExists(filePath))) {
+        return { success: false, message: 'No se encontro la captura.' }
+      }
+      const image = nativeImage.createFromPath(filePath)
+      if (image.isEmpty()) {
+        return { success: false, message: 'No se pudo leer la imagen.' }
+      }
+      clipboard.writeImage(image)
+      return { success: true }
+    } catch (error: any) {
+      return { success: false, message: error?.message || 'Error al copiar imagen.' }
+    }
+  })
+
+  const favoriteServersFile = path.join(app.getPath('userData'), 'favorite-servers.json')
+
+  ipcMain.handle('get-favorite-servers', async () => {
+    try {
+      if (!(await pathExists(favoriteServersFile))) return []
+      const raw = await fs.readFile(favoriteServersFile, 'utf-8')
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+
+  ipcMain.handle(
+    'save-favorite-servers',
+    async (_, servers: Array<{ id: string; name: string; address: string; preferredInstanceId?: string }>) => {
+      const safeList = (Array.isArray(servers) ? servers : [])
+        .filter((s) => s && typeof s.name === 'string' && typeof s.address === 'string' && s.address.trim())
+        .slice(0, 50)
+        .map((s) => ({
+          id: typeof s.id === 'string' && s.id.trim() ? s.id.trim() : `srv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: s.name.trim().slice(0, 50),
+          address: s.address.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').slice(0, 120),
+          preferredInstanceId: typeof s.preferredInstanceId === 'string' ? s.preferredInstanceId : undefined
+        }))
+      await fs.writeFile(favoriteServersFile, JSON.stringify(safeList, null, 2), 'utf-8')
+      return safeList
+    }
+  )
+
+  ipcMain.handle('ping-minecraft-server', async (_, rawAddress: string) => {
+    const cleanAddr = String(rawAddress || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
+    if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(cleanAddr)) {
+      return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null }
+    }
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 6500)
+      const res = await fetch(`https://api.mcsrvstat.us/3/${encodeURIComponent(cleanAddr)}`, {
+        headers: { 'User-Agent': 'MangoLauncher/1.6.0' },
+        signal: controller.signal
+      })
+      clearTimeout(timer)
+      if (!res.ok) {
+        return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null }
+      }
+      const data = (await res.json()) as {
+        online?: boolean
+        players?: { online?: number; max?: number }
+        motd?: { clean?: string[] }
+        version?: string
+        icon?: string
+      }
+      return {
+        online: Boolean(data.online),
+        playersOnline: Number(data.players?.online || 0),
+        playersMax: Number(data.players?.max || 0),
+        motd: Array.isArray(data.motd?.clean) ? data.motd.clean.join(' ').trim().slice(0, 140) : '',
+        version: typeof data.version === 'string' ? data.version.slice(0, 40) : '',
+        icon: typeof data.icon === 'string' && data.icon.startsWith('data:image/') ? data.icon : null
+      }
+    } catch {
+      return { online: false, playersOnline: 0, playersMax: 0, motd: '', version: '', icon: null }
+    }
   })
 
 // --- BUSCAR MODS ---
@@ -4277,6 +4387,13 @@ app.whenReady().then(() => {
 
     let remoteSkinUrl: string | null = null
     let variant: 'classic' | 'slim' = 'classic'
+    const capes: Array<{
+      id: string
+      alias: string
+      state: 'ACTIVE' | 'INACTIVE'
+      url: string
+      dataUrl: string | null
+    }> = []
 
     if (account.type === 'microsoft' && account.access_token) {
       try {
@@ -4286,11 +4403,37 @@ app.whenReady().then(() => {
         if (profileRes.ok) {
           const profile = (await profileRes.json()) as {
             skins?: Array<{ state?: string; url?: string; variant?: string }>
+            capes?: Array<{ id?: string; state?: string; url?: string; alias?: string }>
           }
           const activeSkin = profile.skins?.find((s) => s.state === 'ACTIVE') || profile.skins?.[0]
           if (activeSkin?.url) {
             remoteSkinUrl = activeSkin.url.replace(/^http:\/\//i, 'https://')
             variant = activeSkin.variant?.toLowerCase() === 'slim' ? 'slim' : 'classic'
+          }
+          if (Array.isArray(profile.capes)) {
+            for (const cape of profile.capes) {
+              if (!cape?.id || !cape?.url) continue
+              const httpsUrl = cape.url.replace(/^http:\/\//i, 'https://')
+              let capeDataUrl: string | null = null
+              try {
+                const cRes = await fetch(httpsUrl)
+                if (cRes.ok) {
+                  const cBuf = Buffer.from(await cRes.arrayBuffer())
+                  if (cBuf.byteLength >= 32) {
+                    capeDataUrl = `data:image/png;base64,${cBuf.toString('base64')}`
+                  }
+                }
+              } catch {
+                // Keep null dataUrl fallback
+              }
+              capes.push({
+                id: cape.id,
+                alias: cape.alias || 'Capa Oficial',
+                state: cape.state === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
+                url: httpsUrl,
+                dataUrl: capeDataUrl
+              })
+            }
           }
         }
       } catch (err) {
@@ -4379,7 +4522,54 @@ app.whenReady().then(() => {
       username: account.username,
       skinUrl: skinDataUrl,
       variant,
+      capes,
       skins: savedSkins
+    }
+  })
+
+  ipcMain.handle('set-minecraft-cape', async (_, capeId: string | null) => {
+    try {
+      const authData = await getAuthData()
+      const refreshed = await refreshSelectedMicrosoftAccount(authData)
+      if (refreshed.changed) {
+        await saveAuthData(refreshed.data)
+      }
+
+      const account = refreshed.data.accounts.find((a) => a.uuid === refreshed.data.selectedId)
+      if (!account || account.type !== 'microsoft' || !account.access_token) {
+        return {
+          success: false,
+          message: 'Necesitas una cuenta Microsoft (Premium) activa para cambiar tu capa.'
+        }
+      }
+
+      if (!capeId) {
+        const res = await fetch('https://api.minecraftservices.com/minecraft/profile/capes/active', {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${account.access_token}` }
+        })
+        if (!res.ok) {
+          return { success: false, message: `Mojang rechazo quitar la capa (HTTP ${res.status}).` }
+        }
+        return { success: true, message: 'Capa ocultada correctamente en tu cuenta Microsoft.' }
+      }
+
+      const res = await fetch('https://api.minecraftservices.com/minecraft/profile/capes/active', {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${account.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ capeId })
+      })
+
+      if (!res.ok) {
+        return { success: false, message: `Mojang rechazo el cambio de capa (HTTP ${res.status}).` }
+      }
+
+      return { success: true, message: 'Capa actualizada en tu cuenta Microsoft.' }
+    } catch (error: any) {
+      return { success: false, message: error?.message || 'Error al cambiar la capa.' }
     }
   })
 

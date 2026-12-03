@@ -1877,10 +1877,13 @@ function FriendsView({
   const handleLaunchCompatibleInstance = (instance: LauncherInstanceSummary, serverAddress: string) => {
     void navigator.clipboard?.writeText(serverAddress)
     void playSocialSound('confirmAction')
-    window.api.launchInstance(instance)
+    window.api.launchInstance({
+      ...instance,
+      quickPlayServer: serverAddress
+    })
     setTimedNotice({
       kind: 'success',
-      message: `IP ${serverAddress} copiada y lanzando ${instance.name}...`
+      message: `Uniendo con ${instance.name} directo a ${serverAddress}...`
     })
   }
 

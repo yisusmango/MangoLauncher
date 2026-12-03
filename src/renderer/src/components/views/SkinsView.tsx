@@ -9,15 +9,25 @@ interface SavedSkin {
   createdAt: number
 }
 
+interface MinecraftCape {
+  id: string
+  alias: string
+  state: 'ACTIVE' | 'INACTIVE'
+  url: string
+  dataUrl: string | null
+}
+
 interface ActiveAccountSkin {
   hasAccount: boolean
   isMicrosoft: boolean
   username: string | null
   skinUrl: string | null
   variant: 'classic' | 'slim'
+  capes?: MinecraftCape[]
 }
 
 type AnimationMode = 'idle' | 'walk' | 'run' | 'none'
+type CapeEquipmentMode = 'cape' | 'elytra'
 
 export default function SkinsView(): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -26,6 +36,9 @@ export default function SkinsView(): React.JSX.Element {
   const [savedSkins, setSavedSkins] = useState<SavedSkin[]>([])
   const [activeSkin, setActiveSkin] = useState<ActiveAccountSkin | null>(null)
   const [selectedSkinId, setSelectedSkinId] = useState<string | null>(null)
+  const [selectedCapeId, setSelectedCapeId] = useState<string | null>(null)
+  const [capeEquipment, setCapeEquipment] = useState<CapeEquipmentMode>('cape')
+  const [isApplyingCape, setIsApplyingCape] = useState<boolean>(false)
   const [animationMode, setAnimationMode] = useState<AnimationMode>('walk')
   const [autoRotate, setAutoRotate] = useState<boolean>(true)
   const [usernameImport, setUsernameImport] = useState<string>('')
@@ -36,6 +49,8 @@ export default function SkinsView(): React.JSX.Element {
   const selectedSkin = savedSkins.find((skin) => skin.id === selectedSkinId) ?? null
   const previewUrl = selectedSkin?.dataUrl ?? activeSkin?.skinUrl ?? null
   const previewVariant = selectedSkin?.variant ?? activeSkin?.variant ?? 'classic'
+  const availableCapes = activeSkin?.capes ?? []
+  const selectedCape = availableCapes.find((c) => c.id === selectedCapeId) ?? null
 
   const showNotice = (kind: 'success' | 'error' | 'info', message: string) => {
     setNotice({ kind, message })
@@ -48,6 +63,8 @@ export default function SkinsView(): React.JSX.Element {
     try {
       const active = await window.api.getActiveMinecraftSkin()
       setActiveSkin(active)
+      const currentActiveCape = active.capes?.find((c) => c.state === 'ACTIVE')
+      setSelectedCapeId(currentActiveCape ? currentActiveCape.id : null)
       if (Array.isArray(active.skins)) {
         setSavedSkins(active.skins)
       } else {
@@ -98,6 +115,18 @@ export default function SkinsView(): React.JSX.Element {
     })
   }, [previewUrl, previewVariant])
 
+  // Actualizar capa y modo Capa / Elytra en el visor 3D
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (!viewer) return
+    const capeSource = selectedCape?.dataUrl || selectedCape?.url || null
+    if (!capeSource) {
+      viewer.loadCape(null)
+      return
+    }
+    void viewer.loadCape(capeSource, { backEquipment: capeEquipment })
+  }, [selectedCape, capeEquipment])
+
   // Actualizar animacion y rotacion automatica
   useEffect(() => {
     const viewer = viewerRef.current
@@ -113,6 +142,32 @@ export default function SkinsView(): React.JSX.Element {
       viewer.animation = null
     }
   }, [animationMode, autoRotate])
+
+  const handleEquipCape = async (capeId: string | null) => {
+    if (isApplyingCape) return
+    setIsApplyingCape(true)
+    try {
+      const res = await window.api.setMinecraftCape(capeId)
+      showNotice(res.success ? 'success' : 'error', res.message)
+      if (res.success) {
+        setActiveSkin((prev) =>
+          prev
+            ? {
+                ...prev,
+                capes: prev.capes?.map((c) => ({
+                  ...c,
+                  state: c.id === capeId ? 'ACTIVE' : 'INACTIVE'
+                }))
+              }
+            : prev
+        )
+      }
+    } catch (err: any) {
+      showNotice('error', err?.message || 'No se pudo actualizar la capa.')
+    } finally {
+      setIsApplyingCape(false)
+    }
+  }
 
   const handleImportPng = async () => {
     setIsBusy(true)
@@ -273,6 +328,75 @@ export default function SkinsView(): React.JSX.Element {
             >
               Rotar
             </button>
+            <button
+              type="button"
+              disabled={!selectedCape}
+              onClick={() => setCapeEquipment((prev) => (prev === 'cape' ? 'elytra' : 'cape'))}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                capeEquipment === 'elytra' && selectedCape
+                  ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+                  : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] hover:text-[var(--app-text)]'
+              }`}
+              title="Alternar vista previa entre Capa y Elytra"
+            >
+              {capeEquipment === 'elytra' ? 'Modo: Elytra' : 'Modo: Capa'}
+            </button>
+          </div>
+
+          {/* Selector de Capas Oficiales */}
+          <div className="mt-4 w-full rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--app-subtle)]">
+                Capas oficiales ({availableCapes.length})
+              </span>
+              {selectedCape && (
+                <button
+                  type="button"
+                  onClick={() => setCapeEquipment((prev) => (prev === 'cape' ? 'elytra' : 'cape'))}
+                  className="text-[11px] font-semibold text-[var(--app-accent)] hover:underline"
+                >
+                  Ver como {capeEquipment === 'cape' ? 'Elytra' : 'Capa'}
+                </button>
+              )}
+            </div>
+
+            {!activeSkin?.isMicrosoft ? (
+              <p className="mt-2 text-xs text-[var(--app-muted)]">
+                Inicia sesión con una cuenta Microsoft para ver y cambiar tus capas oficiales.
+              </p>
+            ) : availableCapes.length === 0 ? (
+              <p className="mt-2 text-xs text-[var(--app-muted)]">
+                Tu cuenta Microsoft aún no tiene capas desbloqueadas.
+              </p>
+            ) : (
+              <div className="mt-2.5 space-y-2.5">
+                <select
+                  value={selectedCapeId || ''}
+                  onChange={(e) => setSelectedCapeId(e.target.value || null)}
+                  className="w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-2 text-xs font-medium text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
+                >
+                  <option value="">Sin capa (Oculta)</option>
+                  {availableCapes.map((cape) => (
+                    <option key={cape.id} value={cape.id}>
+                      {cape.alias} {cape.state === 'ACTIVE' ? '(Equipada)' : ''}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  disabled={isApplyingCape}
+                  onClick={() => void handleEquipCape(selectedCapeId)}
+                  className="w-full rounded-xl border border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--app-accent)] transition-all hover:brightness-110 disabled:opacity-50"
+                >
+                  {isApplyingCape
+                    ? 'Actualizando capa...'
+                    : selectedCapeId
+                      ? 'Equipar capa en Microsoft'
+                      : 'Quitar capa en Microsoft'}
+                </button>
+              </div>
+            )}
           </div>
 
           {selectedSkin && (

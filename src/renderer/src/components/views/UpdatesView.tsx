@@ -10,6 +10,22 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.6.0',
+    date: '3 de Diciembre, 2026',
+    title: 'Capas 3D + Elytra, Servidores Quick Join, Editor de Instancia y Detector de Crashes',
+    type: 'minor',
+    changes: [
+      'Capas oficiales en el Visor 3D de Skins: cambia entre tus capas de Microsoft (o desactivala) y usa el nuevo toggle Capa / Elytra para previsualizar como luce tu capa con Elytra.',
+      'Servidores Favoritos (Quick Join): nueva pestana Servidores con ping/jugadores en vivo y boton Entrar directo para abrir Minecraft conectado al servidor en 1 clic.',
+      'Boton Unirme en Mango Social: unete directo al servidor publico de un amigo con una instancia compatible sin copiar ni pegar IPs.',
+      'Editor de Instancia: renombra tus instancias, cambia el icono, asigna RAM exclusiva por instancia y cambia de loader (Vanilla, Fabric, Forge, Quilt, NeoForge) cuando quieras.',
+      'Organizacion de Instancias: fija tus favoritas arriba con estrella, busca por nombre/version y filtra por loader.',
+      'Actualizador de Mods en 1 clic desde Modrinth y Detector inteligente de Crashes en espanol con boton directo para desactivar el mod culpable.',
+      'Galeria Pro: copia cualquier captura al portapapeles en 1 clic, filtra por todas las instancias y navega con flechas del teclado.',
+      'Tema Mango como tema principal por defecto + 4 nuevos temas visuales (Esmeralda, End, Diamante y Nether), deteccion de RAM real de tu PC, minimizar al jugar, control de volumen social y Limpiador de Espacio en Disco en 1 clic.'
+    ]
+  },
+  {
     version: 'v1.5.1',
     date: '3 de Diciembre, 2026',
     title: 'Parche de Seguridad y Proteccion del Cliente',
