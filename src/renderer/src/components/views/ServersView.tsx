@@ -38,6 +38,9 @@ export default function ServersView(): React.JSX.Element {
   const [selectedInstanceId, setSelectedInstanceId] = useState<string>('')
   const [newName, setNewName] = useState<string>('')
   const [newAddress, setNewAddress] = useState<string>('')
+  const [editingServerId, setEditingServerId] = useState<string | null>(null)
+  const [editServerName, setEditServerName] = useState<string>('')
+  const [editServerAddress, setEditServerAddress] = useState<string>('')
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; message: string } | null>(null)
   const [isRefreshingAll, setIsRefreshingAll] = useState<boolean>(false)
 
@@ -139,8 +142,35 @@ export default function ServersView(): React.JSX.Element {
   }
 
   const handleDeleteServer = async (id: string) => {
+    if (editingServerId === id) {
+      setEditingServerId(null)
+    }
     const updated = await window.api.saveFavoriteServers(servers.filter((s) => s.id !== id))
     setServers(updated)
+  }
+
+  const handleStartEdit = (server: FavoriteServer) => {
+    setEditingServerId(server.id)
+    setEditServerName(server.name)
+    setEditServerAddress(server.address)
+  }
+
+  const handleSaveEdit = async (serverId: string) => {
+    const cleanName = editServerName.trim()
+    const cleanAddr = editServerAddress.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
+    if (!cleanName || !cleanAddr) return
+
+    const nextList = servers.map((s) =>
+      s.id === serverId ? { ...s, name: cleanName, address: cleanAddr } : s
+    )
+    const updated = await window.api.saveFavoriteServers(nextList)
+    setServers(updated)
+    setEditingServerId(null)
+    const edited = updated.find((s) => s.id === serverId)
+    if (edited) {
+      showNotice('success', `Servidor "${edited.name}" actualizado.`)
+      void pingServer(edited)
+    }
   }
 
   const handleUpdatePreferredInstance = async (serverId: string, instanceId: string) => {
@@ -254,86 +284,147 @@ export default function ServersView(): React.JSX.Element {
           {servers.map((server) => {
             const ping = pings[server.id]
             const currentInstId = server.preferredInstanceId || selectedInstanceId
+            const isEditing = editingServerId === server.id
+
             return (
               <div
                 key={server.id}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4 transition-all hover:border-[color:var(--app-accent)]"
               >
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]">
-                    {ping?.icon ? (
-                      <img src={ping.icon} alt={server.name} className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="text-xl">🌐</span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="truncate text-sm font-bold text-[var(--app-text)]">{server.name}</h3>
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
-                          ping?.loading
-                            ? 'border-[color:var(--app-border)] bg-[var(--app-surface-2)] text-[var(--app-muted)]'
-                            : ping?.online
-                              ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
-                              : 'border-red-400/25 bg-red-500/10 text-red-200'
-                        }`}
+                {isEditing ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void handleSaveEdit(server.id)
+                    }}
+                    className="space-y-3"
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--app-subtle)]">
+                      Editar servidor
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={editServerName}
+                        maxLength={50}
+                        onChange={(e) => setEditServerName(e.target.value)}
+                        placeholder="Nombre del servidor"
+                        className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
+                      />
+                      <input
+                        type="text"
+                        value={editServerAddress}
+                        maxLength={120}
+                        onChange={(e) => setEditServerAddress(e.target.value)}
+                        placeholder="IP / Dominio"
+                        className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 font-mono text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
+                      />
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingServerId(null)}
+                        className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--app-muted)] hover:text-[var(--app-text)]"
                       >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            ping?.loading ? 'bg-amber-400 animate-pulse' : ping?.online ? 'bg-emerald-400' : 'bg-red-400'
-                          }`}
-                        />
-                        {ping?.loading
-                          ? 'Ping...'
-                          : ping?.online
-                            ? `${ping.playersOnline}/${ping.playersMax}${typeof ping.latencyMs === 'number' ? ` · ${ping.latencyMs} ms` : ''}`
-                            : 'Offline'}
-                      </span>
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={!editServerName.trim() || !editServerAddress.trim()}
+                        className="rounded-xl bg-[var(--app-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--app-accent-contrast)] disabled:opacity-50"
+                      >
+                        Guardar
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="flex items-start gap-3.5">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]">
+                        {ping?.icon ? (
+                          <img src={ping.icon} alt={server.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <span className="text-xl">🌐</span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="truncate text-sm font-bold text-[var(--app-text)]">{server.name}</h3>
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                              ping?.loading
+                                ? 'border-[color:var(--app-border)] bg-[var(--app-surface-2)] text-[var(--app-muted)]'
+                                : ping?.online
+                                  ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-red-400/25 bg-red-500/10 text-red-200'
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                ping?.loading ? 'bg-amber-400 animate-pulse' : ping?.online ? 'bg-emerald-400' : 'bg-red-400'
+                              }`}
+                            />
+                            {ping?.loading
+                              ? 'Ping...'
+                              : ping?.online
+                                ? `${ping.playersOnline}/${ping.playersMax}${typeof ping.latencyMs === 'number' ? ` · ${ping.latencyMs} ms` : ''}`
+                                : 'Offline'}
+                          </span>
+                        </div>
+
+                        <p className="mt-0.5 truncate font-mono text-xs text-[var(--app-subtle)]">{server.address}</p>
+                        {ping?.motd && (
+                          <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-[var(--app-muted)]">{ping.motd}</p>
+                        )}
+                        {ping?.version && (
+                          <p className="mt-1 text-[10px] text-[var(--app-subtle)]">Versión: {ping.version}</p>
+                        )}
+                      </div>
                     </div>
 
-                    <p className="mt-0.5 truncate font-mono text-xs text-[var(--app-subtle)]">{server.address}</p>
-                    {ping?.motd && (
-                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-[var(--app-muted)]">{ping.motd}</p>
-                    )}
-                    {ping?.version && (
-                      <p className="mt-1 text-[10px] text-[var(--app-subtle)]">Versión: {ping.version}</p>
-                    )}
-                  </div>
-                </div>
+                    <div className="flex flex-wrap items-center gap-2 border-t border-[color:var(--app-border-soft)] pt-3">
+                      <select
+                        value={currentInstId}
+                        onChange={(e) => void handleUpdatePreferredInstance(server.id, e.target.value)}
+                        className="min-w-0 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-2.5 py-1.5 text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
+                      >
+                        {instances.map((inst) => (
+                          <option key={inst.id} value={inst.id}>
+                            {inst.name} ({inst.version})
+                          </option>
+                        ))}
+                      </select>
 
-                <div className="flex flex-wrap items-center gap-2 border-t border-[color:var(--app-border-soft)] pt-3">
-                  <select
-                    value={currentInstId}
-                    onChange={(e) => void handleUpdatePreferredInstance(server.id, e.target.value)}
-                    className="min-w-0 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-2.5 py-1.5 text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
-                  >
-                    {instances.map((inst) => (
-                      <option key={inst.id} value={inst.id}>
-                        {inst.name} ({inst.version})
-                      </option>
-                    ))}
-                  </select>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickJoin(server)}
+                        disabled={instances.length === 0}
+                        className="rounded-xl bg-[var(--app-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_20px_var(--app-glow)] transition-transform hover:-translate-y-0.5 disabled:opacity-50"
+                      >
+                        Entrar directo
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleQuickJoin(server)}
-                    disabled={instances.length === 0}
-                    className="rounded-xl bg-[var(--app-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_20px_var(--app-glow)] transition-transform hover:-translate-y-0.5 disabled:opacity-50"
-                  >
-                    Entrar directo
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(server)}
+                        className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-2.5 py-1.5 text-xs text-[var(--app-muted)] transition-colors hover:border-[var(--app-accent)] hover:text-[var(--app-text)]"
+                        title="Editar nombre o IP"
+                      >
+                        ✎
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteServer(server.id)}
-                    className="rounded-xl border border-red-400/20 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-200 hover:bg-red-500/20"
-                    title="Eliminar servidor"
-                  >
-                    ✕
-                  </button>
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteServer(server.id)}
+                        className="rounded-xl border border-red-400/20 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-200 hover:bg-red-500/20"
+                        title="Eliminar servidor"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )
           })}
