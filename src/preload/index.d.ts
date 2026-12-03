@@ -21,6 +21,44 @@ interface MinecraftInstance {
   loaderVersion?: string
   playtime: number
   icon: string
+  pinned?: boolean
+  javaMinMemory?: string | null
+  javaMaxMemory?: string | null
+}
+
+interface UpdateInstanceData {
+  id: string
+  name?: string
+  icon?: string
+  loader?: string
+  loaderVersion?: string | null
+  pinned?: boolean
+  javaMinMemory?: string | null
+  javaMaxMemory?: string | null
+}
+
+interface CrashReportAnalysis {
+  instanceId: string
+  instanceName: string
+  version: string
+  loader: string
+  exitCode: number
+  title: string
+  summary: string
+  suggestion: string
+  category: 'memory' | 'missing_dep' | 'mod_conflict' | 'gpu' | 'unknown'
+  culpritFileName?: string | null
+  missingDependency?: string | null
+  excerpt?: string
+}
+
+interface UpdateModsResult {
+  success: boolean
+  updatedCount: number
+  upToDateCount: number
+  skippedCount: number
+  updatedMods: Array<{ oldFile: string; newFile: string }>
+  message: string
 }
 
 interface CreateInstanceData {
@@ -184,6 +222,7 @@ declare global {
       launchInstance: (instance: MinecraftInstance) => void
       getInstances: () => Promise<MinecraftInstance[]>
       createInstance: (data: CreateInstanceData) => Promise<MinecraftInstance[]>
+      updateInstance: (data: UpdateInstanceData) => Promise<MinecraftInstance[]>
       selectInstanceIcon: () => Promise<string | null>
       selectImportSource: () => Promise<ImportSourceSummary | null>
       importInstance: (data: ImportInstanceData) => Promise<{ instances: MinecraftInstance[]; importedEntries: string[] }>
@@ -215,6 +254,7 @@ declare global {
       openExternalUrl: (url: string) => Promise<boolean>;
       openModsFolder: (instanceId: string) => void;
       getInstalledMods: (instanceId: string) => Promise<{fileName: string, isEnabled: boolean}[]>;
+      updateInstanceMods: (instanceId: string, mcVersion: string, loader: string) => Promise<UpdateModsResult>;
       toggleMod: (instanceId: string, fileName: string) => Promise<{success: boolean, newFileName?: string, message?: string}>;
       deleteMod: (instanceId: string, fileName: string) => Promise<{success: boolean, message?: string}>;
       selectAndImportMrpack: () => Promise<{ canceled: boolean; instances?: MinecraftInstance[]; installedFiles?: number; instanceId?: string; instanceName?: string }>;
@@ -241,6 +281,7 @@ declare global {
       installUpdate: () => void
 
       onMinecraftLog: (callback: (log: string) => void) => void
+      onMinecraftCrashReport: (callback: (report: CrashReportAnalysis) => void) => void
       onSocialGameActivity: (
         callback: (data: {
           state: 'playing' | 'launcher'

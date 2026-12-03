@@ -92,6 +92,21 @@ function App(): React.JSX.Element {
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('warm')
   const [logs, setLogs] = useState<string[]>([])
   const [isConsoleOpen, setIsConsoleOpen] = useState(false)
+  const [crashReport, setCrashReport] = useState<{
+    instanceId: string
+    instanceName: string
+    version: string
+    loader: string
+    exitCode: number
+    title: string
+    summary: string
+    suggestion: string
+    category: 'memory' | 'missing_dep' | 'mod_conflict' | 'gpu' | 'unknown'
+    culpritFileName?: string | null
+    missingDependency?: string | null
+    excerpt?: string
+  } | null>(null)
+  const [crashActionFeedback, setCrashActionFeedback] = useState<string | null>(null)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
   const [isUpdateReady, setIsUpdateReady] = useState(false)
   const [showUpdateToast, setShowUpdateToast] = useState(false)
@@ -238,6 +253,11 @@ function App(): React.JSX.Element {
           return newLogs.slice(-500)
         })
         if (log.includes('[ERROR]')) setIsConsoleOpen(true)
+      })
+
+      window.api.onMinecraftCrashReport?.((report) => {
+        setCrashReport(report)
+        setCrashActionFeedback(null)
       })
 
       window.api.onUpdateAvailable((version: string) => {
@@ -534,6 +554,109 @@ function App(): React.JSX.Element {
             <span className="text-xs font-medium text-[var(--app-subtle)]">
               {appState.downloadProgress}% completado
             </span>
+          </div>
+        </div>
+      )}
+
+      {crashReport && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-[28px] border border-red-400/30 bg-[var(--app-surface)] p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[color:var(--app-border-soft)] pb-4">
+              <div>
+                <span className="inline-flex items-center rounded-full border border-red-400/30 bg-red-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-red-200">
+                  Detector de Crashes · Código {crashReport.exitCode}
+                </span>
+                <h3 className="mt-2 text-lg font-bold text-[var(--app-text)]">{crashReport.title}</h3>
+                <p className="mt-0.5 text-xs text-[var(--app-subtle)]">
+                  {crashReport.instanceName} · Minecraft {crashReport.version} ({crashReport.loader})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCrashReport(null)}
+                className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-sm">
+              <p className="leading-6 text-[var(--app-text)]">{crashReport.summary}</p>
+              <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-3.5 text-xs leading-5 text-[var(--app-muted)]">
+                <strong className="text-[var(--app-accent)]">Solución recomendada: </strong>
+                {crashReport.suggestion}
+              </div>
+
+              {crashReport.excerpt && (
+                <div className="rounded-xl border border-red-400/20 bg-black/40 p-3 font-mono text-[11px] text-red-200/90 break-words">
+                  {crashReport.excerpt}
+                </div>
+              )}
+
+              {crashActionFeedback && (
+                <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-2 text-xs font-medium text-emerald-100">
+                  {crashActionFeedback}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[color:var(--app-border-soft)] pt-4">
+              {crashReport.culpritFileName && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await window.api.toggleMod(crashReport.instanceId, crashReport.culpritFileName!)
+                    if (res.success) {
+                      setCrashActionFeedback(
+                        `Mod "${crashReport.culpritFileName}" desactivado. Ya puedes volver a intentar abrir la instancia.`
+                      )
+                    } else {
+                      setCrashActionFeedback(res.message || 'No se pudo desactivar el mod.')
+                    }
+                  }}
+                  className="rounded-xl border border-amber-400/35 bg-amber-500/20 px-3.5 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/30"
+                >
+                  Desactivar {crashReport.culpritFileName}
+                </button>
+              )}
+
+              {crashReport.loader.toLowerCase() !== 'vanilla' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.api.openModsManagerWindow(
+                      crashReport.instanceId,
+                      crashReport.instanceName,
+                      crashReport.version,
+                      crashReport.loader
+                    )
+                    setCrashReport(null)
+                  }}
+                  className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] hover:border-[var(--app-accent)]"
+                >
+                  Abrir Gestor de Mods
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsConsoleOpen(true)
+                  setCrashReport(null)
+                }}
+                className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] hover:border-[var(--app-accent)]"
+              >
+                Ver consola
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCrashReport(null)}
+                className="rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)]"
+              >
+                Entendido
+              </button>
+            </div>
           </div>
         </div>
       )}
