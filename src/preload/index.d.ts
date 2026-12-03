@@ -24,6 +24,31 @@ interface MinecraftInstance {
   pinned?: boolean
   javaMinMemory?: string | null
   javaMaxMemory?: string | null
+  quickPlayServer?: string
+}
+
+interface FavoriteServerItem {
+  id: string
+  name: string
+  address: string
+  preferredInstanceId?: string
+}
+
+interface ServerPingResult {
+  online: boolean
+  playersOnline: number
+  playersMax: number
+  motd: string
+  version: string
+  icon?: string | null
+}
+
+interface MinecraftCapeInfo {
+  id: string
+  alias: string
+  state: 'ACTIVE' | 'INACTIVE'
+  url: string
+  dataUrl: string | null
 }
 
 interface UpdateInstanceData {
@@ -238,6 +263,9 @@ declare global {
       getSystemInfo: () => Promise<SystemInfoData>
       getStorageBreakdown: () => Promise<StorageBreakdownData>
       cleanStorage: () => Promise<CleanStorageResult>
+      getFavoriteServers: () => Promise<FavoriteServerItem[]>
+      saveFavoriteServers: (servers: FavoriteServerItem[]) => Promise<FavoriteServerItem[]>
+      pingMinecraftServer: (address: string) => Promise<ServerPingResult>
       loginMicrosoft: () => Promise<AuthData | null>
       loginOffline: (username: string) => Promise<AuthData>
       getAuthData: () => Promise<AuthData>
@@ -271,8 +299,9 @@ declare global {
       importSkinByUsername: (username: string) => Promise<{ skinId: string; skins: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
       updateSkinVariant: (skinId: string, variant: 'classic' | 'slim') => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
       deleteSavedSkin: (skinId: string) => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
-      getActiveMinecraftSkin: () => Promise<{ hasAccount: boolean; isMicrosoft: boolean; username: string | null; skinUrl: string | null; variant: 'classic' | 'slim'; skins?: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
+      getActiveMinecraftSkin: () => Promise<{ hasAccount: boolean; isMicrosoft: boolean; username: string | null; skinUrl: string | null; variant: 'classic' | 'slim'; capes?: MinecraftCapeInfo[]; skins?: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
       applyMinecraftSkin: (skinId: string, variant?: 'classic' | 'slim') => Promise<{ success: boolean; message: string }>;
+      setMinecraftCape: (capeId: string | null) => Promise<{ success: boolean; message: string }>;
       exportInstanceShareManifest: (instanceId: string) => Promise<{ name: string; version: string; loader: string; loaderVersion?: string; mods: Array<{ projectId: string; versionId?: string; fileName: string }>; unresolvedCount: number }>;
       installSharedInstance: (manifest: { name: string; version: string; loader: string; loaderVersion?: string; mods?: Array<{ projectId: string; versionId?: string; fileName?: string }> }) => Promise<{ success: boolean; instanceId?: string; instanceName?: string; installedMods?: number; message: string }>;
       onUpdateAvailable: (callback: (version: string) => void) => void
@@ -298,6 +327,7 @@ declare global {
 
       getScreenshots: (instanceId: string) => Promise<ScreenshotData[]>
       deleteScreenshot: (instanceId: string, fileName: string) => Promise<boolean>
+      copyScreenshotToClipboard: (instanceId: string, fileName: string) => Promise<{ success: boolean; message?: string }>
       openScreenshotFolder: (instanceId: string) => void
       
       // ESTA ES LA QUE FALTABA

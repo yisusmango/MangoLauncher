@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
 interface DownloadProgressData { percentage: number; speed: string; phase?: string; isDownloading?: boolean; downloadFile?: string; assetsCompleted?: number; assetsTotal?: number; assetsRemaining?: number; remainingBytes?: number; totalBytes?: number }
-interface MinecraftInstance { id: string; name: string; version: string; loader: string; loaderVersion?: string; playtime: number; icon: string; pinned?: boolean; javaMinMemory?: string | null; javaMaxMemory?: string | null }
+interface MinecraftInstance { id: string; name: string; version: string; loader: string; loaderVersion?: string; playtime: number; icon: string; pinned?: boolean; javaMinMemory?: string | null; javaMaxMemory?: string | null; quickPlayServer?: string }
 interface CreateInstanceData { name: string; version: string; loader?: string; loaderVersion?: string; icon?: string }
 interface ImportInstanceData extends CreateInstanceData { sourcePath: string }
 type MinecraftVersionType = 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
@@ -41,6 +41,11 @@ const api = {
   getSystemInfo: async () => { return await ipcRenderer.invoke('get-system-info') },
   getStorageBreakdown: async () => { return await ipcRenderer.invoke('get-storage-breakdown') },
   cleanStorage: async () => { return await ipcRenderer.invoke('clean-storage') },
+  getFavoriteServers: async () => { return await ipcRenderer.invoke('get-favorite-servers') },
+  saveFavoriteServers: async (servers: Array<{ id: string; name: string; address: string; preferredInstanceId?: string }>) => {
+    return await ipcRenderer.invoke('save-favorite-servers', servers)
+  },
+  pingMinecraftServer: async (address: string) => { return await ipcRenderer.invoke('ping-minecraft-server', address) },
   loginMicrosoft: async (): Promise<AuthData | null> => { return await ipcRenderer.invoke('login-microsoft') },
   loginOffline: async (username: string): Promise<AuthData> => { return await ipcRenderer.invoke('login-offline', username) },
   getAuthData: async (): Promise<AuthData> => { return await ipcRenderer.invoke('get-auth-data') },
@@ -73,6 +78,9 @@ const api = {
   updateDiscordStatus: (details: string, state: string): void => { ipcRenderer.send('update-discord-rpc', { details, state }) },
   getScreenshots: async (instanceId: string): Promise<ScreenshotData[]> => { return await ipcRenderer.invoke('get-screenshots', instanceId) },
   deleteScreenshot: async (instanceId: string, fileName: string): Promise<boolean> => { return await ipcRenderer.invoke('delete-screenshot', instanceId, fileName) },
+  copyScreenshotToClipboard: async (instanceId: string, fileName: string): Promise<{ success: boolean; message?: string }> => {
+    return await ipcRenderer.invoke('copy-screenshot-to-clipboard', instanceId, fileName)
+  },
   openScreenshotFolder: (instanceId: string): void => { ipcRenderer.send('open-screenshots-folder', instanceId) },
   cleanInstanceLogs: async (instanceId: string): Promise<CleanLogsResult> => { return await ipcRenderer.invoke('clean-instance-logs', instanceId) },
   installMod: async (projectId: string, instanceId: string, mcVersion: string, loader: string) => { 
@@ -115,6 +123,7 @@ const api = {
   deleteSavedSkin: async (skinId: string) => { return await ipcRenderer.invoke('delete-saved-skin', skinId) },
   getActiveMinecraftSkin: async () => { return await ipcRenderer.invoke('get-active-minecraft-skin') },
   applyMinecraftSkin: async (skinId: string, variant?: 'classic' | 'slim') => { return await ipcRenderer.invoke('apply-minecraft-skin', skinId, variant) },
+  setMinecraftCape: async (capeId: string | null) => { return await ipcRenderer.invoke('set-minecraft-cape', capeId) },
   exportInstanceShareManifest: async (instanceId: string) => { return await ipcRenderer.invoke('export-instance-share-manifest', instanceId) },
   installSharedInstance: async (manifest: { name: string; version: string; loader: string; loaderVersion?: string; mods?: Array<{ projectId: string; versionId?: string; fileName?: string }> }) => {
     return await ipcRenderer.invoke('install-shared-instance', manifest)

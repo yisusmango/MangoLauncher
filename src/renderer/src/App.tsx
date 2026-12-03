@@ -6,6 +6,7 @@ import SettingsView from './components/views/SettingsView'
 import UpdatesView from './components/views/UpdatesView'
 import GalleryView from './components/views/GalleryView'
 import SkinsView from './components/views/SkinsView'
+import ServersView from './components/views/ServersView'
 import UpdateToast from './components/layout/UpdateToast'
 import LogConsole from './components/layout/LogConsole'
 import SocialNotificationToast, {
@@ -15,7 +16,7 @@ import CreateInstanceWindow from './components/views/CreateInstanceWindow'
 import ModsManagerWindow from './components/views/ModsManagerWindow'
 import { playSocialSound, primeSocialSounds, setSocialSoundConfig } from './utils/socialSounds'
 
-type ViewType = 'instances' | 'skins' | 'settings' | 'updates' | 'gallery'
+type ViewType = 'instances' | 'servers' | 'skins' | 'settings' | 'updates' | 'gallery'
 type ThemePreference = 'warm' | 'dark' | 'light' | 'emerald' | 'end' | 'diamond' | 'nether' | 'auto'
 type ResolvedTheme = Exclude<ThemePreference, 'auto'>
 
@@ -141,6 +142,7 @@ function App(): React.JSX.Element {
   const updateDiscordForRoute = (route: ViewType | 'friends'): void => {
     const statusMap: Record<ViewType | 'friends', string> = {
       instances: 'Gestionando Instancias',
+      servers: 'Explorando Servidores',
       skins: 'Editando Skins 3D',
       friends: 'Viendo a sus Amigos',
       settings: 'Configurando el Motor',
@@ -391,6 +393,8 @@ function App(): React.JSX.Element {
     switch (currentView) {
       case 'instances':
         return <InstancesView />
+      case 'servers':
+        return <ServersView />
       case 'skins':
         return <SkinsView />
       case 'settings':

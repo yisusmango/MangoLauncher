@@ -43,7 +43,8 @@ interface MinecraftInstance {
 const sidebarItems: SidebarItem[] = [
   { id: 'friends', label: 'Amigos', icon: '🤝', tooltip: 'Presencia social y solicitudes' },
   { id: 'instances', label: 'Instancias', icon: '📦', tooltip: 'Gestionar instancias de juego' },
-  { id: 'skins', label: 'Skins 3D', icon: '👕', tooltip: 'Gestor de Skins 3D' },
+  { id: 'servers', label: 'Servidores', icon: '🌐', tooltip: 'Servidores favoritos (Quick Join)' },
+  { id: 'skins', label: 'Skins 3D', icon: '👕', tooltip: 'Gestor de Skins 3D y Capas' },
   { id: 'gallery', label: 'Galería', icon: '📸', tooltip: 'Ver capturas de pantalla' },
   { id: 'settings', label: 'Ajustes', icon: '⚙️', tooltip: 'Ajustes de la aplicación' }
 ]
