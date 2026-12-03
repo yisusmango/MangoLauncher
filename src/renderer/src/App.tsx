@@ -13,10 +13,10 @@ import SocialNotificationToast, {
 } from './components/layout/SocialNotificationToast'
 import CreateInstanceWindow from './components/views/CreateInstanceWindow'
 import ModsManagerWindow from './components/views/ModsManagerWindow'
-import { playSocialSound, primeSocialSounds } from './utils/socialSounds'
+import { playSocialSound, primeSocialSounds, setSocialSoundConfig } from './utils/socialSounds'
 
 type ViewType = 'instances' | 'skins' | 'settings' | 'updates' | 'gallery'
-type ThemePreference = 'dark' | 'light' | 'warm' | 'auto'
+type ThemePreference = 'warm' | 'dark' | 'light' | 'emerald' | 'end' | 'diamond' | 'nether' | 'auto'
 type ResolvedTheme = Exclude<ThemePreference, 'auto'>
 
 interface SocialPresenceContext {
@@ -60,21 +60,25 @@ interface AppState {
 
 function normalizeThemePreference(theme?: string): ThemePreference {
   switch (theme) {
-    case 'light':
-    case 'dark':
     case 'warm':
+    case 'dark':
+    case 'light':
+    case 'emerald':
+    case 'end':
+    case 'diamond':
+    case 'nether':
     case 'auto':
       return theme
     case 'calor':
       return 'warm'
     default:
-      return 'dark'
+      return 'warm'
   }
 }
 
 function resolveThemePreference(theme: ThemePreference, prefersDark: boolean): ResolvedTheme {
   if (theme === 'auto') {
-    return prefersDark ? 'dark' : 'light'
+    return prefersDark ? 'warm' : 'light'
   }
 
   return theme
@@ -84,8 +88,8 @@ function App(): React.JSX.Element {
   const [secondaryRoute, setSecondaryRoute] = useState<'create-instance' | 'mods-manager' | null>(null)
   const [currentView, setCurrentView] = useState<ViewType>('instances')
   const [isFriendsOpen, setIsFriendsOpen] = useState(false)
-  const [themePreference, setThemePreference] = useState<ThemePreference>('dark')
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('dark')
+  const [themePreference, setThemePreference] = useState<ThemePreference>('warm')
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('warm')
   const [logs, setLogs] = useState<string[]>([])
   const [isConsoleOpen, setIsConsoleOpen] = useState(false)
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
@@ -147,6 +151,10 @@ function App(): React.JSX.Element {
     const loadThemePreference = async () => {
       const savedSettings = await window.api.getSettings()
       setThemePreference(normalizeThemePreference(savedSettings?.theme))
+      setSocialSoundConfig({
+        enabled: savedSettings?.socialSoundEnabled !== false,
+        volume: typeof savedSettings?.socialSoundVolume === 'number' ? savedSettings.socialSoundVolume : 100
+      })
     }
 
     void loadThemePreference()

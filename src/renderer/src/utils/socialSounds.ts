@@ -122,13 +122,34 @@ export function primeSocialSounds(): void {
   )
 }
 
+let socialSoundEnabled = true
+let socialSoundVolume = 1
+
+export function setSocialSoundConfig(config: { enabled?: boolean; volume?: number }): void {
+  if (typeof config.enabled === 'boolean') {
+    socialSoundEnabled = config.enabled
+  }
+  if (typeof config.volume === 'number' && Number.isFinite(config.volume)) {
+    const normalized = config.volume > 1 ? config.volume / 100 : config.volume
+    socialSoundVolume = Math.max(0, Math.min(1, normalized))
+  }
+}
+
+export function getSocialSoundConfig(): { enabled: boolean; volume: number } {
+  return {
+    enabled: socialSoundEnabled,
+    volume: Math.round(socialSoundVolume * 100)
+  }
+}
+
 async function playFallbackAudio(key: SocialSoundKey): Promise<void> {
+  if (!socialSoundEnabled || socialSoundVolume <= 0) return
   const url = await getAudioUrl(key)
   if (!url) return
 
   const player = new Audio(url)
   player.preload = 'auto'
-  player.volume = soundVolumes[key]
+  player.volume = Math.max(0, Math.min(1, soundVolumes[key] * socialSoundVolume))
   player.currentTime = 0
   activePlayers.add(player)
   player.addEventListener('ended', () => cleanupPlayer(player), { once: true })
@@ -137,6 +158,7 @@ async function playFallbackAudio(key: SocialSoundKey): Promise<void> {
 }
 
 export async function playSocialSound(key: SocialSoundKey): Promise<void> {
+  if (!socialSoundEnabled || socialSoundVolume <= 0) return
   try {
     installSoundUnlockListeners()
 
@@ -151,7 +173,7 @@ export async function playSocialSound(key: SocialSoundKey): Promise<void> {
     const source = context.createBufferSource()
     const gain = context.createGain()
     source.buffer = buffer
-    gain.gain.value = soundVolumes[key]
+    gain.gain.value = Math.max(0, Math.min(1, soundVolumes[key] * socialSoundVolume))
     source.connect(gain)
     gain.connect(context.destination)
     source.start(0)

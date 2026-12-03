@@ -1,4 +1,5 @@
 import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, safeStorage, type OpenDialogOptions } from 'electron'
+import os from 'os'
 import { join } from 'path'
 import path from 'path'
 import { promises as fs } from 'fs'
@@ -39,6 +40,81 @@ function isPathInsideDir(targetPath: string, baseDir: string): boolean {
   const resolvedTarget = path.resolve(targetPath)
   const relative = path.relative(resolvedBase, resolvedTarget)
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+}
+
+const TRUSTED_MODPACK_DOWNLOAD_HOSTS = new Set([
+  'cdn.modrinth.com',
+  'cdn-raw.modrinth.com',
+  'github.com',
+  'raw.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'edge.forgecdn.net',
+  'mediafilez.forgecdn.net',
+  'libraries.minecraft.net',
+  'piston-data.mojang.com',
+  'resources.download.minecraft.net'
+])
+
+function isTrustedModpackDownloadUrl(rawUrl: string): boolean {
+  if (typeof rawUrl !== 'string') return false
+  try {
+    const parsed = new URL(rawUrl.trim())
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    return TRUSTED_MODPACK_DOWNLOAD_HOSTS.has(host)
+  } catch {
+    return false
+  }
+}
+
+async function verifyDownloadedFileHashes(
+  filePath: string,
+  hashes?: { sha1?: string; sha512?: string }
+): Promise<boolean> {
+  if (!hashes || (!hashes.sha512 && !hashes.sha1)) return true
+  const data = await fs.readFile(filePath)
+  if (hashes.sha512) {
+    const actual = createHash('sha512').update(data).digest('hex').toLowerCase()
+    if (actual !== hashes.sha512.trim().toLowerCase()) return false
+  }
+  if (hashes.sha1) {
+    const actual = createHash('sha1').update(data).digest('hex').toLowerCase()
+    if (actual !== hashes.sha1.trim().toLowerCase()) return false
+  }
+  return true
+}
+
+function resolveInstanceSubdir(instanceId: string, ...segments: string[]): string | null {
+  const rawId = String(instanceId || '')
+  const safeId = path.basename(rawId)
+  if (!safeId || safeId !== rawId || safeId === '.' || safeId === '..') return null
+  const instancesRoot = path.resolve(app.getPath('userData'), 'instances')
+  const target = path.resolve(instancesRoot, safeId, ...segments)
+  return isPathInsideDir(target, instancesRoot) ? target : null
+}
+
+async function getDirectorySizeBytes(dirPath: string): Promise<number> {
+  let total = 0
+  try {
+    const entries = await fs.readdir(dirPath, { withFileTypes: true })
+    for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry.name)
+      try {
+        if (entry.isDirectory()) {
+          total += await getDirectorySizeBytes(fullPath)
+        } else if (entry.isFile()) {
+          const stat = await fs.stat(fullPath)
+          total += stat.size
+        }
+      } catch {
+        // Ignore unreadable entries
+      }
+    }
+  } catch {
+    return 0
+  }
+  return total
 }
 
 function patchMinecraftLauncherCoreForgeSupport(): void {
@@ -204,6 +280,10 @@ interface ModrinthPackIndex {
   files?: Array<{
     path: string
     downloads?: string[]
+    hashes?: {
+      sha1?: string
+      sha512?: string
+    }
     env?: {
       client?: string
       server?: string
@@ -223,6 +303,9 @@ interface AppSettings {
   autoUpdate: boolean
   shareServerAddress?: boolean
   readReceiptsEnabled?: boolean
+  minimizeOnLaunch?: boolean
+  socialSoundEnabled?: boolean
+  socialSoundVolume?: number
   windowWidth?: number
   windowHeight?: number
 }
@@ -528,10 +611,13 @@ async function resolveImportContentRoot(sourcePath: string): Promise<string> {
 const defaultSettings: AppSettings = {
   javaMinMemory: '2',
   javaMaxMemory: '4',
-  theme: 'dark',
+  theme: 'warm',
   autoUpdate: true,
   shareServerAddress: true,
   readReceiptsEnabled: true,
+  minimizeOnLaunch: false,
+  socialSoundEnabled: true,
+  socialSoundVolume: 100,
   windowWidth: 900,  // Ancho por defecto
   windowHeight: 670  // Alto por defecto
 }
@@ -1471,11 +1557,21 @@ async function installModpackFromArchive(
       if (entry.env?.client === 'unsupported') continue
 
       const destinationPath = path.resolve(instancePath, entry.path)
-      if (!destinationPath.startsWith(path.resolve(instancePath))) {
+      if (!isPathInsideDir(destinationPath, instancePath)) {
         throw new Error(`Ruta invalida dentro del modpack: ${entry.path}`)
       }
 
-      await downloadUrlToFile(entry.downloads[0], destinationPath)
+      const trustedUrl = entry.downloads.find((url) => isTrustedModpackDownloadUrl(url))
+      if (!trustedUrl) {
+        throw new Error(`URL de descarga no confiable dentro del modpack para ${entry.path}`)
+      }
+
+      await downloadUrlToFile(trustedUrl, destinationPath)
+      const hashOk = await verifyDownloadedFileHashes(destinationPath, entry.hashes)
+      if (!hashOk) {
+        await fs.unlink(destinationPath).catch(() => undefined)
+        throw new Error(`La verificacion de integridad (hash) fallo para ${entry.path}`)
+      }
       installedFiles++
     }
 
@@ -1958,17 +2054,21 @@ async function getScreenshots(instanceId: string): Promise<ScreenshotData[]> {
 
 async function deleteScreenshot(instanceId: string, fileName: string): Promise<boolean> {
   try {
-    const screenshotsPath = path.join(app.getPath('userData'), 'instances', instanceId, 'screenshots')
-    const filePath = path.join(screenshotsPath, fileName)
-    
-    if (!filePath.startsWith(screenshotsPath)) {
+    const screenshotsPath = resolveInstanceSubdir(instanceId, 'screenshots')
+    const safeName = path.basename(String(fileName || ''))
+    if (!screenshotsPath || !safeName || safeName !== fileName) {
       return false
     }
-    
+    const filePath = path.resolve(screenshotsPath, safeName)
+
+    if (!isPathInsideDir(filePath, screenshotsPath)) {
+      return false
+    }
+
     if (!fsSync.existsSync(filePath)) {
       return false
     }
-    
+
     await fs.unlink(filePath)
     return true
   } catch (err) {
@@ -1978,6 +2078,7 @@ async function deleteScreenshot(instanceId: string, fileName: string): Promise<b
 }
 
 // --- NUEVAS REFERENCIAS A LAS VENTANAS SECUNDARIAS ---
+let mainWindowRef: BrowserWindow | null = null
 let createInstanceWin: BrowserWindow | null = null
 let modsManagerWin: BrowserWindow | null = null
 
@@ -2001,9 +2102,15 @@ function openCreateInstanceWindow(parentWindow: BrowserWindow): void {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
-      webSecurity: false,
-      allowRunningInsecureContent: true
+      webSecurity: false
     }
+  })
+
+  createInstanceWin.webContents.setWindowOpenHandler((details) => {
+    if (isSafeExternalUrl(details.url)) {
+      void shell.openExternal(details.url)
+    }
+    return { action: 'deny' }
   })
 
   createInstanceWin.on('ready-to-show', () => {
@@ -2042,9 +2149,15 @@ function openModsManagerWindow(parentWindow: BrowserWindow, instanceId: string, 
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
-      webSecurity: false,
-      allowRunningInsecureContent: true
+      webSecurity: false
     }
+  })
+
+  modsManagerWin.webContents.setWindowOpenHandler((details) => {
+    if (isSafeExternalUrl(details.url)) {
+      void shell.openExternal(details.url)
+    }
+    return { action: 'deny' }
   })
 
   modsManagerWin.on('ready-to-show', () => {
@@ -2076,8 +2189,13 @@ function createWindow(): void {
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         sandbox: false,
-        webSecurity: false,
-        allowRunningInsecureContent: true
+        webSecurity: false
+      }
+    })
+    mainWindowRef = mainWindow
+    mainWindow.on('closed', () => {
+      if (mainWindowRef === mainWindow) {
+        mainWindowRef = null
       }
     })
 
@@ -2178,6 +2296,180 @@ app.whenReady().then(() => {
     }
     return result
   })
+
+  ipcMain.handle('get-system-info', () => {
+    const totalMemoryGb = Math.max(2, Math.round(os.totalmem() / (1024 * 1024 * 1024)))
+    const freeMemoryGb = Math.max(1, Math.round((os.freemem() / (1024 * 1024 * 1024)) * 10) / 10)
+    const recommendedMaxMemoryGb =
+      totalMemoryGb <= 4
+        ? Math.max(2, totalMemoryGb - 1)
+        : Math.min(32, Math.max(4, totalMemoryGb - 2))
+
+    return {
+      totalMemoryGb,
+      freeMemoryGb,
+      recommendedMaxMemoryGb,
+      platform: process.platform
+    }
+  })
+
+  const computeStorageBreakdown = async () => {
+    const userDataDir = app.getPath('userData')
+    const instances = await getInstancesFromFile()
+    const instanceItems: Array<{
+      id: string
+      name: string
+      totalBytes: number
+      logsBytes: number
+      crashReportsBytes: number
+    }> = []
+
+    let totalLogsBytes = 0
+    let totalCrashReportsBytes = 0
+
+    for (const inst of instances) {
+      const instDir = resolveInstanceSubdir(inst.id)
+      if (!instDir || !(await pathExists(instDir))) {
+        instanceItems.push({
+          id: inst.id,
+          name: inst.name,
+          totalBytes: 0,
+          logsBytes: 0,
+          crashReportsBytes: 0
+        })
+        continue
+      }
+
+      const [totalBytes, logsBytes, crashReportsBytes] = await Promise.all([
+        getDirectorySizeBytes(instDir),
+        getDirectorySizeBytes(path.join(instDir, 'logs')),
+        getDirectorySizeBytes(path.join(instDir, 'crash-reports'))
+      ])
+
+      totalLogsBytes += logsBytes
+      totalCrashReportsBytes += crashReportsBytes
+      instanceItems.push({
+        id: inst.id,
+        name: inst.name,
+        totalBytes,
+        logsBytes,
+        crashReportsBytes
+      })
+    }
+
+    instanceItems.sort((a, b) => b.totalBytes - a.totalBytes)
+
+    let tempBytes = 0
+    try {
+      const osTempDir = app.getPath('temp')
+      const tempEntries = await fs.readdir(osTempDir, { withFileTypes: true })
+      for (const entry of tempEntries) {
+        if (entry.isDirectory() && (entry.name.startsWith('mango-modpack-') || entry.name.startsWith('mango-mrpack-dl-'))) {
+          tempBytes += await getDirectorySizeBytes(path.join(osTempDir, entry.name))
+        }
+      }
+    } catch {
+      // Ignore temp scan errors
+    }
+
+    const totalBytes = await getDirectorySizeBytes(userDataDir)
+    const reclaimableBytes = totalLogsBytes + totalCrashReportsBytes + tempBytes
+
+    return {
+      totalBytes,
+      reclaimableBytes,
+      logsBytes: totalLogsBytes,
+      crashReportsBytes: totalCrashReportsBytes,
+      tempBytes,
+      instances: instanceItems
+    }
+  }
+
+  ipcMain.handle('get-storage-breakdown', async () => {
+    return await computeStorageBreakdown()
+  })
+
+  ipcMain.handle('clean-storage', async () => {
+    let bytesFreed = 0
+    let filesRemoved = 0
+    const instances = await getInstancesFromFile()
+
+    for (const inst of instances) {
+      const logsDir = resolveInstanceSubdir(inst.id, 'logs')
+      if (logsDir && (await pathExists(logsDir))) {
+        try {
+          const entries = await fs.readdir(logsDir, { withFileTypes: true })
+          for (const entry of entries) {
+            if (!entry.isFile()) continue
+            const lower = entry.name.toLowerCase()
+            if (!lower.endsWith('.log') && !lower.endsWith('.log.gz')) continue
+            const target = path.join(logsDir, entry.name)
+            try {
+              const stat = await fs.stat(target)
+              await fs.unlink(target)
+              bytesFreed += stat.size
+              filesRemoved += 1
+            } catch {
+              // Ignore locked log files (e.g. game currently running)
+            }
+          }
+        } catch {
+          // Ignore unreadable logs dir
+        }
+      }
+
+      const crashDir = resolveInstanceSubdir(inst.id, 'crash-reports')
+      if (crashDir && (await pathExists(crashDir))) {
+        try {
+          const entries = await fs.readdir(crashDir, { withFileTypes: true })
+          for (const entry of entries) {
+            if (!entry.isFile()) continue
+            const target = path.join(crashDir, entry.name)
+            try {
+              const stat = await fs.stat(target)
+              await fs.unlink(target)
+              bytesFreed += stat.size
+              filesRemoved += 1
+            } catch {
+              // Ignore locked crash reports
+            }
+          }
+        } catch {
+          // Ignore unreadable crash-reports dir
+        }
+      }
+    }
+
+    try {
+      const osTempDir = app.getPath('temp')
+      const tempEntries = await fs.readdir(osTempDir, { withFileTypes: true })
+      for (const entry of tempEntries) {
+        if (entry.isDirectory() && (entry.name.startsWith('mango-modpack-') || entry.name.startsWith('mango-mrpack-dl-'))) {
+          const targetDir = path.join(osTempDir, entry.name)
+          const dirSize = await getDirectorySizeBytes(targetDir)
+          await fs.rm(targetDir, { recursive: true, force: true }).catch(() => undefined)
+          bytesFreed += dirSize
+          filesRemoved += 1
+        }
+      }
+    } catch {
+      // Ignore temp cleanup errors
+    }
+
+    const breakdown = await computeStorageBreakdown()
+    const mbFreed = (bytesFreed / (1024 * 1024)).toFixed(2)
+    return {
+      success: true,
+      bytesFreed,
+      filesRemoved,
+      message:
+        filesRemoved > 0
+          ? `Limpieza completada: se liberaron ${mbFreed} MB (${filesRemoved} elementos eliminados).`
+          : 'Tu espacio ya esta limpio: no habia logs ni archivos temporales pendientes.',
+      breakdown
+    }
+  })
+
   ipcMain.handle('get-auth-data', async () => await getAuthData())
   ipcMain.handle('get-social-auth-data', async () => await getSocialAuthData())
   ipcMain.handle('save-social-auth-data', async (_, data) => await saveSocialAuthData(data))
@@ -2506,6 +2798,9 @@ app.whenReady().then(() => {
           });
           emitLatestSocialGameActivity(event.sender);
           setDiscordActivity(`Jugando: ${instance.name}`, `Versión: ${instance.version} [${instance.loader}]`, true);
+          if (currentSettings.minimizeOnLaunch && mainWindowRef && !mainWindowRef.isDestroyed() && !mainWindowRef.isMinimized()) {
+            mainWindowRef.minimize();
+          }
         }
 
         const activeSession = activeSocialGameSessions.get(gameSessionId);
@@ -2599,6 +2894,10 @@ app.whenReady().then(() => {
         emitLatestSocialGameActivity(event.sender)
         if (activeSocialGameSessions.size === 0) {
           setDiscordActivity('Navegando en el Launcher', 'Menú Principal', true)
+          if (currentSettings.minimizeOnLaunch && mainWindowRef && !mainWindowRef.isDestroyed() && mainWindowRef.isMinimized()) {
+            mainWindowRef.restore()
+            mainWindowRef.focus()
+          }
         }
       })
 
@@ -2731,11 +3030,15 @@ app.whenReady().then(() => {
 
   ipcMain.handle('delete-instance', async (_, id: string) => {
     try {
+      const instanceFolder = resolveInstanceSubdir(id)
+      if (!instanceFolder) {
+        return await getInstancesFromFile()
+      }
+
       const instances = await getInstancesFromFile()
       const filteredInstances = instances.filter((instance) => instance.id !== id)
       await saveInstancesToFile(filteredInstances)
 
-      const instanceFolder = path.join(app.getPath('userData'), 'instances', id)
       fs.rm(instanceFolder, { recursive: true, force: true })
         .then(() => console.log(`[Main Process] Instancia ${id} eliminada del disco.`))
         .catch((error) => console.error(`[Main Process] Error eliminando carpeta de instancia ${id}:`, error))
@@ -3319,12 +3622,19 @@ app.whenReady().then(() => {
     async (_, instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => {
       try {
         const folderName = getContentFolderName(contentType)
-        const safeName = path.basename(fileName)
-        const targetDir = path.join(app.getPath('userData'), 'instances', instanceId, folderName)
-        const oldPath = path.join(targetDir, safeName)
+        const targetDir = resolveInstanceSubdir(instanceId, folderName)
+        const safeName = path.basename(String(fileName || ''))
+        if (!targetDir || !safeName || safeName !== fileName) {
+          return { success: false, message: 'Ruta o nombre de archivo invalido.' }
+        }
+        const oldPath = path.resolve(targetDir, safeName)
         const isDisabled = safeName.endsWith('.disabled')
         const newFileName = isDisabled ? safeName.replace(/\.disabled$/, '') : `${safeName}.disabled`
-        await fsSync.promises.rename(oldPath, path.join(targetDir, newFileName))
+        const newPath = path.resolve(targetDir, newFileName)
+        if (!isPathInsideDir(oldPath, targetDir) || !isPathInsideDir(newPath, targetDir)) {
+          return { success: false, message: 'Archivo fuera del directorio permitido.' }
+        }
+        await fsSync.promises.rename(oldPath, newPath)
         return { success: true, newFileName }
       } catch (error: any) {
         return { success: false, message: error.message }
@@ -3337,8 +3647,15 @@ app.whenReady().then(() => {
     async (_, instanceId: string, contentType: 'shader' | 'resourcepack', fileName: string) => {
       try {
         const folderName = getContentFolderName(contentType)
-        const safeName = path.basename(fileName)
-        const filePath = path.join(app.getPath('userData'), 'instances', instanceId, folderName, safeName)
+        const targetDir = resolveInstanceSubdir(instanceId, folderName)
+        const safeName = path.basename(String(fileName || ''))
+        if (!targetDir || !safeName || safeName !== fileName) {
+          return { success: false, message: 'Ruta o nombre de archivo invalido.' }
+        }
+        const filePath = path.resolve(targetDir, safeName)
+        if (!isPathInsideDir(filePath, targetDir)) {
+          return { success: false, message: 'Archivo fuera del directorio permitido.' }
+        }
         await fsSync.promises.unlink(filePath)
         return { success: true }
       } catch (error: any) {
@@ -3349,7 +3666,8 @@ app.whenReady().then(() => {
 
   ipcMain.on('open-content-folder', (_, instanceId: string, contentType: 'shader' | 'resourcepack') => {
     const folderName = getContentFolderName(contentType)
-    const targetPath = path.join(app.getPath('userData'), 'instances', instanceId, folderName)
+    const targetPath = resolveInstanceSubdir(instanceId, folderName)
+    if (!targetPath) return
     if (!fsSync.existsSync(targetPath)) {
       fsSync.mkdirSync(targetPath, { recursive: true })
     }
