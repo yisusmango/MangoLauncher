@@ -3,21 +3,21 @@
 @tailwind utilities;
 
 :root {
-  --app-bg: #08090d;
-  --app-surface: #12141b;
-  --app-surface-2: #181b24;
-  --app-surface-3: #232837;
-  --app-border: rgba(255, 255, 255, 0.12);
-  --app-border-soft: rgba(255, 255, 255, 0.08);
-  --app-text: #f7f8fc;
-  --app-muted: #c0c6d7;
-  --app-subtle: #8992ab;
-  --app-accent: #7068ff;
-  --app-accent-contrast: #ffffff;
-  --app-glow: rgba(112, 104, 255, 0.24);
-  --app-accent-soft: rgba(112, 104, 255, 0.12);
-  --app-accent-haze: rgba(112, 104, 255, 0.14);
-  --app-surface-overlay: rgba(18, 20, 27, 0.95);
+  --app-bg: #130d08;
+  --app-surface: #1e1611;
+  --app-surface-2: #261c16;
+  --app-surface-3: #33251c;
+  --app-border: rgba(255, 216, 181, 0.16);
+  --app-border-soft: rgba(255, 216, 181, 0.1);
+  --app-text: #fff1e3;
+  --app-muted: #dfc3a9;
+  --app-subtle: #b79272;
+  --app-accent: #ff9a3c;
+  --app-accent-contrast: #2f1708;
+  --app-glow: rgba(255, 154, 60, 0.24);
+  --app-accent-soft: rgba(255, 154, 60, 0.14);
+  --app-accent-haze: rgba(255, 154, 60, 0.16);
+  --app-surface-overlay: rgba(30, 22, 17, 0.95);
 }
 
 @keyframes social-toast-shrink {
@@ -65,6 +65,82 @@
   --app-accent-soft: rgba(255, 154, 60, 0.14);
   --app-accent-haze: rgba(255, 154, 60, 0.16);
   --app-surface-overlay: rgba(30, 22, 17, 0.95);
+  color-scheme: dark;
+}
+
+:root[data-theme='emerald'] {
+  --app-bg: #07120e;
+  --app-surface: #0e1c16;
+  --app-surface-2: #14271f;
+  --app-surface-3: #1c352a;
+  --app-border: rgba(167, 243, 208, 0.16);
+  --app-border-soft: rgba(167, 243, 208, 0.09);
+  --app-text: #ecfdf5;
+  --app-muted: #a7d9c2;
+  --app-subtle: #6fa88f;
+  --app-accent: #10b981;
+  --app-accent-contrast: #032219;
+  --app-glow: rgba(16, 185, 129, 0.24);
+  --app-accent-soft: rgba(16, 185, 129, 0.14);
+  --app-accent-haze: rgba(16, 185, 129, 0.16);
+  --app-surface-overlay: rgba(14, 28, 22, 0.95);
+  color-scheme: dark;
+}
+
+:root[data-theme='end'] {
+  --app-bg: #0d0815;
+  --app-surface: #161023;
+  --app-surface-2: #1e1630;
+  --app-surface-3: #2a1f42;
+  --app-border: rgba(216, 180, 254, 0.17);
+  --app-border-soft: rgba(216, 180, 254, 0.1);
+  --app-text: #f6efff;
+  --app-muted: #c9b5e6;
+  --app-subtle: #957db8;
+  --app-accent: #c084fc;
+  --app-accent-contrast: #1e0b36;
+  --app-glow: rgba(192, 132, 252, 0.25);
+  --app-accent-soft: rgba(192, 132, 252, 0.14);
+  --app-accent-haze: rgba(192, 132, 252, 0.16);
+  --app-surface-overlay: rgba(22, 16, 35, 0.95);
+  color-scheme: dark;
+}
+
+:root[data-theme='diamond'] {
+  --app-bg: #061018;
+  --app-surface: #0d1a26;
+  --app-surface-2: #132536;
+  --app-surface-3: #1b334a;
+  --app-border: rgba(165, 243, 252, 0.16);
+  --app-border-soft: rgba(165, 243, 252, 0.09);
+  --app-text: #ecfeff;
+  --app-muted: #a6d6e3;
+  --app-subtle: #6fa3b5;
+  --app-accent: #38bdf8;
+  --app-accent-contrast: #041d2e;
+  --app-glow: rgba(56, 189, 248, 0.24);
+  --app-accent-soft: rgba(56, 189, 248, 0.14);
+  --app-accent-haze: rgba(56, 189, 248, 0.16);
+  --app-surface-overlay: rgba(13, 26, 38, 0.95);
+  color-scheme: dark;
+}
+
+:root[data-theme='nether'] {
+  --app-bg: #150809;
+  --app-surface: #211012;
+  --app-surface-2: #2c1518;
+  --app-surface-3: #3b1c20;
+  --app-border: rgba(254, 202, 202, 0.16);
+  --app-border-soft: rgba(254, 202, 202, 0.09);
+  --app-text: #fff1f2;
+  --app-muted: #e5b8bd;
+  --app-subtle: #b88188;
+  --app-accent: #f43f5e;
+  --app-accent-contrast: #ffffff;
+  --app-glow: rgba(244, 63, 94, 0.25);
+  --app-accent-soft: rgba(244, 63, 94, 0.14);
+  --app-accent-haze: rgba(244, 63, 94, 0.16);
+  --app-surface-overlay: rgba(33, 16, 18, 0.95);
   color-scheme: dark;
 }
 

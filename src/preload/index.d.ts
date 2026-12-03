@@ -51,6 +51,41 @@ interface AppSettings {
   autoUpdate: boolean
   shareServerAddress?: boolean
   readReceiptsEnabled?: boolean
+  minimizeOnLaunch?: boolean
+  socialSoundEnabled?: boolean
+  socialSoundVolume?: number
+}
+
+interface SystemInfoData {
+  totalMemoryGb: number
+  freeMemoryGb: number
+  recommendedMaxMemoryGb: number
+  platform: string
+}
+
+interface StorageInstanceItem {
+  id: string
+  name: string
+  totalBytes: number
+  logsBytes: number
+  crashReportsBytes: number
+}
+
+interface StorageBreakdownData {
+  totalBytes: number
+  reclaimableBytes: number
+  logsBytes: number
+  crashReportsBytes: number
+  tempBytes: number
+  instances: StorageInstanceItem[]
+}
+
+interface CleanStorageResult {
+  success: boolean
+  bytesFreed: number
+  filesRemoved: number
+  message: string
+  breakdown: StorageBreakdownData
 }
 
 interface UserAccount {
@@ -161,6 +196,9 @@ declare global {
       onDownloadProgress: (callback: (data: DownloadProgressData) => void) => void
       getSettings: () => Promise<AppSettings>
       saveSettings: (settings: AppSettings) => Promise<boolean>
+      getSystemInfo: () => Promise<SystemInfoData>
+      getStorageBreakdown: () => Promise<StorageBreakdownData>
+      cleanStorage: () => Promise<CleanStorageResult>
       loginMicrosoft: () => Promise<AuthData | null>
       loginOffline: (username: string) => Promise<AuthData>
       getAuthData: () => Promise<AuthData>

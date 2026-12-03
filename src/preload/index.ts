@@ -7,7 +7,7 @@ interface CreateInstanceData { name: string; version: string; loader?: string; l
 interface ImportInstanceData extends CreateInstanceData { sourcePath: string }
 type MinecraftVersionType = 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
 interface MinecraftVersionInfo { id: string; type: MinecraftVersionType; url: string; releaseTime: string }
-interface AppSettings { javaMinMemory: string; javaMaxMemory: string; theme: string; autoUpdate: boolean; shareServerAddress?: boolean; readReceiptsEnabled?: boolean }
+interface AppSettings { javaMinMemory: string; javaMaxMemory: string; theme: string; autoUpdate: boolean; shareServerAddress?: boolean; readReceiptsEnabled?: boolean; minimizeOnLaunch?: boolean; socialSoundEnabled?: boolean; socialSoundVolume?: number }
 interface UserAccount { type: 'microsoft' | 'offline' | 'premium'; username: string; uuid: string; access_token?: string; client_token?: string; profile?: any }
 interface AuthData { selectedId: string | null; accounts: UserAccount[] }
 interface SocialUser { id: number; username: string }
@@ -35,6 +35,9 @@ const api = {
   onDownloadProgress: (callback: (data: DownloadProgressData) => void): void => { ipcRenderer.on('download-progress', (_, data) => { callback(data) }) },
   getSettings: async (): Promise<AppSettings> => { return await ipcRenderer.invoke('get-settings') },
   saveSettings: async (settings: AppSettings): Promise<boolean> => { return await ipcRenderer.invoke('save-settings', settings) },
+  getSystemInfo: async () => { return await ipcRenderer.invoke('get-system-info') },
+  getStorageBreakdown: async () => { return await ipcRenderer.invoke('get-storage-breakdown') },
+  cleanStorage: async () => { return await ipcRenderer.invoke('clean-storage') },
   loginMicrosoft: async (): Promise<AuthData | null> => { return await ipcRenderer.invoke('login-microsoft') },
   loginOffline: async (username: string): Promise<AuthData> => { return await ipcRenderer.invoke('login-offline', username) },
   getAuthData: async (): Promise<AuthData> => { return await ipcRenderer.invoke('get-auth-data') },
