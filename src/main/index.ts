@@ -117,6 +117,200 @@ async function getDirectorySizeBytes(dirPath: string): Promise<number> {
   return total
 }
 
+async function analyzeMinecraftCrash(
+  instance: MinecraftInstance,
+  instancePath: string,
+  exitCode: number,
+  recentLogs: string[]
+): Promise<{
+  instanceId: string
+  instanceName: string
+  version: string
+  loader: string
+  exitCode: number
+  title: string
+  summary: string
+  suggestion: string
+  category: 'memory' | 'missing_dep' | 'mod_conflict' | 'gpu' | 'unknown'
+  culpritFileName?: string | null
+  missingDependency?: string | null
+  excerpt?: string
+}> {
+  let combinedText = recentLogs.join('\n')
+
+  // Leer el crash-report mas reciente si fue creado en los ultimos 90 segundos
+  const crashDir = path.join(instancePath, 'crash-reports')
+  try {
+    if (await pathExists(crashDir)) {
+      const entries = await fs.readdir(crashDir, { withFileTypes: true })
+      let latestFile: { fullPath: string; mtimeMs: number } | null = null
+      for (const entry of entries) {
+        if (!entry.isFile()) continue
+        const fullPath = path.join(crashDir, entry.name)
+        const stat = await fs.stat(fullPath).catch(() => null)
+        if (!stat) continue
+        if (Date.now() - stat.mtimeMs <= 90_000 && (!latestFile || stat.mtimeMs > latestFile.mtimeMs)) {
+          latestFile = { fullPath, mtimeMs: stat.mtimeMs }
+        }
+      }
+      if (latestFile) {
+        const crashContent = await fs.readFile(latestFile.fullPath, 'utf-8').catch(() => '')
+        if (crashContent) {
+          combinedText = `${crashContent.slice(0, 18_000)}\n${combinedText}`
+        }
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  // Leer la lista de mods activos para intentar cruzar el mod culpable
+  let installedJars: string[] = []
+  try {
+    const modsDir = path.join(instancePath, 'mods')
+    if (await pathExists(modsDir)) {
+      const files = await fs.readdir(modsDir)
+      installedJars = files.filter((f) => f.endsWith('.jar'))
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  const findMatchingModJar = (candidates: string[]): string | null => {
+    for (const raw of candidates) {
+      const clean = raw
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .trim()
+      if (clean.length < 3) continue
+      const match = installedJars.find((jar) =>
+        jar
+          .toLowerCase()
+          .replace(/\.jar$/i, '')
+          .replace(/[^a-z0-9]/g, '')
+          .includes(clean)
+      )
+      if (match) return match
+    }
+    return null
+  }
+
+  const findCulpritInText = (text: string): string | null => {
+    // 1. Buscar nombres exactos de .jar mencionados en el log
+    for (const jar of installedJars) {
+      if (text.includes(jar)) return jar
+    }
+    // 2. Buscar patrones comunes de Fabric/Forge/Mixin
+    const candidates: string[] = []
+    const patterns = [
+      /from mod\s+([a-z0-9_-]{3,40})/gi,
+      /Mod\s+'([^']{3,40})'/gi,
+      /mod\s+"([^"]{3,40})"/gi,
+      /Mod File:\s*([^\r\n\\\/]+\.jar)/gi,
+      /Mixin apply for mod\s+([a-z0-9_-]{3,40})/gi,
+      /caused by mod\s+([a-z0-9_-]{3,40})/gi
+    ]
+    for (const regex of patterns) {
+      let m: RegExpExecArray | null
+      while ((m = regex.exec(text)) !== null) {
+        if (m[1]) candidates.push(m[1])
+      }
+    }
+    return findMatchingModJar(candidates)
+  }
+
+  const excerptLine =
+    combinedText
+      .split(/\r?\n/)
+      .reverse()
+      .find((line) => /Exception|Error:|FATAL|Incompatible|requires|OutOfMemory|GLFW|Mixin/i.test(line))
+      ?.trim()
+      .slice(0, 220) || ''
+
+  const base = {
+    instanceId: instance.id,
+    instanceName: instance.name,
+    version: instance.version,
+    loader: instance.loader,
+    exitCode,
+    excerpt: excerptLine || undefined
+  }
+
+  // 1) Memoria RAM insuficiente
+  if (/java\.lang\.OutOfMemoryError|Java heap space|GC overhead limit exceeded/i.test(combinedText)) {
+    return {
+      ...base,
+      category: 'memory',
+      title: 'Memoria RAM insuficiente',
+      summary: 'Minecraft se quedo sin memoria RAM asignada durante la ejecucion.',
+      suggestion: 'Sube la memoria maxima en Ajustes o asigna mas RAM exclusiva en el Editor de esta instancia.'
+    }
+  }
+
+  // 2) Dependencia faltante (Fabric / Forge)
+  const missingDepMatch =
+    combinedText.match(/Install\s+([a-z0-9_ -]{2,40}),\s+version/i) ||
+    combinedText.match(/Could not find required mod:\s*([a-z0-9_-]{2,40})/i) ||
+    combinedText.match(/requires\s+(?:version\s+[^\s]+\s+of\s+)?([a-z0-9_-]{2,40}),\s*which is missing/i) ||
+    combinedText.match(/Mod\s+[^\s]+\s+requires\s+([a-z0-9_-]{2,40})/i)
+  if (missingDepMatch && !/requires\s+version.*of\s+minecraft/i.test(missingDepMatch[0])) {
+    const dep = missingDepMatch[1].trim()
+    const culprit = findCulpritInText(combinedText)
+    return {
+      ...base,
+      category: 'missing_dep',
+      title: `Falta una dependencia: ${dep}`,
+      summary: `Uno de tus mods requiere "${dep}" para poder arrancar.`,
+      suggestion: `Abre el Gestor de Mods e instala "${dep}", o desactiva el mod que la pide.`,
+      missingDependency: dep,
+      culpritFileName: culprit
+    }
+  }
+
+  // 3) Drivers de video / OpenGL / GLFW
+  if (/GLFW error|Pixel format not accelerated|WGL:|nvoglv64|atio6axx|ig7icd64|OPENGL/i.test(combinedText)) {
+    return {
+      ...base,
+      category: 'gpu',
+      title: 'Error de graficos (OpenGL / GPU)',
+      summary: 'Minecraft no pudo inicializar el controlador grafico de tu PC.',
+      suggestion: 'Actualiza los drivers de tu tarjeta grafica (NVIDIA, AMD o Intel) y vuelve a intentar.'
+    }
+  }
+
+  // 4) Conflicto o incompatibilidad de mods
+  if (/Incompatible mods found|MixinTransformerError|MixinApplyError|ModLoadingException|NoSuchMethodError|ClassNotFoundException|NoClassDefFoundError/i.test(combinedText)) {
+    const culprit = findCulpritInText(combinedText)
+    return {
+      ...base,
+      category: 'mod_conflict',
+      title: culprit ? `Conflicto detectado en ${culprit}` : 'Conflicto o incompatibilidad de mods',
+      summary: culprit
+        ? `El mod "${culprit}" genero un error de compatibilidad o conflicto al iniciar Minecraft ${instance.version}.`
+        : `Uno o mas mods instalados no son compatibles con Minecraft ${instance.version} (${instance.loader}) o chocan entre si.`,
+      suggestion: culprit
+        ? 'Puedes desactivar el mod culpable con el boton de abajo o actualizar tus mods desde el Gestor de Mods.'
+        : 'Prueba actualizar tus mods en 1 clic desde el Gestor de Mods o desactivar el ultimo mod que agregaste.',
+      culpritFileName: culprit
+    }
+  }
+
+  // 5) Fallback generico
+  const culprit = findCulpritInText(combinedText)
+  return {
+    ...base,
+    category: culprit ? 'mod_conflict' : 'unknown',
+    title: culprit ? `Minecraft se cerro inesperadamente (${culprit})` : `Minecraft se cerro con codigo ${exitCode}`,
+    summary: culprit
+      ? `Se detecto actividad de "${culprit}" justo antes del cierre inesperado.`
+      : 'El juego se cerro de forma inesperada antes de terminar normalmente.',
+    suggestion: culprit
+      ? 'Prueba desactivar ese mod o revisar la consola para ver el detalle completo.'
+      : 'Abre la consola para revisar las ultimas lineas de error o actualiza los mods de la instancia.',
+    culpritFileName: culprit
+  }
+}
+
 function patchMinecraftLauncherCoreForgeSupport(): void {
   const handlerPrototype = MclcHandler?.prototype as { isModernForge?: (json: any) => boolean } | undefined
   if (!handlerPrototype || typeof handlerPrototype.isModernForge !== 'function') return
@@ -242,6 +436,9 @@ interface MinecraftInstance {
   loaderVersion?: string
   playtime: number
   icon: string
+  pinned?: boolean
+  javaMinMemory?: string | null
+  javaMaxMemory?: string | null
 }
 
 interface ModrinthSearchHit {
@@ -2576,6 +2773,69 @@ app.whenReady().then(() => {
     return instances
   })
 
+  ipcMain.handle(
+    'update-instance',
+    async (
+      _,
+      data: {
+        id: string
+        name?: string
+        icon?: string
+        loader?: string
+        loaderVersion?: string | null
+        pinned?: boolean
+        javaMinMemory?: string | null
+        javaMaxMemory?: string | null
+      }
+    ) => {
+      const instances = await getInstancesFromFile()
+      const idx = instances.findIndex((item) => item.id === data.id)
+      if (idx === -1) return instances
+
+      const current = instances[idx]
+      const next: MinecraftInstance = { ...current }
+
+      if (typeof data.name === 'string' && data.name.trim().length > 0) {
+        next.name = data.name.trim().slice(0, 64)
+      }
+      if (typeof data.icon === 'string' && data.icon.trim().length > 0) {
+        next.icon = data.icon.trim()
+      }
+      if (typeof data.pinned === 'boolean') {
+        next.pinned = data.pinned
+      }
+      if (data.javaMinMemory !== undefined) {
+        next.javaMinMemory = data.javaMinMemory ? String(data.javaMinMemory) : null
+      }
+      if (data.javaMaxMemory !== undefined) {
+        next.javaMaxMemory = data.javaMaxMemory ? String(data.javaMaxMemory) : null
+      }
+      if (typeof data.loader === 'string' && data.loader.trim().length > 0) {
+        const cleanLoader = data.loader.trim()
+        next.loader = cleanLoader
+        if (cleanLoader.toLowerCase() === 'vanilla') {
+          delete next.loaderVersion
+        } else if (data.loaderVersion !== undefined) {
+          if (data.loaderVersion && data.loaderVersion.trim()) {
+            next.loaderVersion = data.loaderVersion.trim()
+          } else {
+            delete next.loaderVersion
+          }
+        }
+      } else if (data.loaderVersion !== undefined) {
+        if (data.loaderVersion && data.loaderVersion.trim()) {
+          next.loaderVersion = data.loaderVersion.trim()
+        } else {
+          delete next.loaderVersion
+        }
+      }
+
+      instances[idx] = next
+      await saveInstancesToFile(instances)
+      return instances
+    }
+  )
+
   ipcMain.handle('select-import-source', async (event) => {
     const parentWindow = BrowserWindow.fromWebContents(event.sender)
     const dialogOptions: OpenDialogOptions = {
@@ -2706,6 +2966,9 @@ app.whenReady().then(() => {
         auth = Authenticator.getAuth(offlineName)
       }
 
+      const effectiveMaxMemory = instance.javaMaxMemory || currentSettings.javaMaxMemory
+      const effectiveMinMemory = instance.javaMinMemory || currentSettings.javaMinMemory
+
       const opts: any = {
         authorization: auth as any,
         root: instancePath,
@@ -2714,8 +2977,8 @@ app.whenReady().then(() => {
           type: loaderVersion ? 'custom' : 'release'
         },
         memory: {
-          max: `${currentSettings.javaMaxMemory}G`,
-          min: `${currentSettings.javaMinMemory}G`
+          max: `${effectiveMaxMemory}G`,
+          min: `${effectiveMinMemory}G`
         },
         javaPath: customJavaPath,
         forge: forgeInstallerPath,
@@ -2897,6 +3160,15 @@ app.whenReady().then(() => {
           if (currentSettings.minimizeOnLaunch && mainWindowRef && !mainWindowRef.isDestroyed() && mainWindowRef.isMinimized()) {
             mainWindowRef.restore()
             mainWindowRef.focus()
+          }
+        }
+
+        if (typeof code === 'number' && code !== 0) {
+          try {
+            const analysis = await analyzeMinecraftCrash(instance, instancePath, code, recentLauncherLogs)
+            event.sender.send('minecraft-crash-report', analysis)
+          } catch (crashErr) {
+            console.error('[CrashAnalyzer] Error analizando crash:', crashErr)
           }
         }
       })
@@ -3341,6 +3613,159 @@ app.whenReady().then(() => {
       return []
     }
   })
+
+  ipcMain.handle(
+    'update-instance-mods',
+    async (_, instanceId: string, mcVersion: string, loader: string) => {
+      try {
+        const modsPath = resolveInstanceSubdir(instanceId, 'mods')
+        if (!modsPath || !(await pathExists(modsPath))) {
+          return {
+            success: true,
+            updatedCount: 0,
+            upToDateCount: 0,
+            skippedCount: 0,
+            updatedMods: [],
+            message: 'No hay mods instalados en esta instancia.'
+          }
+        }
+
+        const loaderParam = normalizeModrinthLoader(loader)
+        if (!loaderParam || loaderParam === 'vanilla') {
+          return {
+            success: false,
+            updatedCount: 0,
+            upToDateCount: 0,
+            skippedCount: 0,
+            updatedMods: [],
+            message: 'Las instancias Vanilla no usan mods.'
+          }
+        }
+
+        const mappedVersion = normalizeModrinthVersion(mcVersion) || mcVersion
+        const entries = await fs.readdir(modsPath)
+        const jarFiles = entries.filter((f) => f.endsWith('.jar'))
+        if (jarFiles.length === 0) {
+          return {
+            success: true,
+            updatedCount: 0,
+            upToDateCount: 0,
+            skippedCount: 0,
+            updatedMods: [],
+            message: 'No hay mods activos para actualizar.'
+          }
+        }
+
+        const hashToFile = new Map<string, string>()
+        for (const fileName of jarFiles) {
+          const fullPath = path.resolve(modsPath, fileName)
+          if (!isPathInsideDir(fullPath, modsPath)) continue
+          const buf = await fs.readFile(fullPath)
+          const sha1 = createHash('sha1').update(buf).digest('hex').toLowerCase()
+          hashToFile.set(sha1, fileName)
+        }
+
+        const hashes = Array.from(hashToFile.keys())
+        const res = await fetch('https://api.modrinth.com/v2/version_files/update', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'MangoLauncher/1.6.0'
+          },
+          body: JSON.stringify({
+            hashes,
+            algorithm: 'sha1',
+            loaders: [loaderParam],
+            game_versions: [mappedVersion]
+          })
+        })
+
+        if (!res.ok) {
+          throw new Error(`Modrinth devolvio HTTP ${res.status}`)
+        }
+
+        const latestByHash = (await res.json()) as Record<
+          string,
+          {
+            files?: Array<{
+              url?: string
+              filename?: string
+              primary?: boolean
+              hashes?: { sha1?: string; sha512?: string }
+            }>
+          }
+        >
+
+        let updatedCount = 0
+        let upToDateCount = 0
+        let skippedCount = 0
+        const updatedMods: Array<{ oldFile: string; newFile: string }> = []
+
+        for (const [oldHash, oldFileName] of hashToFile.entries()) {
+          const versionObj = latestByHash[oldHash]
+          if (!versionObj || !Array.isArray(versionObj.files) || versionObj.files.length === 0) {
+            skippedCount += 1
+            continue
+          }
+
+          const primaryFile =
+            versionObj.files.find((f) => f.primary && typeof f.filename === 'string' && f.filename.endsWith('.jar')) ||
+            versionObj.files.find((f) => typeof f.filename === 'string' && f.filename.endsWith('.jar'))
+
+          if (!primaryFile?.url || !primaryFile?.filename || !isTrustedModpackDownloadUrl(primaryFile.url)) {
+            skippedCount += 1
+            continue
+          }
+
+          const latestSha1 = primaryFile.hashes?.sha1?.toLowerCase()
+          if (latestSha1 && latestSha1 === oldHash) {
+            upToDateCount += 1
+            continue
+          }
+
+          const safeNewName = path.basename(primaryFile.filename)
+          const newPath = path.resolve(modsPath, safeNewName)
+          const oldPath = path.resolve(modsPath, oldFileName)
+          if (!isPathInsideDir(newPath, modsPath) || !isPathInsideDir(oldPath, modsPath)) {
+            skippedCount += 1
+            continue
+          }
+
+          await downloadUrlToFile(primaryFile.url, newPath)
+          if (safeNewName !== oldFileName && (await pathExists(oldPath))) {
+            await fs.unlink(oldPath).catch(() => undefined)
+          }
+
+          updatedCount += 1
+          updatedMods.push({ oldFile: oldFileName, newFile: safeNewName })
+        }
+
+        const message =
+          updatedCount > 0
+            ? `Se actualizaron ${updatedCount} mod${updatedCount === 1 ? '' : 's'} (${upToDateCount} ya estaban al dia).`
+            : `Todos tus mods reconocidos (${upToDateCount}) ya estan en su ultima version.`
+
+        return {
+          success: true,
+          updatedCount,
+          upToDateCount,
+          skippedCount,
+          updatedMods,
+          message
+        }
+      } catch (error: any) {
+        console.error('[Mods] Error actualizando mods:', error)
+        return {
+          success: false,
+          updatedCount: 0,
+          upToDateCount: 0,
+          skippedCount: 0,
+          updatedMods: [],
+          message: error?.message || 'No se pudieron buscar actualizaciones de mods.'
+        }
+      }
+    }
+  )
 
   ipcMain.handle('toggle-mod', async (_, instanceId: string, fileName: string) => {
     try {

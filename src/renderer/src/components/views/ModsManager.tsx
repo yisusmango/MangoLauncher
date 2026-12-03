@@ -135,6 +135,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   const [selectedMod, setSelectedMod] = useState<ModrinthMod | null>(null)
   const [installingMods, setInstallingMods] = useState<Set<string>>(new Set())
   const [installedMods, setInstalledMods] = useState<InstalledMod[]>([])
+  const [isUpdatingAllMods, setIsUpdatingAllMods] = useState(false)
   const [notification, setNotification] = useState<{ msg: string; files?: string[] } | null>(null)
 
   const theme = useMemo(() => getLoaderTheme(instanceLoader), [instanceLoader])
@@ -691,6 +692,34 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                   <p className="mt-2 text-3xl font-semibold text-red-100">{installedCount - enabledCount}</p>
                 </div>
               </div>
+
+              {contentType === 'mod' && !isVanilla && (
+                <button
+                  type="button"
+                  disabled={isUpdatingAllMods || enabledCount === 0}
+                  onClick={async () => {
+                    if (isUpdatingAllMods) return
+                    setIsUpdatingAllMods(true)
+                    try {
+                      const res = await window.api.updateInstanceMods(instanceId, instanceVersion, instanceLoader)
+                      await loadInstalledMods()
+                      setNotification({
+                        msg: res.message,
+                        files: res.updatedMods.length > 0 ? res.updatedMods.map((m) => m.newFile) : undefined
+                      })
+                    } catch (err: any) {
+                      setNotification({
+                        msg: err?.message || 'Error al buscar actualizaciones de mods.'
+                      })
+                    } finally {
+                      setIsUpdatingAllMods(false)
+                    }
+                  }}
+                  className={`mt-5 w-full rounded-2xl px-4 py-3 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${theme.accentStrong} ${theme.accentGlow}`}
+                >
+                  {isUpdatingAllMods ? 'Buscando actualizaciones...' : 'Actualizar todos los mods (1 clic)'}
+                </button>
+              )}
             </section>
 
             <section className="min-h-0 overflow-hidden rounded-[26px] border border-white/8 bg-[#12141a]/92 shadow-[0_18px_60px_rgba(0,0,0,0.24)] lg:min-w-0">
