@@ -29,15 +29,46 @@ interface ActiveAccountSkin {
 type AnimationMode = 'idle' | 'walk' | 'run' | 'none'
 type CapeEquipmentMode = 'cape' | 'elytra'
 
+let cachedSavedSkins: SavedSkin[] | null = null
+let cachedActiveSkin: ActiveAccountSkin | null = null
+
+function CapeThumbnail({ src }: { src: string | null }): React.JSX.Element {
+  if (!src) {
+    return (
+      <span className="inline-flex h-7 w-[18px] shrink-0 items-center justify-center rounded border border-dashed border-[color:var(--app-border)] bg-black/30 text-[9px] text-[var(--app-subtle)]">
+        ∅
+      </span>
+    )
+  }
+  return (
+    <span
+      className="inline-block shrink-0 rounded-[3px] border border-white/15 bg-black/40 shadow-sm"
+      style={{
+        width: '18px',
+        height: '28px',
+        backgroundImage: `url("${src}")`,
+        backgroundSize: '115.2px 57.6px',
+        backgroundPosition: '-1.8px -1.8px',
+        backgroundRepeat: 'no-repeat',
+        imageRendering: 'pixelated'
+      }}
+    />
+  )
+}
+
 export default function SkinsView(): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const viewerRef = useRef<SkinViewer | null>(null)
 
-  const [savedSkins, setSavedSkins] = useState<SavedSkin[]>([])
-  const [activeSkin, setActiveSkin] = useState<ActiveAccountSkin | null>(null)
+  const [savedSkins, setSavedSkins] = useState<SavedSkin[]>(() => cachedSavedSkins ?? [])
+  const [activeSkin, setActiveSkin] = useState<ActiveAccountSkin | null>(() => cachedActiveSkin)
   const [selectedSkinId, setSelectedSkinId] = useState<string | null>(null)
-  const [selectedCapeId, setSelectedCapeId] = useState<string | null>(null)
+  const [selectedCapeId, setSelectedCapeId] = useState<string | null>(() => {
+    const active = cachedActiveSkin?.capes?.find((c) => c.state === 'ACTIVE')
+    return active ? active.id : null
+  })
   const [capeEquipment, setCapeEquipment] = useState<CapeEquipmentMode>('cape')
+  const [isCapeMenuOpen, setIsCapeMenuOpen] = useState<boolean>(false)
   const [isApplyingCape, setIsApplyingCape] = useState<boolean>(false)
   const [animationMode, setAnimationMode] = useState<AnimationMode>('walk')
   const [autoRotate, setAutoRotate] = useState<boolean>(true)
@@ -47,8 +78,8 @@ export default function SkinsView(): React.JSX.Element {
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; message: string } | null>(null)
 
   const selectedSkin = savedSkins.find((skin) => skin.id === selectedSkinId) ?? null
-  const previewUrl = selectedSkin?.dataUrl ?? activeSkin?.skinUrl ?? null
-  const previewVariant = selectedSkin?.variant ?? activeSkin?.variant ?? 'classic'
+  const previewUrl = selectedSkin?.dataUrl ?? activeSkin?.skinUrl ?? savedSkins[0]?.dataUrl ?? null
+  const previewVariant = selectedSkin?.variant ?? activeSkin?.variant ?? savedSkins[0]?.variant ?? 'classic'
   const availableCapes = activeSkin?.capes ?? []
   const selectedCape = availableCapes.find((c) => c.id === selectedCapeId) ?? null
 
@@ -59,17 +90,31 @@ export default function SkinsView(): React.JSX.Element {
     }, 5500)
   }
 
+  const updateSavedSkins = (list: SavedSkin[]) => {
+    cachedSavedSkins = list
+    setSavedSkins(list)
+  }
+
   const loadData = async () => {
+    // 1. Cargar biblioteca local al instante (<5ms) para que nunca aparezca en blanco
+    window.api
+      .getSavedSkins()
+      .then((localSkins) => {
+        if (Array.isArray(localSkins)) {
+          updateSavedSkins(localSkins)
+        }
+      })
+      .catch(() => undefined)
+
+    // 2. Consultar perfil y capas de Mojang en segundo plano
     try {
       const active = await window.api.getActiveMinecraftSkin()
+      cachedActiveSkin = active
       setActiveSkin(active)
       const currentActiveCape = active.capes?.find((c) => c.state === 'ACTIVE')
       setSelectedCapeId(currentActiveCape ? currentActiveCape.id : null)
       if (Array.isArray(active.skins)) {
-        setSavedSkins(active.skins)
-      } else {
-        const skins = await window.api.getSavedSkins()
-        setSavedSkins(skins)
+        updateSavedSkins(active.skins)
       }
     } catch (err) {
       console.error('[SkinsView] Error cargando skins:', err)
@@ -90,8 +135,8 @@ export default function SkinsView(): React.JSX.Element {
 
     const viewer = new SkinViewer({
       canvas,
-      width: 340,
-      height: 440
+      width: 300,
+      height: 350
     })
     viewer.zoom = 0.85
     viewer.fov = 50
@@ -175,7 +220,7 @@ export default function SkinsView(): React.JSX.Element {
       const result = await window.api.importSkinFile()
       if (result.canceled) return
       if (result.skins) {
-        setSavedSkins(result.skins)
+        updateSavedSkins(result.skins)
       }
       if (result.skinId) {
         setSelectedSkinId(result.skinId)
@@ -196,7 +241,7 @@ export default function SkinsView(): React.JSX.Element {
     setIsBusy(true)
     try {
       const result = await window.api.importSkinByUsername(trimmed)
-      setSavedSkins(result.skins)
+      updateSavedSkins(result.skins)
       setSelectedSkinId(result.skinId)
       setUsernameImport('')
       showNotice('success', `Skin de ${trimmed} importada a tu biblioteca.`)
@@ -210,13 +255,13 @@ export default function SkinsView(): React.JSX.Element {
   const handleToggleVariant = async (skin: SavedSkin) => {
     const nextVariant = skin.variant === 'slim' ? 'classic' : 'slim'
     const updated = await window.api.updateSkinVariant(skin.id, nextVariant)
-    setSavedSkins(updated)
+    updateSavedSkins(updated)
   }
 
   const handleDeleteSkin = async (skin: SavedSkin) => {
     if (!confirm(`¿Eliminar la skin "${skin.name}" de tu biblioteca?`)) return
     const updated = await window.api.deleteSavedSkin(skin.id)
-    setSavedSkins(updated)
+    updateSavedSkins(updated)
     if (selectedSkinId === skin.id) {
       setSelectedSkinId(null)
     }
@@ -370,18 +415,72 @@ export default function SkinsView(): React.JSX.Element {
               </p>
             ) : (
               <div className="mt-2.5 space-y-2.5">
-                <select
-                  value={selectedCapeId || ''}
-                  onChange={(e) => setSelectedCapeId(e.target.value || null)}
-                  className="w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-2 text-xs font-medium text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
-                >
-                  <option value="">Sin capa (Oculta)</option>
-                  {availableCapes.map((cape) => (
-                    <option key={cape.id} value={cape.id}>
-                      {cape.alias} {cape.state === 'ACTIVE' ? '(Equipada)' : ''}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsCapeMenuOpen((prev) => !prev)}
+                    className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-2 text-left text-xs font-medium text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <CapeThumbnail src={selectedCape?.dataUrl || selectedCape?.url || null} />
+                      <span className="truncate">
+                        {selectedCape
+                          ? `${selectedCape.alias}${selectedCape.state === 'ACTIVE' ? ' (Equipada)' : ''}`
+                          : 'Sin capa (Oculta)'}
+                      </span>
+                    </span>
+                    <span className="text-[10px] text-[var(--app-muted)]">{isCapeMenuOpen ? '▲' : '▼'}</span>
+                  </button>
+
+                  {isCapeMenuOpen && (
+                    <div className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-60 overflow-y-auto rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-1.5 shadow-2xl">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCapeId(null)
+                          setIsCapeMenuOpen(false)
+                        }}
+                        className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                          selectedCapeId === null
+                            ? 'bg-[var(--app-accent-soft)] font-semibold text-[var(--app-accent)]'
+                            : 'text-[var(--app-text)] hover:bg-[var(--app-surface-2)]'
+                        }`}
+                      >
+                        <CapeThumbnail src={null} />
+                        <span className="truncate">Sin capa (Oculta)</span>
+                      </button>
+
+                      {availableCapes.map((cape) => {
+                        const isSelected = selectedCapeId === cape.id
+                        return (
+                          <button
+                            key={cape.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCapeId(cape.id)
+                              setIsCapeMenuOpen(false)
+                            }}
+                            className={`mt-0.5 flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              isSelected
+                                ? 'bg-[var(--app-accent-soft)] font-semibold text-[var(--app-accent)]'
+                                : 'text-[var(--app-text)] hover:bg-[var(--app-surface-2)]'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <CapeThumbnail src={cape.dataUrl || cape.url} />
+                              <span className="truncate">{cape.alias}</span>
+                            </span>
+                            {cape.state === 'ACTIVE' && (
+                              <span className="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200">
+                                Activa
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
 
                 <button
                   type="button"

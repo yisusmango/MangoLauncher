@@ -211,6 +211,7 @@ function App(): React.JSX.Element {
 
     if (
       route === 'instances' ||
+      route === 'servers' ||
       route === 'skins' ||
       route === 'settings' ||
       route === 'updates' ||
