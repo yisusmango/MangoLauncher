@@ -4374,6 +4374,8 @@ app.whenReady().then(() => {
     return await hydrateSavedSkins(updated)
   })
 
+  const capeDataUrlCache = new Map<string, string>()
+
   ipcMain.handle('get-active-minecraft-skin', async () => {
     const authData = await getAuthData()
     const refreshed = await refreshSelectedMicrosoftAccount(authData)
@@ -4411,29 +4413,35 @@ app.whenReady().then(() => {
             variant = activeSkin.variant?.toLowerCase() === 'slim' ? 'slim' : 'classic'
           }
           if (Array.isArray(profile.capes)) {
-            for (const cape of profile.capes) {
-              if (!cape?.id || !cape?.url) continue
-              const httpsUrl = cape.url.replace(/^http:\/\//i, 'https://')
-              let capeDataUrl: string | null = null
-              try {
-                const cRes = await fetch(httpsUrl)
-                if (cRes.ok) {
-                  const cBuf = Buffer.from(await cRes.arrayBuffer())
-                  if (cBuf.byteLength >= 32) {
-                    capeDataUrl = `data:image/png;base64,${cBuf.toString('base64')}`
+            const validCapes = profile.capes.filter((c) => Boolean(c?.id && c?.url))
+            const resolvedCapes = await Promise.all(
+              validCapes.map(async (cape) => {
+                const httpsUrl = cape.url!.replace(/^http:\/\//i, 'https://')
+                let capeDataUrl: string | null = capeDataUrlCache.get(httpsUrl) ?? null
+                if (!capeDataUrl) {
+                  try {
+                    const cRes = await fetch(httpsUrl)
+                    if (cRes.ok) {
+                      const cBuf = Buffer.from(await cRes.arrayBuffer())
+                      if (cBuf.byteLength >= 32) {
+                        capeDataUrl = `data:image/png;base64,${cBuf.toString('base64')}`
+                        capeDataUrlCache.set(httpsUrl, capeDataUrl)
+                      }
+                    }
+                  } catch {
+                    // Keep null dataUrl fallback
                   }
                 }
-              } catch {
-                // Keep null dataUrl fallback
-              }
-              capes.push({
-                id: cape.id,
-                alias: cape.alias || 'Capa Oficial',
-                state: cape.state === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
-                url: httpsUrl,
-                dataUrl: capeDataUrl
+                return {
+                  id: cape.id!,
+                  alias: cape.alias || 'Capa Oficial',
+                  state: cape.state === 'ACTIVE' ? ('ACTIVE' as const) : ('INACTIVE' as const),
+                  url: httpsUrl,
+                  dataUrl: capeDataUrl
+                }
               })
-            }
+            )
+            capes.push(...resolvedCapes)
           }
         }
       } catch (err) {
@@ -4510,6 +4518,8 @@ app.whenReady().then(() => {
           ]
           await writeSavedSkinsMeta(updated)
           savedSkins = await hydrateSavedSkins(updated)
+        } else {
+          savedSkins = await hydrateSavedSkins(records)
         }
       } catch (err) {
         console.warn('[Skins] No se pudo auto-guardar la skin actual:', err)

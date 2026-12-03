@@ -341,50 +341,49 @@ function SettingsView({
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl pb-10">
-      <section className="relative overflow-hidden rounded-[34px] border border-[color:var(--app-border)] bg-[linear-gradient(135deg,var(--app-surface)_0%,var(--app-surface-2)_58%,var(--app-surface)_100%)] px-8 py-9 shadow-[0_30px_90px_var(--app-glow)]">
-        <div className="pointer-events-none absolute -left-8 top-0 h-44 w-44 rounded-full bg-[var(--app-accent-haze)] blur-3xl" />
-        <div className="pointer-events-none absolute right-0 top-0 h-36 w-40 rounded-full bg-white/6 blur-3xl" />
+    <div className="mx-auto w-full max-w-6xl pb-6">
+      <section className="relative overflow-hidden rounded-3xl border border-[color:var(--app-border)] bg-[linear-gradient(135deg,var(--app-surface)_0%,var(--app-surface-2)_58%,var(--app-surface)_100%)] px-6 py-5 shadow-[0_20px_60px_var(--app-glow)]">
+        <div className="pointer-events-none absolute -left-8 top-0 h-32 w-32 rounded-full bg-[var(--app-accent-haze)] blur-3xl" />
+        <div className="pointer-events-none absolute right-0 top-0 h-28 w-32 rounded-full bg-white/6 blur-3xl" />
 
-        <div className="relative flex flex-col gap-8 xl:flex-row xl:items-end xl:justify-between">
-          <div className="max-w-3xl">
-            <span className="inline-flex items-center rounded-full border border-[color:var(--app-border-soft)] bg-white/5 px-3 py-1 text-[11px] uppercase tracking-[0.34em] text-[var(--app-subtle)]">
+        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center rounded-full border border-[color:var(--app-border-soft)] bg-white/5 px-2.5 py-0.5 text-[10px] uppercase tracking-[0.28em] text-[var(--app-subtle)]">
               Centro de control
             </span>
-            <h2 className="mt-4 text-4xl font-semibold tracking-tight text-[var(--app-text)] sm:text-5xl">
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--app-text)] sm:text-3xl">
               Ajustes
             </h2>
-            <p className="mt-3 max-w-2xl text-base leading-7 text-[var(--app-muted)] sm:text-lg">
-              Configura la experiencia del launcher: temas visuales, memoria real de tu PC, sonidos
-              sociales y limpieza de espacio en disco.
+            <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--app-muted)]">
+              Configura temas visuales, memoria real de tu PC, sonidos sociales y espacio en disco.
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 xl:min-w-[440px]">
-            <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-white/5 px-4 py-3">
-              <p className="text-[11px] uppercase tracking-[0.26em] text-[var(--app-subtle)]">
+          <div className="grid gap-2.5 sm:grid-cols-3 xl:min-w-[380px]">
+            <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-white/5 px-3.5 py-2.5">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-[var(--app-subtle)]">
                 Tema activo
               </p>
-              <p className="mt-2 text-lg font-semibold text-[var(--app-text)]">{activeThemeMeta.label}</p>
+              <p className="mt-1 text-base font-semibold text-[var(--app-text)]">{activeThemeMeta.label}</p>
             </div>
-            <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-white/5 px-4 py-3">
-              <p className="text-[11px] uppercase tracking-[0.26em] text-[var(--app-subtle)]">
+            <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-white/5 px-3.5 py-2.5">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-[var(--app-subtle)]">
                 RAM asignada
               </p>
-              <p className="mt-2 text-lg font-semibold text-[var(--app-text)]">
+              <p className="mt-1 text-base font-semibold text-[var(--app-text)]">
                 {settings.javaMaxMemory} GB
                 {systemInfo ? (
-                  <span className="ml-1.5 text-xs font-normal text-[var(--app-muted)]">
+                  <span className="ml-1 text-xs font-normal text-[var(--app-muted)]">
                     / {systemInfo.totalMemoryGb} GB
                   </span>
                 ) : null}
               </p>
             </div>
-            <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-white/5 px-4 py-3">
-              <p className="text-[11px] uppercase tracking-[0.26em] text-[var(--app-subtle)]">
+            <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-white/5 px-3.5 py-2.5">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-[var(--app-subtle)]">
                 Espacio usado
               </p>
-              <p className="mt-2 text-lg font-semibold text-[var(--app-text)]">
+              <p className="mt-1 text-base font-semibold text-[var(--app-text)]">
                 {storage ? formatBytes(storage.totalBytes) : '...'}
               </p>
             </div>
@@ -392,32 +391,32 @@ function SettingsView({
         </div>
       </section>
 
-      <div className="mt-8 grid gap-6 xl:grid-cols-[1.18fr_0.82fr]">
-        <section className="rounded-[30px] border border-[color:var(--app-border)] bg-[var(--app-surface)] p-7 shadow-[0_24px_70px_rgba(0,0,0,0.22)]">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-5 grid gap-5 xl:grid-cols-[1.18fr_0.82fr]">
+        <section className="rounded-3xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.2)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.3em] text-[var(--app-subtle)]">General</p>
-              <h3 className="mt-2 text-2xl font-semibold text-[var(--app-text)]">
+              <p className="text-[10px] uppercase tracking-[0.26em] text-[var(--app-subtle)]">General</p>
+              <h3 className="mt-1 text-xl font-semibold text-[var(--app-text)]">
                 Apariencia y comportamiento
               </h3>
-              <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
+              <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">
                 Mango es el tema principal por defecto, pero puedes cambiar entre varios estilos
                 visuales y ajustar el comportamiento al jugar.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-3">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[var(--app-subtle)]">
+            <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3.5 py-2">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--app-subtle)]">
                 Tema aplicado
               </p>
-              <p className="mt-1 text-sm font-medium text-[var(--app-text)]">
+              <p className="mt-0.5 text-xs font-medium text-[var(--app-text)]">
                 {getThemeLabel(resolvedTheme)}
               </p>
             </div>
           </div>
 
-          <div className="mt-8 space-y-6">
-            <div className="rounded-[26px] border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-5">
+          <div className="mt-5 space-y-4">
+            <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="max-w-xl">
                   <label className="block text-sm font-semibold text-[var(--app-text)]">Tema visual</label>

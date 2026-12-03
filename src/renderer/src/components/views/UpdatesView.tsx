@@ -10,6 +10,18 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.6.1',
+    date: '3 de Diciembre, 2026',
+    title: 'Hotfix Servidores, Carga Instantanea de Skins, Previsualizacion de Capas y Escalado Responsivo',
+    type: 'patch',
+    changes: [
+      'Corregido el clic en la pestana Servidores del menu lateral para abrir Servidores Favoritos (Quick Join) correctamente.',
+      'Carga instantanea del Gestor de Skins 3D y su biblioteca local con cache en memoria y descarga en paralelo de capas oficiales.',
+      'Nueva miniatura pixel-art de cada capa dentro del selector de capas oficiales.',
+      'Escalado fluido responsivo en toda la interfaz y diseno mas compacto en Ajustes para reducir el scroll segun el tamano de tu ventana.'
+    ]
+  },
+  {
     version: 'v1.6.0',
     date: '3 de Diciembre, 2026',
     title: 'Capas 3D + Elytra, Servidores Quick Join, Editor de Instancia y Detector de Crashes',

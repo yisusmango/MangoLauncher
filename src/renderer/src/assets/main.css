@@ -164,6 +164,10 @@
 }
 
 @layer base {
+  html {
+    font-size: clamp(12.5px, 0.55vw + 7.5px, 15px);
+  }
+
   html,
   body,
   #root {
