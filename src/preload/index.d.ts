@@ -41,6 +41,7 @@ interface ServerPingResult {
   motd: string
   version: string
   icon?: string | null
+  latencyMs?: number | null
 }
 
 interface MinecraftCapeInfo {
