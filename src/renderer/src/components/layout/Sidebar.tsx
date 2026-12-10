@@ -110,6 +110,9 @@ function Sidebar({
       if (data) setAuthData(data)
     }
     void fetchAuth()
+    const handleAuthChanged = () => void fetchAuth()
+    window.addEventListener('mango-auth-changed', handleAuthChanged)
+    return () => window.removeEventListener('mango-auth-changed', handleAuthChanged)
   }, [])
 
   useEffect(() => {
