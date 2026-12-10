@@ -2395,6 +2395,12 @@ function createWindow(): void {
       }
     })
     mainWindowRef = mainWindow
+    const versionedTitle = `Mango Launcher ${app.getVersion()}`
+    mainWindow.setTitle(versionedTitle)
+    mainWindow.on('page-title-updated', (event) => {
+      event.preventDefault()
+      mainWindow.setTitle(versionedTitle)
+    })
     mainWindow.on('closed', () => {
       if (mainWindowRef === mainWindow) {
         mainWindowRef = null
@@ -3650,7 +3656,7 @@ app.whenReady().then(() => {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 6000)
       const res = await fetch(`https://api.mcsrvstat.us/3/${encodeURIComponent(cleanAddr)}`, {
-        headers: { 'User-Agent': 'MangoLauncher/1.6.1' },
+        headers: { 'User-Agent': `MangoLauncher/${app.getVersion()}` },
         signal: controller.signal
       })
       clearTimeout(timer)
