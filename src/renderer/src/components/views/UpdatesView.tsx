@@ -10,6 +10,19 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.7.0',
+    date: '9 de Diciembre, 2026',
+    title: 'Rediseño Visual Completo y Onboarding Interactivo',
+    type: 'minor',
+    changes: [
+      'Rediseño integral de todas las secciones y ventanas (Instancias, Servidores, Skins 3D, Galería, Ajustes, Notas de Versión, Consola, Gestor de Mods y Creador de Instancias) con iconografía vectorial y soporte total para los 7 temas.',
+      'Nuevo Onboarding interactivo de 5 pasos estilo Discord con botón Saltar: inicia sesión con Microsoft u Offline ahí mismo, mira tu skin 3D y capas oficiales con Elytra en vivo, elige tu tema en tiempo real y ajusta tu RAM.',
+      'Tarjetas de Instancias renovadas con botón explícito Jugar, filtros segmentados por loader y header unificado con acceso directo a Nueva Instancia e Importar .mrpack.',
+      'Servidores con latencia (ms) codificada por color, Ajustes compactos con mini-vistas previas de cada tema y Consola con búsqueda en vivo y filtros de errores/avisos.',
+      'Modal de Cuentas renderizado en Portal centrado sobre toda la pantalla y detección clara cuando la sesión de Microsoft expira al cargar capas oficiales.'
+    ]
+  },
+  {
     version: 'v1.6.1',
     date: '3 de Diciembre, 2026',
     title: 'Hotfix Servidores, Carga Instantanea de Skins, Previsualizacion de Capas y Escalado Responsivo',
