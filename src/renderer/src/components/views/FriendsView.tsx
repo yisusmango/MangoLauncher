@@ -282,10 +282,20 @@ function FriendsView({
     setActivity((previous) => [nextItem, ...previous].slice(0, 10))
   }
 
+  const trLive = (es: string, en: string) =>
+    typeof document !== 'undefined' && document.documentElement.lang === 'en' ? en : es
+
   const removeFriendConnectionActivity = (username: string) => {
     const normalizedTarget = username.trim().toLowerCase()
     setActivity((previous) =>
-      previous.filter((item) => item.title.trim().toLowerCase() !== `${normalizedTarget} se conecto`)
+      previous.filter((item) => {
+        const lower = item.title.trim().toLowerCase()
+        return (
+          lower !== `${normalizedTarget} se conecto` &&
+          lower !== `${normalizedTarget} se conectó` &&
+          lower !== `${normalizedTarget} came online`
+        )
+      })
     )
   }
 
@@ -540,7 +550,10 @@ function FriendsView({
       if (!options?.silentSuccess) {
         setTimedNotice({
           kind: 'success',
-          message: `Conectado automaticamente como ${account.username}.`
+          message: trLive(
+            `Conectado automáticamente como ${account.username}.`,
+            `Automatically signed in as ${account.username}.`
+          )
         })
       }
 
@@ -548,7 +561,12 @@ function FriendsView({
     } catch (error) {
       clearLiveLists()
       const message =
-        error instanceof Error ? error.message : 'No se pudo vincular la cuenta premium al sistema social.'
+        error instanceof Error
+          ? error.message
+          : trLive(
+              'No se pudo vincular la cuenta premium al sistema social.',
+              'Could not link your premium account to the social system.'
+            )
       setPremiumConnectError(message)
       setTimedNotice({
         kind: 'error',
@@ -655,7 +673,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo sincronizar el contexto social.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo sincronizar el contexto social.', 'Could not sync social context.')
       })
     } finally {
       setIsReady(true)
@@ -782,19 +803,20 @@ function FriendsView({
     })
 
     socket.on('friend:connected', (payload: FriendConnectedPayload) => {
+      const connectedMsg = trLive(`${payload.username} se conectó`, `${payload.username} came online`)
       setTimedNotice({
         kind: 'success',
-        message: payload.message
+        message: connectedMsg
       })
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendConnected')
         emitSocialToast({
           kind: 'friend-connected',
-          message: `${payload.username} se conecto`,
+          message: connectedMsg,
           username: payload.username
         })
       }
-      pushActivity(`${payload.username} se conecto`)
+      pushActivity(connectedMsg)
     })
 
     socket.on('friend:presence', (payload: FriendPresencePayload) => {
@@ -819,13 +841,19 @@ function FriendsView({
     socket.on('friend:request', (payload: FriendRequestPayload) => {
       setTimedNotice({
         kind: 'info',
-        message: `${payload.fromUsername} te envio una solicitud de amistad.`
+        message: trLive(
+          `${payload.fromUsername} te envió una solicitud de amistad.`,
+          `${payload.fromUsername} sent you a friend request.`
+        )
       })
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendRequestReceived')
         emitSocialToast({
           kind: 'friend-request',
-          message: `${payload.fromUsername} te envio una solicitud`,
+          message: trLive(
+            `${payload.fromUsername} te envió una solicitud`,
+            `${payload.fromUsername} sent a friend request`
+          ),
           username: payload.fromUsername
         })
       }
@@ -835,13 +863,19 @@ function FriendsView({
     socket.on('friend:accepted', (payload: FriendAcceptedPayload) => {
       setTimedNotice({
         kind: 'success',
-        message: `${payload.byUsername} acepto tu solicitud.`
+        message: trLive(
+          `${payload.byUsername} aceptó tu solicitud.`,
+          `${payload.byUsername} accepted your friend request.`
+        )
       })
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendRequestAccepted')
         emitSocialToast({
           kind: 'friend-accepted',
-          message: `${payload.byUsername} acepto tu solicitud`,
+          message: trLive(
+            `${payload.byUsername} aceptó tu solicitud`,
+            `${payload.byUsername} accepted your request`
+          ),
           username: payload.byUsername
         })
       }
@@ -945,15 +979,19 @@ function FriendsView({
 
     socket.on('friend:invite', (payload: FriendInviteItem) => {
       setIncomingInvites((previous) => [payload, ...previous.filter((item) => item.id !== payload.id)].slice(0, 5))
+      const inviteMsg = trLive(
+        `${payload.fromUsername} te invitó a ${payload.serverAddress}`,
+        `${payload.fromUsername} invited you to ${payload.serverAddress}`
+      )
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendRequestReceived')
         emitSocialToast({
           kind: 'friend-invite',
-          message: `${payload.fromUsername} te invito a ${payload.serverAddress}`,
+          message: inviteMsg,
           username: payload.fromUsername
         })
       }
-      pushActivity(`${payload.fromUsername} te invito a ${payload.serverAddress}`)
+      pushActivity(inviteMsg)
     })
 
     socket.on('p2p:signal', (payload: P2pSignalPayload) => {
@@ -1054,7 +1092,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Escribe username y password para continuar.'
+        message: trLive(
+          'Escribe username y contraseña para continuar.',
+          'Enter a username and password to continue.'
+        )
       })
       return
     }
@@ -1063,7 +1104,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: `La password debe tener al menos ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres.`
+        message: trLive(
+          `La contraseña debe tener al menos ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres.`,
+          `Password must be at least ${MIN_OFFLINE_PASSWORD_LENGTH} characters.`
+        )
       })
       return
     }
@@ -1105,8 +1149,14 @@ function FriendsView({
         kind: 'success',
         message:
           offlineAuthMode === 'login'
-            ? `Sesion iniciada como ${response.user.username}.`
-            : `Perfil offline ${response.user.username} creado y conectado.`
+            ? trLive(
+                `Sesión iniciada como ${response.user.username}.`,
+                `Signed in as ${response.user.username}.`
+              )
+            : trLive(
+                `Perfil offline ${response.user.username} creado y conectado.`,
+                `Offline profile ${response.user.username} created and connected.`
+              )
       })
 
       await refreshSocialData(saved.session, saved.backendUrl)
@@ -1114,7 +1164,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo autenticar el perfil offline.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo autenticar el perfil offline.', 'Could not authenticate offline profile.')
       })
     } finally {
       setIsOfflineAuthSubmitting(false)
@@ -1130,7 +1183,7 @@ function FriendsView({
     clearLiveLists()
     setTimedNotice({
       kind: 'info',
-      message: 'Sesion social offline cerrada.'
+      message: trLive('Sesión social offline cerrada.', 'Signed out of offline social profile.')
     })
   }
 
@@ -1142,7 +1195,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Escribe el username del amigo que quieres agregar.'
+        message: trLive(
+          'Escribe el username del amigo que quieres agregar.',
+          'Enter the username of the friend you want to add.'
+        )
       })
       return
     }
@@ -1162,14 +1218,17 @@ function FriendsView({
       void playSocialSound('friendRequestSent')
       setTimedNotice({
         kind: 'success',
-        message: 'Solicitud enviada correctamente.'
+        message: trLive('Solicitud enviada correctamente.', 'Friend request sent.')
       })
       await refreshRequests()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar la solicitud.', 'Could not send friend request.')
       })
     } finally {
       setIsRequestSubmitting(false)
@@ -1189,7 +1248,10 @@ function FriendsView({
       void playSocialSound('friendRemoved')
       setTimedNotice({
         kind: 'info',
-        message: `${pendingFriendRemoval} fue eliminado de tu lista de amigos.`
+        message: trLive(
+          `${pendingFriendRemoval} fue eliminado de tu lista de amigos.`,
+          `${pendingFriendRemoval} was removed from your friends list.`
+        )
       })
       setPendingFriendRemoval(null)
       await refreshSocialData()
@@ -1197,7 +1259,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo eliminar al amigo.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo eliminar al amigo.', 'Could not remove friend.')
       })
     }
   }
@@ -1211,14 +1276,17 @@ function FriendsView({
       void playSocialSound('friendRequestAccepted')
       setTimedNotice({
         kind: 'success',
-        message: `${username} ya es tu amigo en Mango.`
+        message: trLive(`${username} ya es tu amigo en Mango.`, `${username} is now your friend on Mango.`)
       })
       await refreshSocialData()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo aceptar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo aceptar la solicitud.', 'Could not accept friend request.')
       })
     }
   }
@@ -1232,14 +1300,17 @@ function FriendsView({
       void playSocialSound('denyAction')
       setTimedNotice({
         kind: 'info',
-        message: `Se rechazo la solicitud de ${username}.`
+        message: trLive(`Se rechazó la solicitud de ${username}.`, `Declined friend request from ${username}.`)
       })
       await refreshRequests()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo rechazar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo rechazar la solicitud.', 'Could not decline friend request.')
       })
     }
   }
@@ -1253,14 +1324,20 @@ function FriendsView({
       void playSocialSound('denyAction')
       setTimedNotice({
         kind: 'info',
-        message: `Cancelaste la solicitud enviada a ${username}.`
+        message: trLive(
+          `Cancelaste la solicitud enviada a ${username}.`,
+          `Canceled friend request sent to ${username}.`
+        )
       })
       await refreshRequests()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo cancelar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo cancelar la solicitud.', 'Could not cancel friend request.')
       })
     }
   }
@@ -1270,7 +1347,7 @@ function FriendsView({
     void playSocialSound('confirmAction')
     setTimedNotice({
       kind: 'success',
-      message: `IP copiada al portapapeles: ${serverAddress}`
+      message: trLive(`IP copiada al portapapeles: ${serverAddress}`, `IP copied to clipboard: ${serverAddress}`)
     })
   }
 
@@ -1280,7 +1357,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Ingresa un puerto LAN valido entre 1 y 65535 (ej. 54321).'
+        message: trLive(
+          'Ingresa un puerto LAN válido entre 1 y 65535 (ej. 54321).',
+          'Enter a valid LAN port between 1 and 65535 (e.g. 54321).'
+        )
       })
       return
     }
@@ -1289,7 +1369,10 @@ function FriendsView({
     void playSocialSound('confirmAction')
     setTimedNotice({
       kind: 'success',
-      message: `Puerto LAN ${parsed} activado para compartir por P2P.`
+      message: trLive(
+        `Puerto LAN ${parsed} activado para compartir por P2P.`,
+        `LAN port ${parsed} enabled for P2P sharing.`
+      )
     })
   }
 
@@ -1300,7 +1383,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Entra a un servidor o abre tu mundo en LAN para poder invitar a un amigo.'
+        message: trLive(
+          'Entra a un servidor o abre tu mundo en LAN para poder invitar a un amigo.',
+          'Join a server or open your world to LAN to invite a friend.'
+        )
       })
       return
     }
@@ -1312,7 +1398,9 @@ function FriendsView({
         body: JSON.stringify({
           friendId: friend.id,
           inviteType: isP2pInvite ? 'p2p' : 'server',
-          serverAddress: isP2pInvite ? 'Mundo Singleplayer (P2P)' : presenceContext.serverAddress,
+          serverAddress: isP2pInvite
+            ? trLive('Mundo Singleplayer (P2P)', 'Singleplayer World (P2P)')
+            : presenceContext.serverAddress,
           instanceName: presenceContext.currentInstance,
           mcVersion: presenceContext.mcVersion,
           loader: presenceContext.loader
@@ -1323,14 +1411,17 @@ function FriendsView({
       setTimedNotice({
         kind: 'success',
         message: isP2pInvite
-          ? `Invitacion P2P enviada a ${friend.username}.`
-          : `Invitacion enviada a ${friend.username}.`
+          ? trLive(`Invitación P2P enviada a ${friend.username}.`, `P2P invite sent to ${friend.username}.`)
+          : trLive(`Invitación enviada a ${friend.username}.`, `Invite sent to ${friend.username}.`)
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar la invitacion.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar la invitación.', 'Could not send invite.')
       })
     } finally {
       setInvitingFriendId(null)
@@ -1343,7 +1434,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'No hay conexion activa con el servicio social para iniciar el tunel P2P.'
+        message: trLive(
+          'No hay conexión activa con el servicio social para iniciar el túnel P2P.',
+          'No active social connection to start the P2P tunnel.'
+        )
       })
       return
     }
@@ -1367,7 +1461,10 @@ function FriendsView({
             void playSocialSound('confirmAction')
             setTimedNotice({
               kind: 'success',
-              message: `Tunel P2P conectado. IP copiada: ${localAddress}`
+              message: trLive(
+                `Túnel P2P conectado. IP copiada: ${localAddress}`,
+                `P2P tunnel connected. IP copied: ${localAddress}`
+              )
             })
           }
         }
@@ -1376,13 +1473,19 @@ function FriendsView({
       dismissInvite(invite.id)
       setTimedNotice({
         kind: 'info',
-        message: `Conectando P2P con ${invite.fromUsername} (puerto local ${localPort})...`
+        message: trLive(
+          `Conectando P2P con ${invite.fromUsername} (puerto local ${localPort})...`,
+          `Connecting P2P with ${invite.fromUsername} (local port ${localPort})...`
+        )
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo iniciar el tunel P2P.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo iniciar el túnel P2P.', 'Could not start P2P tunnel.')
       })
     }
   }
@@ -1394,7 +1497,7 @@ function FriendsView({
     void playSocialSound('denyAction')
     setTimedNotice({
       kind: 'info',
-      message: 'Tunel P2P desconectado.'
+      message: trLive('Túnel P2P desconectado.', 'P2P tunnel disconnected.')
     })
   }
 
@@ -1412,20 +1515,25 @@ function FriendsView({
         void playSocialSound('confirmAction')
         setTimedNotice({
           kind: 'success',
-          message: 'e4mc instalado. Reinicia esta instancia y al abrir en LAN tendras una IP publica automatica.'
+          message: trLive(
+            'e4mc instalado. Reinicia esta instancia y al abrir en LAN tendrás una IP pública automática.',
+            'e4mc installed. Restart this instance and opening to LAN will generate an automatic public IP.'
+          )
         })
       } else {
         void playSocialSound('friendActionError')
         setTimedNotice({
           kind: 'error',
-          message: result.message || 'No se encontro una version de e4mc para esta instancia.'
+          message:
+            result.message ||
+            trLive('No se encontró una versión de e4mc para esta instancia.', 'No e4mc version found for this instance.')
         })
       }
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'Error instalando e4mc.'
+        message: error instanceof Error ? error.message : trLive('Error instalando e4mc.', 'Error installing e4mc.')
       })
     } finally {
       setIsInstallingE4mc(false)
@@ -1458,7 +1566,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudieron cargar los mensajes.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudieron cargar los mensajes.', 'Could not load messages.')
       })
     } finally {
       setIsChatLoading(false)
@@ -1489,7 +1600,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar el mensaje.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar el mensaje.', 'Could not send message.')
       })
     } finally {
       setIsChatSending(false)
@@ -1502,7 +1616,7 @@ function FriendsView({
       if (detail?.dataUrl) {
         setPendingSharedScreenshot({
           dataUrl: detail.dataUrl,
-          caption: detail.caption || 'Captura de Minecraft'
+          caption: detail.caption || trLive('Captura de Minecraft', 'Minecraft Screenshot')
         })
         setActiveChatFriendId(null)
         setActivePartyId(null)
@@ -1574,7 +1688,10 @@ function FriendsView({
 
   const handleInstallSharedInstance = async (manifest: SharedInstanceManifest) => {
     try {
-      setTimedNotice({ kind: 'info', message: `Instalando instancia "${manifest.name}"...` })
+      setTimedNotice({
+        kind: 'info',
+        message: trLive(`Instalando instancia "${manifest.name}"...`, `Installing instance "${manifest.name}"...`)
+      })
       const result = await window.api.installSharedInstance(manifest)
       if (result.success) {
         void playSocialSound('confirmAction')
@@ -1589,7 +1706,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo instalar la instancia.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo instalar la instancia.', 'Could not install instance.')
       })
     }
   }
@@ -1603,7 +1723,7 @@ function FriendsView({
         method: 'POST',
         body: JSON.stringify({
           messageType: 'instance_share',
-          content: `Compartio la instancia ${manifest.name}`,
+          content: trLive(`Compartió la instancia ${manifest.name}`, `Shared instance ${manifest.name}`),
           attachment: manifest
         })
       })
@@ -1616,12 +1736,21 @@ function FriendsView({
         }
       })
       void playSocialSound('confirmAction')
-      setTimedNotice({ kind: 'success', message: `Instancia "${manifest.name}" compartida con ${activeChatFriend.username}.` })
+      setTimedNotice({
+        kind: 'success',
+        message: trLive(
+          `Instancia "${manifest.name}" compartida con ${activeChatFriend.username}.`,
+          `Instance "${manifest.name}" shared with ${activeChatFriend.username}.`
+        )
+      })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo compartir la instancia.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo compartir la instancia.', 'Could not share instance.')
       })
     } finally {
       setIsChatSending(false)
@@ -1633,9 +1762,11 @@ function FriendsView({
     if (isCreatingParty) return
     setIsCreatingParty(true)
     try {
+      const fallbackOwner = socialAccountLabel || 'Mango'
+      const defaultPartyName = trLive(`Party de ${fallbackOwner}`, `${fallbackOwner}'s Party`)
       const response = await fetchJson<{ party: PartySummary }>('/parties', {
         method: 'POST',
-        body: JSON.stringify({ name: partyNameDraft.trim() || undefined })
+        body: JSON.stringify({ name: partyNameDraft.trim() || defaultPartyName })
       })
       setPartyNameDraft('')
       if (response.party) {
@@ -1648,7 +1779,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo crear la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo crear la party.', 'Could not create party.')
       })
     } finally {
       setIsCreatingParty(false)
@@ -1665,7 +1799,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudieron cargar los mensajes de la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudieron cargar los mensajes de la party.', 'Could not load party messages.')
       })
     } finally {
       setIsPartyChatLoading(false)
@@ -1689,7 +1826,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar el mensaje a la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar el mensaje a la party.', 'Could not send party message.')
       })
     } finally {
       setIsChatSending(false)
@@ -1705,7 +1845,7 @@ function FriendsView({
         method: 'POST',
         body: JSON.stringify({
           messageType: 'instance_share',
-          content: `Compartio la instancia ${manifest.name}`,
+          content: trLive(`Compartió la instancia ${manifest.name}`, `Shared instance ${manifest.name}`),
           attachment: manifest
         })
       })
@@ -1715,12 +1855,21 @@ function FriendsView({
         return { ...prev, [activeParty.id]: [...existing, response.message].slice(-120) }
       })
       void playSocialSound('confirmAction')
-      setTimedNotice({ kind: 'success', message: `Instancia "${manifest.name}" compartida en la party.` })
+      setTimedNotice({
+        kind: 'success',
+        message: trLive(
+          `Instancia "${manifest.name}" compartida en la party.`,
+          `Instance "${manifest.name}" shared in the party.`
+        )
+      })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo compartir la instancia.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo compartir la instancia.', 'Could not share instance.')
       })
     } finally {
       setIsChatSending(false)
@@ -1742,7 +1891,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo agregar al amigo a la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo agregar al amigo a la party.', 'Could not add friend to party.')
       })
     }
   }
@@ -1758,7 +1910,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo salir de la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo salir de la party.', 'Could not leave party.')
       })
     }
   }
@@ -1773,7 +1928,9 @@ function FriendsView({
           method: 'POST',
           body: JSON.stringify({
             inviteType: isP2pInvite ? 'p2p' : 'server',
-            serverAddress: isP2pInvite ? 'Mundo Singleplayer (P2P)' : presenceContext.serverAddress,
+            serverAddress: isP2pInvite
+              ? trLive('Mundo Singleplayer (P2P)', 'Singleplayer World (P2P)')
+              : presenceContext.serverAddress,
             instanceName: presenceContext.currentInstance,
             mcVersion: presenceContext.mcVersion,
             loader: presenceContext.loader
@@ -1785,14 +1942,23 @@ function FriendsView({
         kind: 'success',
         message:
           result.invitedCount > 0
-            ? `Invitación enviada a ${result.invitedCount} ${result.invitedCount === 1 ? 'miembro conectado' : 'miembros conectados'} de la party.`
-            : 'No hay otros miembros conectados en la party en este momento.'
+            ? trLive(
+                `Invitación enviada a ${result.invitedCount} ${result.invitedCount === 1 ? 'miembro conectado' : 'miembros conectados'} de la party.`,
+                `Invite sent to ${result.invitedCount} online party ${result.invitedCount === 1 ? 'member' : 'members'}.`
+              )
+            : trLive(
+                'No hay otros miembros conectados en la party en este momento.',
+                'No other party members are online right now.'
+              )
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo invitar a la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo invitar a la party.', 'Could not invite party.')
       })
     }
   }
@@ -1817,7 +1983,13 @@ function FriendsView({
           return { ...prev, [target.friend.id]: [...existing, res.message].slice(-120) }
         })
         void playSocialSound('confirmAction')
-        setTimedNotice({ kind: 'success', message: `Captura enviada a ${target.friend.username}.` })
+        setTimedNotice({
+          kind: 'success',
+          message: trLive(
+            `Captura enviada a ${target.friend.username}.`,
+            `Screenshot sent to ${target.friend.username}.`
+          )
+        })
       } else {
         const res = await fetchJson<{ message: PartyMessageItem }>(`/parties/${target.party.id}/messages`, {
           method: 'POST',
@@ -1832,13 +2004,22 @@ function FriendsView({
           return { ...prev, [target.party.id]: [...existing, res.message].slice(-120) }
         })
         void playSocialSound('confirmAction')
-        setTimedNotice({ kind: 'success', message: `Captura enviada a la party "${target.party.name}".` })
+        setTimedNotice({
+          kind: 'success',
+          message: trLive(
+            `Captura enviada a la party "${target.party.name}".`,
+            `Screenshot sent to party "${target.party.name}".`
+          )
+        })
       }
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar la captura.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar la captura.', 'Could not send screenshot.')
       })
     } finally {
       setIsChatSending(false)
@@ -1856,16 +2037,25 @@ function FriendsView({
       })
       void playSocialSound('confirmAction')
       const labels: Record<PresenceMode, string> = {
-        online: 'Estado cambiado a Disponible.',
-        dnd: 'Modo No molestar activado (notificaciones silenciadas).',
-        invisible: 'Modo Invisible activado (apareces desconectado).'
+        online: trLive('Estado cambiado a Disponible.', 'Status changed to Online.'),
+        dnd: trLive(
+          'Modo No molestar activado (notificaciones silenciadas).',
+          'Do Not Disturb enabled (notifications muted).'
+        ),
+        invisible: trLive(
+          'Modo Invisible activado (apareces desconectado).',
+          'Invisible mode enabled (you appear offline).'
+        )
       }
       setTimedNotice({ kind: 'info', message: labels[nextMode] })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo cambiar tu estado.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo cambiar tu estado.', 'Could not update your status.')
       })
     } finally {
       setIsSavingPreferences(false)
@@ -1886,13 +2076,18 @@ function FriendsView({
       void playSocialSound('confirmAction')
       setTimedNotice({
         kind: 'success',
-        message: trimmed ? 'Nota de estado actualizada.' : 'Nota de estado eliminada.'
+        message: trimmed
+          ? trLive('Nota de estado actualizada.', 'Status note updated.')
+          : trLive('Nota de estado eliminada.', 'Status note cleared.')
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo guardar la nota de estado.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo guardar la nota de estado.', 'Could not save status note.')
       })
     } finally {
       setIsSavingPreferences(false)
@@ -1908,7 +2103,10 @@ function FriendsView({
     })
     setTimedNotice({
       kind: 'success',
-      message: `Uniendo con ${instance.name} directo a ${serverAddress}...`
+      message: trLive(
+        `Uniendo con ${instance.name} directo a ${serverAddress}...`,
+        `Launching ${instance.name} directly into ${serverAddress}...`
+      )
     })
   }
 
@@ -1935,13 +2133,16 @@ function FriendsView({
       void playSocialSound('friendRemoved')
       setTimedNotice({
         kind: 'info',
-        message: `${target.username} fue bloqueado.`
+        message: trLive(`${target.username} fue bloqueado.`, `${target.username} was blocked.`)
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo bloquear al usuario.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo bloquear al usuario.', 'Could not block user.')
       })
     }
   }
@@ -1955,13 +2156,16 @@ function FriendsView({
       void playSocialSound('confirmAction')
       setTimedNotice({
         kind: 'success',
-        message: `${blocked.username} fue desbloqueado.`
+        message: trLive(`${blocked.username} fue desbloqueado.`, `${blocked.username} was unblocked.`)
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo desbloquear al usuario.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo desbloquear al usuario.', 'Could not unblock user.')
       })
     }
   }
