@@ -12,6 +12,18 @@ import {
   Volume2
 } from 'lucide-react'
 import { playSocialSound, setSocialSoundConfig } from '../../utils/socialSounds'
+import { applyCustomAccentColor } from '../../utils/customAccent'
+
+const ACCENT_PRESETS = [
+  { label: 'Mango', hex: '#ff9a3c' },
+  { label: 'Esmeralda', hex: '#10b981' },
+  { label: 'Cian', hex: '#06b6d4' },
+  { label: 'Índigo', hex: '#6366f1' },
+  { label: 'Fucsia', hex: '#ec4899' },
+  { label: 'Carmesí', hex: '#f43f5e' },
+  { label: 'Oro', hex: '#eab308' },
+  { label: 'Lima', hex: '#84cc16' }
+]
 
 interface SettingsState {
   javaMinMemory: string
@@ -21,8 +33,10 @@ interface SettingsState {
   shareServerAddress: boolean
   readReceiptsEnabled: boolean
   minimizeOnLaunch: boolean
+  closeToTray: boolean
   socialSoundEnabled: boolean
   socialSoundVolume: number
+  customAccentColor: string | null
 }
 
 interface SettingsViewProps {
@@ -188,8 +202,10 @@ function SettingsView({
     shareServerAddress: true,
     readReceiptsEnabled: true,
     minimizeOnLaunch: false,
+    closeToTray: false,
     socialSoundEnabled: true,
-    socialSoundVolume: 100
+    socialSoundVolume: 100,
+    customAccentColor: null
   })
 
   const [systemInfo, setSystemInfo] = useState<SystemInfoState | null>(null)
@@ -240,8 +256,10 @@ function SettingsView({
           shareServerAddress: savedSettings.shareServerAddress ?? true,
           readReceiptsEnabled: savedSettings.readReceiptsEnabled ?? true,
           minimizeOnLaunch: savedSettings.minimizeOnLaunch ?? false,
+          closeToTray: savedSettings.closeToTray ?? false,
           socialSoundEnabled: soundEnabled,
-          socialSoundVolume: soundVolume
+          socialSoundVolume: soundVolume,
+          customAccentColor: savedSettings.customAccentColor ?? null
         })
       }
     }
@@ -470,6 +488,73 @@ function SettingsView({
                 )
               })}
             </div>
+
+            {/* Custom Accent Color Picker */}
+            <div className="mt-4 border-t border-[color:var(--app-border-soft)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--app-text)]">
+                    Color de acento personalizado
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
+                    Personaliza botones y brillos sobre cualquier tema
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ACCENT_PRESETS.map((preset) => {
+                    const isActive = settings.customAccentColor?.toLowerCase() === preset.hex
+                    return (
+                      <button
+                        key={preset.hex}
+                        type="button"
+                        title={preset.label}
+                        onClick={() => {
+                          applyCustomAccentColor(preset.hex)
+                          void saveAndApplySettings({ ...settings, customAccentColor: preset.hex })
+                        }}
+                        className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform hover:scale-110 ${
+                          isActive ? 'scale-110 border-white ring-2 ring-[var(--app-accent)]' : 'border-white/20'
+                        }`}
+                        style={{ backgroundColor: preset.hex }}
+                      >
+                        {isActive && <Check className="h-3 w-3 text-black/80" />}
+                      </button>
+                    )
+                  })}
+
+                  <label
+                    title="Elegir cualquier color"
+                    className="relative flex h-6 w-6 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-[color:var(--app-border)] bg-[var(--app-surface-2)] text-[10px] font-bold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)]"
+                  >
+                    <span>+</span>
+                    <input
+                      type="color"
+                      value={settings.customAccentColor || '#ff9a3c'}
+                      onChange={(e) => {
+                        const hex = e.target.value
+                        applyCustomAccentColor(hex)
+                        void saveAndApplySettings({ ...settings, customAccentColor: hex })
+                      }}
+                      className="absolute inset-0 cursor-pointer opacity-0"
+                    />
+                  </label>
+
+                  {settings.customAccentColor && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        applyCustomAccentColor(null)
+                        void saveAndApplySettings({ ...settings, customAccentColor: null })
+                      }}
+                      className="ml-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]"
+                    >
+                      Restablecer
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           </section>
 
           {/* Behavior & Privacy */}
@@ -500,6 +585,24 @@ function SettingsView({
                   checked={settings.minimizeOnLaunch}
                   onClick={handleMinimizeOnLaunchToggle}
                   ariaLabel="Alternar minimizar al abrir Minecraft"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--app-text)]">
+                    Minimizar a la bandeja del sistema al cerrar (System Tray)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
+                    Al cerrar la ventana con X, Mango sigue disponible en el icono de la barra de tareas para lanzar instancias o servidores con clic derecho.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={settings.closeToTray}
+                  onClick={() =>
+                    void saveAndApplySettings({ ...settings, closeToTray: !settings.closeToTray })
+                  }
+                  ariaLabel="Alternar minimizar a la bandeja al cerrar"
                 />
               </div>
 

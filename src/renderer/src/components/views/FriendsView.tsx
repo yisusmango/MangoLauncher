@@ -121,6 +121,11 @@ function FriendsView({
   const [guestTunnel, setGuestTunnel] = useState<GuestTunnelState | null>(null)
   const [hostP2pPeersCount, setHostP2pPeersCount] = useState(0)
   const [isInstallingE4mc, setIsInstallingE4mc] = useState(false)
+  const [localPlaytimeStats, setLocalPlaytimeStats] = useState<{
+    totalSeconds: number
+    currentStreakDays: number
+    favoriteName: string | null
+  } | null>(null)
   const [manualLanPort, setManualLanPort] = useState<number | null>(null)
   const [manualLanPortDraft, setManualLanPortDraft] = useState('')
   const effectiveLanPortRef = useRef<number | null>(null)
@@ -215,6 +220,22 @@ function FriendsView({
   useEffect(() => {
     presenceModeRef.current = presenceMode
   }, [presenceMode])
+
+  useEffect(() => {
+    if (!isOpen) return
+    void window.api
+      ?.getPlaytimeStats?.()
+      .then((res) => {
+        if (res) {
+          setLocalPlaytimeStats({
+            totalSeconds: res.totalSeconds,
+            currentStreakDays: res.currentStreakDays,
+            favoriteName: res.favoriteInstance?.name ?? null
+          })
+        }
+      })
+      .catch(() => undefined)
+  }, [isOpen])
 
   useEffect(() => {
     customStatusRef.current = customStatus.trim() || null
@@ -2226,6 +2247,28 @@ function FriendsView({
                   Guardar
                 </button>
               </form>
+
+              {localPlaytimeStats && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)]/70 px-2.5 py-1.5 text-[10px]">
+                  <span className="font-semibold text-[var(--app-text)]">
+                    ⏱️{' '}
+                    {localPlaytimeStats.totalSeconds >= 3600
+                      ? `${Math.floor(localPlaytimeStats.totalSeconds / 3600)}h ${Math.floor((localPlaytimeStats.totalSeconds % 3600) / 60)}m`
+                      : `${Math.floor(localPlaytimeStats.totalSeconds / 60)}m`}
+                  </span>
+                  <span className="font-semibold text-amber-400">
+                    🔥 {localPlaytimeStats.currentStreakDays}d racha
+                  </span>
+                  {localPlaytimeStats.favoriteName && (
+                    <span
+                      className="max-w-[120px] truncate text-[var(--app-muted)]"
+                      title={localPlaytimeStats.favoriteName}
+                    >
+                      ⭐ {localPlaytimeStats.favoriteName}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

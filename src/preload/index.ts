@@ -37,7 +37,8 @@ const api = {
   deleteInstance: async (id: string): Promise<MinecraftInstance[]> => { return await ipcRenderer.invoke('delete-instance', id) },
   onDownloadProgress: (callback: (data: DownloadProgressData) => void): void => { ipcRenderer.on('download-progress', (_, data) => { callback(data) }) },
   getSettings: async (): Promise<AppSettings> => { return await ipcRenderer.invoke('get-settings') },
-  saveSettings: async (settings: AppSettings): Promise<boolean> => { return await ipcRenderer.invoke('save-settings', settings) },
+  saveSettings: async (settings: Partial<AppSettings>): Promise<boolean> => { return await ipcRenderer.invoke('save-settings', settings) },
+  getPlaytimeStats: async () => { return await ipcRenderer.invoke('get-playtime-stats') },
   getSystemInfo: async () => { return await ipcRenderer.invoke('get-system-info') },
   getStorageBreakdown: async () => { return await ipcRenderer.invoke('get-storage-breakdown') },
   cleanStorage: async () => { return await ipcRenderer.invoke('clean-storage') },
@@ -60,6 +61,11 @@ const api = {
   installUpdate: (): void => { ipcRenderer.send('install-update') },
   onMinecraftLog: (callback: (log: string) => void): void => { ipcRenderer.on('minecraft-log', (_, log) => { callback(log) }) },
   onMinecraftCrashReport: (callback: (report: any) => void): void => { ipcRenderer.on('minecraft-crash-report', (_, report) => { callback(report) }) },
+  onTrayLaunchInstance: (callback: (instance: any) => void): (() => void) => {
+    const listener = (_: Electron.IpcRendererEvent, inst: any) => callback(inst)
+    ipcRenderer.on('tray-launch-instance', listener)
+    return () => ipcRenderer.removeListener('tray-launch-instance', listener)
+  },
   onSocialGameActivity: (
     callback: (data: {
       state: 'playing' | 'launcher'

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, safeStorage, clipboard, nativeImage, type OpenDialogOptions } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, protocol, net, dialog, safeStorage, clipboard, nativeImage, Tray, Menu, type OpenDialogOptions } from 'electron'
 import os from 'os'
 import nodeNet from 'net'
 import dns from 'dns/promises'
@@ -507,6 +507,8 @@ interface AppSettings {
   socialSoundEnabled?: boolean
   socialSoundVolume?: number
   onboardingCompleted?: boolean
+  customAccentColor?: string | null
+  closeToTray?: boolean
   windowWidth?: number
   windowHeight?: number
 }
@@ -820,6 +822,8 @@ const defaultSettings: AppSettings = {
   socialSoundEnabled: true,
   socialSoundVolume: 100,
   onboardingCompleted: false,
+  customAccentColor: null,
+  closeToTray: false,
   windowWidth: 900,  // Ancho por defecto
   windowHeight: 670  // Alto por defecto
 }
@@ -1529,10 +1533,252 @@ async function getInstancesFromFile(): Promise<MinecraftInstance[]> {
   }
 }
 
+const playtimeStatsFile = path.join(app.getPath('userData'), 'playtime-stats.json')
+
+interface PlaytimeStatsStore {
+  dailySeconds: Record<string, number>
+  sessionsCount: number
+  lastPlayedAt: number | null
+}
+
+let appTray: Tray | null = null
+let isQuittingApp = false
+let cachedCloseToTray = false
+
+function formatLocalDateKey(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+async function getPlaytimeStatsStore(): Promise<PlaytimeStatsStore> {
+  try {
+    const raw = await fs.readFile(playtimeStatsFile, 'utf-8')
+    const parsed = JSON.parse(raw) as Partial<PlaytimeStatsStore>
+    return {
+      dailySeconds: parsed && typeof parsed.dailySeconds === 'object' && parsed.dailySeconds ? parsed.dailySeconds : {},
+      sessionsCount: typeof parsed?.sessionsCount === 'number' ? parsed.sessionsCount : 0,
+      lastPlayedAt: typeof parsed?.lastPlayedAt === 'number' ? parsed.lastPlayedAt : null
+    }
+  } catch {
+    return { dailySeconds: {}, sessionsCount: 0, lastPlayedAt: null }
+  }
+}
+
+async function recordPlaytimeSession(sessionSeconds: number): Promise<void> {
+  if (!Number.isFinite(sessionSeconds) || sessionSeconds <= 0) return
+  try {
+    const store = await getPlaytimeStatsStore()
+    const todayKey = formatLocalDateKey(new Date())
+    store.dailySeconds[todayKey] = (store.dailySeconds[todayKey] || 0) + Math.round(sessionSeconds)
+    store.sessionsCount = (store.sessionsCount || 0) + 1
+    store.lastPlayedAt = Date.now()
+    await fs.mkdir(path.dirname(playtimeStatsFile), { recursive: true })
+    await fs.writeFile(playtimeStatsFile, JSON.stringify(store, null, 2), 'utf-8')
+  } catch (err) {
+    console.warn('[PlaytimeStats] Error guardando estadísticas diarias:', err)
+  }
+}
+
+async function getPlaytimeStatsSummary() {
+  const [instances, store] = await Promise.all([getInstancesFromFile(), getPlaytimeStatsStore()])
+  const totalSeconds = instances.reduce((acc, inst) => acc + (inst.playtime || 0), 0)
+  const topInstances = [...instances]
+    .sort((a, b) => (b.playtime || 0) - (a.playtime || 0))
+    .map((inst) => ({
+      id: inst.id,
+      name: inst.name,
+      icon: inst.icon,
+      version: inst.version,
+      loader: inst.loader || 'Vanilla',
+      playtime: inst.playtime || 0
+    }))
+
+  const dayLabels = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+  const today = new Date()
+  const last7Days: Array<{ date: string; label: string; seconds: number }> = []
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const d = new Date(today)
+    d.setDate(today.getDate() - offset)
+    const key = formatLocalDateKey(d)
+    last7Days.push({
+      date: key,
+      label: offset === 0 ? 'Hoy' : dayLabels[d.getDay()],
+      seconds: store.dailySeconds[key] || 0
+    })
+  }
+
+  // Calcular racha actual (contando desde hoy o ayer si aún no juega hoy)
+  let currentStreakDays = 0
+  const checkDate = new Date(today)
+  if ((store.dailySeconds[formatLocalDateKey(checkDate)] || 0) <= 0) {
+    checkDate.setDate(checkDate.getDate() - 1)
+  }
+  while ((store.dailySeconds[formatLocalDateKey(checkDate)] || 0) > 0) {
+    currentStreakDays += 1
+    checkDate.setDate(checkDate.getDate() - 1)
+  }
+
+  // Racha histórica más larga
+  const activeDates = Object.entries(store.dailySeconds)
+    .filter(([, secs]) => secs > 0)
+    .map(([dateKey]) => dateKey)
+    .sort()
+  let longestStreakDays = 0
+  let runningStreak = 0
+  let prevDayMs: number | null = null
+  for (const dateKey of activeDates) {
+    const [y, m, d] = dateKey.split('-').map(Number)
+    const dayMs = Date.UTC(y, m - 1, d)
+    if (prevDayMs !== null && dayMs - prevDayMs === 86_400_000) {
+      runningStreak += 1
+    } else {
+      runningStreak = 1
+    }
+    if (runningStreak > longestStreakDays) longestStreakDays = runningStreak
+    prevDayMs = dayMs
+  }
+
+  return {
+    totalSeconds,
+    sessionsCount: store.sessionsCount,
+    lastPlayedAt: store.lastPlayedAt,
+    currentStreakDays,
+    longestStreakDays: Math.max(longestStreakDays, currentStreakDays),
+    last7Days,
+    favoriteInstance: topInstances[0] && topInstances[0].playtime > 0 ? topInstances[0] : null,
+    topInstances
+  }
+}
+
+function showAndFocusMainWindow(): void {
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    if (mainWindowRef.isMinimized()) mainWindowRef.restore()
+    mainWindowRef.show()
+    mainWindowRef.focus()
+  } else {
+    createWindow()
+  }
+}
+
+function triggerLaunchFromTray(instancePayload: MinecraftInstance): void {
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    mainWindowRef.webContents.send('tray-launch-instance', instancePayload)
+    return
+  }
+  createWindow()
+  setTimeout(() => {
+    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+      mainWindowRef.webContents.send('tray-launch-instance', instancePayload)
+    }
+  }, 1500)
+}
+
+async function rebuildTrayMenu(): Promise<void> {
+  if (!appTray || appTray.isDestroyed()) return
+  try {
+    const [instances, rawServers] = await Promise.all([
+      getInstancesFromFile().catch(() => [] as MinecraftInstance[]),
+      fs
+        .readFile(path.join(app.getPath('userData'), 'favorite-servers.json'), 'utf-8')
+        .then((raw) => JSON.parse(raw) as Array<{ id: string; name: string; address: string; preferredInstanceId?: string }>)
+        .catch(() => [])
+    ])
+
+    const sortedInstances = [...instances]
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+      .slice(0, 6)
+
+    const favoriteServers = Array.isArray(rawServers) ? rawServers.slice(0, 6) : []
+
+    const template: Electron.MenuItemConstructorOptions[] = [
+      {
+        label: `Mango Launcher ${app.getVersion()}`,
+        enabled: false
+      },
+      {
+        label: 'Abrir Mango Launcher',
+        click: () => showAndFocusMainWindow()
+      },
+      { type: 'separator' }
+    ]
+
+    if (sortedInstances.length > 0) {
+      template.push({
+        label: 'Lanzar Instancia',
+        submenu: sortedInstances.map((inst) => ({
+          label: `${inst.pinned ? '★ ' : ''}${inst.name} (${inst.version} · ${inst.loader || 'Vanilla'})`,
+          click: () => triggerLaunchFromTray(inst)
+        }))
+      })
+    } else {
+      template.push({ label: 'Sin instancias instaladas', enabled: false })
+    }
+
+    if (favoriteServers.length > 0 && sortedInstances.length > 0) {
+      template.push({
+        label: 'Servidores Quick Join',
+        submenu: favoriteServers.map((srv) => ({
+          label: `${srv.name} (${srv.address})`,
+          click: () => {
+            const target =
+              instances.find((i) => i.id === srv.preferredInstanceId) || sortedInstances[0]
+            if (target) {
+              triggerLaunchFromTray({ ...target, quickPlayServer: srv.address })
+            }
+          }
+        }))
+      })
+    }
+
+    template.push(
+      { type: 'separator' },
+      {
+        label: 'Salir de Mango Launcher',
+        click: () => {
+          isQuittingApp = true
+          app.quit()
+        }
+      }
+    )
+
+    appTray.setContextMenu(Menu.buildFromTemplate(template))
+  } catch (err) {
+    console.warn('[Tray] Error actualizando menú de bandeja:', err)
+  }
+}
+
+function initSystemTray(): void {
+  if (appTray && !appTray.isDestroyed()) return
+  try {
+    const candidatePaths = [
+      path.join(__dirname, '../../resources/icon.png'),
+      path.join(app.getAppPath(), 'resources', 'icon.png'),
+      path.join(process.resourcesPath, 'app.asar.unpacked', 'resources', 'icon.png'),
+      path.join(process.resourcesPath, 'resources', 'icon.png')
+    ]
+    const foundPath = candidatePaths.find((p) => fsSync.existsSync(p))
+    let trayIcon = nativeImage.createEmpty()
+    if (foundPath) {
+      const buf = fsSync.readFileSync(foundPath)
+      const rawIcon = nativeImage.createFromBuffer(buf)
+      trayIcon = rawIcon.isEmpty() ? rawIcon : rawIcon.resize({ width: 32, height: 32, quality: 'best' })
+    }
+    appTray = new Tray(trayIcon)
+    appTray.setToolTip(`Mango Launcher ${app.getVersion()}`)
+    appTray.on('double-click', () => showAndFocusMainWindow())
+    void rebuildTrayMenu()
+  } catch (err) {
+    console.warn('[Tray] No se pudo inicializar el icono en la bandeja del sistema:', err)
+  }
+}
+
 async function saveInstancesToFile(instances: MinecraftInstance[]): Promise<void> {
   const dir = path.dirname(instancesFile)
   await fs.mkdir(dir, { recursive: true })
   await fs.writeFile(instancesFile, JSON.stringify(instances, null, 2))
+  void rebuildTrayMenu()
 }
 
 async function createInstanceRecord(data: {
@@ -2401,6 +2647,12 @@ function createWindow(): void {
       event.preventDefault()
       mainWindow.setTitle(versionedTitle)
     })
+    mainWindow.on('close', (event) => {
+      if (!isQuittingApp && cachedCloseToTray) {
+        event.preventDefault()
+        mainWindow.hide()
+      }
+    })
     mainWindow.on('closed', () => {
       if (mainWindowRef === mainWindow) {
         mainWindowRef = null
@@ -2443,7 +2695,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.yisusmango.mangolauncher')
 
   // Inicializar cache de loaders Fabric (lectura de archivo local)
   initializeFabricCache()
@@ -2494,17 +2746,22 @@ app.whenReady().then(() => {
   ipcMain.handle('get-settings', async () => {
     const loaded = await getSettings()
     cachedShareServerAddress = loaded.shareServerAddress !== false
+    cachedCloseToTray = loaded.closeToTray === true
     return loaded
   })
   ipcMain.handle('save-settings', async (event, settings: Partial<AppSettings>) => {
     const current = await getSettings()
     const merged: AppSettings = { ...current, ...settings }
     cachedShareServerAddress = merged.shareServerAddress !== false
+    cachedCloseToTray = merged.closeToTray === true
     const result = await saveSettings(merged)
     if (activeSocialGameSessions.size > 0) {
       emitLatestSocialGameActivity(event.sender)
     }
     return result
+  })
+  ipcMain.handle('get-playtime-stats', async () => {
+    return await getPlaytimeStatsSummary()
   })
 
   ipcMain.handle('get-system-info', () => {
@@ -3179,6 +3436,7 @@ app.whenReady().then(() => {
             if (targetInstance) {
               targetInstance.playtime = (targetInstance.playtime || 0) + sessionTimeSeconds;
               await saveInstancesToFile(instances);
+              await recordPlaytimeSession(sessionTimeSeconds);
               console.log(`[Playtime] Sesión de ${instance.name}: ${sessionTimeSeconds}s guardados. Total: ${targetInstance.playtime}s`);
             }
           } catch (err) {
@@ -3450,6 +3708,7 @@ app.whenReady().then(() => {
           preferredInstanceId: typeof s.preferredInstanceId === 'string' ? s.preferredInstanceId : undefined
         }))
       await fs.writeFile(favoriteServersFile, JSON.stringify(safeList, null, 2), 'utf-8')
+      void rebuildTrayMenu()
       return safeList
     }
   )
@@ -5042,10 +5301,19 @@ app.whenReady().then(() => {
   })
 
   createWindow()
+  initSystemTray()
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+app.on('before-quit', () => {
+  isQuittingApp = true
+  if (appTray && !appTray.isDestroyed()) {
+    appTray.destroy()
+    appTray = null
+  }
 })
 
 ipcMain.on('open-mods-folder', (_, instanceId: string) => {
