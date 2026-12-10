@@ -4,6 +4,7 @@ import {
   Cpu,
   Download,
   FolderOpen,
+  Globe,
   HardDrive,
   Palette,
   RefreshCw,
@@ -13,16 +14,17 @@ import {
 } from 'lucide-react'
 import { playSocialSound, setSocialSoundConfig } from '../../utils/socialSounds'
 import { applyCustomAccentColor } from '../../utils/customAccent'
+import { useI18n } from '../../i18n'
 
 const ACCENT_PRESETS = [
-  { label: 'Mango', hex: '#ff9a3c' },
-  { label: 'Esmeralda', hex: '#10b981' },
-  { label: 'Cian', hex: '#06b6d4' },
-  { label: 'Índigo', hex: '#6366f1' },
-  { label: 'Fucsia', hex: '#ec4899' },
-  { label: 'Carmesí', hex: '#f43f5e' },
-  { label: 'Oro', hex: '#eab308' },
-  { label: 'Lima', hex: '#84cc16' }
+  { labelEs: 'Mango', labelEn: 'Mango', hex: '#ff9a3c' },
+  { labelEs: 'Esmeralda', labelEn: 'Emerald', hex: '#10b981' },
+  { labelEs: 'Cian', labelEn: 'Cyan', hex: '#06b6d4' },
+  { labelEs: 'Índigo', labelEn: 'Indigo', hex: '#6366f1' },
+  { labelEs: 'Fucsia', labelEn: 'Fuchsia', hex: '#ec4899' },
+  { labelEs: 'Carmesí', labelEn: 'Crimson', hex: '#f43f5e' },
+  { labelEs: 'Oro', labelEn: 'Gold', hex: '#eab308' },
+  { labelEs: 'Lima', labelEn: 'Lime', hex: '#84cc16' }
 ]
 
 interface SettingsState {
@@ -72,7 +74,8 @@ interface StorageBreakdownState {
 const themeOptions = [
   {
     value: 'warm',
-    label: 'Mango',
+    labelEs: 'Mango',
+    labelEn: 'Mango',
     badge: 'Default',
     swatch: '#ff9a3c',
     bgPreview: '#1e1611',
@@ -80,49 +83,56 @@ const themeOptions = [
   },
   {
     value: 'emerald',
-    label: 'Esmeralda',
+    labelEs: 'Esmeralda',
+    labelEn: 'Emerald',
     swatch: '#10b981',
     bgPreview: '#0e1c16',
     surfacePreview: '#152a21'
   },
   {
     value: 'end',
-    label: 'End',
+    labelEs: 'End',
+    labelEn: 'End',
     swatch: '#c084fc',
     bgPreview: '#161023',
     surfacePreview: '#211834'
   },
   {
     value: 'diamond',
-    label: 'Diamante',
+    labelEs: 'Diamante',
+    labelEn: 'Diamond',
     swatch: '#38bdf8',
     bgPreview: '#0d1a26',
     surfacePreview: '#142738'
   },
   {
     value: 'nether',
-    label: 'Nether',
+    labelEs: 'Nether',
+    labelEn: 'Nether',
     swatch: '#f43f5e',
     bgPreview: '#211012',
     surfacePreview: '#31181c'
   },
   {
     value: 'dark',
-    label: 'Oscuro',
+    labelEs: 'Oscuro',
+    labelEn: 'Dark',
     swatch: '#7068ff',
     bgPreview: '#12141b',
     surfacePreview: '#1c1f29'
   },
   {
     value: 'light',
-    label: 'Claro',
+    labelEs: 'Claro',
+    labelEn: 'Light',
     swatch: '#c76d2d',
     bgPreview: '#fffaf2',
     surfacePreview: '#f5eadb'
   },
   {
     value: 'auto',
-    label: 'Automático',
+    labelEs: 'Automático',
+    labelEn: 'Auto',
     swatch: '#ff9a3c',
     bgPreview: '#261c16',
     surfacePreview: '#f5eadb'
@@ -147,9 +157,9 @@ function normalizeThemeValue(theme?: string): string {
   }
 }
 
-function getThemeLabel(themeKey?: string): string {
+function getThemeLabel(themeKey: string | undefined, isEn: boolean): string {
   const found = themeOptions.find((option) => option.value === themeKey)
-  return found ? found.label : 'Mango'
+  return found ? (isEn ? found.labelEn : found.labelEs) : 'Mango'
 }
 
 function formatBytes(bytes: number): string {
@@ -194,6 +204,7 @@ function SettingsView({
   resolvedTheme = 'warm',
   onThemeChange
 }: SettingsViewProps): React.JSX.Element {
+  const { lang, isEn, setLang, tr } = useI18n()
   const [settings, setSettings] = useState<SettingsState>({
     javaMinMemory: '2',
     javaMaxMemory: '4',
@@ -374,7 +385,12 @@ function SettingsView({
       setCleanFeedback(result.message)
     } catch (error) {
       console.error('Error limpiando espacio en disco:', error)
-      setCleanFeedback('No se pudo completar la limpieza de archivos temporales.')
+      setCleanFeedback(
+        tr(
+          'No se pudo completar la limpieza de archivos temporales.',
+          'Could not complete temporary files cleanup.'
+        )
+      )
     } finally {
       setIsCleaningStorage(false)
     }
@@ -385,15 +401,21 @@ function SettingsView({
       {/* Unified Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Ajustes</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+            {tr('Ajustes', 'Settings')}
+          </h2>
           <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-            Personalización visual, memoria RAM, privacidad social y almacenamiento
+            {tr(
+              'Idioma, personalización visual, memoria RAM, privacidad social y almacenamiento',
+              'Language, visual customization, RAM memory, social privacy, and storage'
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
           <span className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-3 py-1.5 text-[var(--app-muted)]">
-            Tema: <strong className="text-[var(--app-text)]">{getThemeLabel(resolvedTheme)}</strong>
+            {tr('Tema', 'Theme')}:{' '}
+            <strong className="text-[var(--app-text)]">{getThemeLabel(resolvedTheme, isEn)}</strong>
           </span>
           <span className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-3 py-1.5 tabular-nums text-[var(--app-muted)]">
             RAM: <strong className="text-[var(--app-text)]">{settings.javaMaxMemory} GB</strong>
@@ -403,8 +425,55 @@ function SettingsView({
 
       {/* Main 2-Column Grid */}
       <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-        {/* Left Column: Themes + Behavior + Social Audio */}
+        {/* Left Column: Language + Themes + Behavior + Social Audio */}
         <div className="space-y-5">
+          {/* Language Picker */}
+          <section className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+                  <Globe className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--app-text)]">
+                    {tr('Idioma', 'Language')}
+                  </h3>
+                  <p className="text-[11px] text-[var(--app-muted)]">
+                    {tr(
+                      'Cambia el idioma de toda la interfaz al instante',
+                      'Switch the entire interface language instantly'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="inline-flex rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-1">
+                <button
+                  type="button"
+                  onClick={() => void setLang('es')}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    lang === 'es'
+                      ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-sm'
+                      : 'text-[var(--app-muted)] hover:text-[var(--app-text)]'
+                  }`}
+                >
+                  Español
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void setLang('en')}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    lang === 'en'
+                      ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-sm'
+                      : 'text-[var(--app-muted)] hover:text-[var(--app-text)]'
+                  }`}
+                >
+                  English
+                </button>
+              </div>
+            </div>
+          </section>
+
           {/* Theme Picker with Mini-Window Previews */}
           <section className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -413,9 +482,14 @@ function SettingsView({
                   <Palette className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[var(--app-text)]">Tema Visual</h3>
+                  <h3 className="text-sm font-bold text-[var(--app-text)]">
+                    {tr('Tema Visual', 'Visual Theme')}
+                  </h3>
                   <p className="text-[11px] text-[var(--app-muted)]">
-                    Mango es el tema principal por defecto · Cambio instantáneo
+                    {tr(
+                      'Mango es el tema principal por defecto · Cambio instantáneo',
+                      'Mango is the default signature theme · Instant switch'
+                    )}
                   </p>
                 </div>
               </div>
@@ -474,7 +548,7 @@ function SettingsView({
 
                     <div className="flex items-center justify-between gap-1 px-0.5">
                       <span className="truncate text-xs font-semibold text-[var(--app-text)]">
-                        {option.label}
+                        {isEn ? option.labelEn : option.labelEs}
                       </span>
                       {isSelected ? (
                         <Check className="h-3.5 w-3.5 shrink-0 text-[var(--app-accent)]" />
@@ -494,10 +568,13 @@ function SettingsView({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-[var(--app-text)]">
-                    Color de acento personalizado
+                    {tr('Color de acento personalizado', 'Custom accent color')}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                    Personaliza botones y brillos sobre cualquier tema
+                    {tr(
+                      'Personaliza botones y brillos sobre cualquier tema',
+                      'Customize buttons and highlights over any theme'
+                    )}
                   </p>
                 </div>
 
@@ -508,7 +585,7 @@ function SettingsView({
                       <button
                         key={preset.hex}
                         type="button"
-                        title={preset.label}
+                        title={isEn ? preset.labelEn : preset.labelEs}
                         onClick={() => {
                           applyCustomAccentColor(preset.hex)
                           void saveAndApplySettings({ ...settings, customAccentColor: preset.hex })
@@ -524,7 +601,7 @@ function SettingsView({
                   })}
 
                   <label
-                    title="Elegir cualquier color"
+                    title={tr('Elegir cualquier color', 'Pick any color')}
                     className="relative flex h-6 w-6 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-[color:var(--app-border)] bg-[var(--app-surface-2)] text-[10px] font-bold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)]"
                   >
                     <span>+</span>
@@ -549,7 +626,7 @@ function SettingsView({
                       }}
                       className="ml-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]"
                     >
-                      Restablecer
+                      {tr('Restablecer', 'Reset')}
                     </button>
                   )}
                 </div>
@@ -564,9 +641,14 @@ function SettingsView({
                 <SlidersHorizontal className="h-4 w-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[var(--app-text)]">Comportamiento y Privacidad</h3>
+                <h3 className="text-sm font-bold text-[var(--app-text)]">
+                  {tr('Comportamiento y Privacidad', 'Behavior & Privacy')}
+                </h3>
                 <p className="text-[11px] text-[var(--app-muted)]">
-                  Controla cómo se comporta el launcher y qué ven tus amigos
+                  {tr(
+                    'Controla cómo se comporta el launcher y qué ven tus amigos',
+                    'Control how the launcher behaves and what your friends can see'
+                  )}
                 </p>
               </div>
             </div>
@@ -575,26 +657,35 @@ function SettingsView({
               <div className="flex items-center justify-between gap-4 py-3">
                 <div>
                   <p className="text-xs font-semibold text-[var(--app-text)]">
-                    Minimizar al abrir Minecraft
+                    {tr('Minimizar al abrir Minecraft', 'Minimize when launching Minecraft')}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                    Oculta el launcher al iniciar el juego para ahorrar recursos y vuelve al cerrar.
+                    {tr(
+                      'Oculta el launcher al iniciar el juego para ahorrar recursos y vuelve al cerrar.',
+                      'Hides the launcher while the game is running to save resources and restores it on exit.'
+                    )}
                   </p>
                 </div>
                 <ToggleSwitch
                   checked={settings.minimizeOnLaunch}
                   onClick={handleMinimizeOnLaunchToggle}
-                  ariaLabel="Alternar minimizar al abrir Minecraft"
+                  ariaLabel={tr('Alternar minimizar al abrir Minecraft', 'Toggle minimize on launch')}
                 />
               </div>
 
               <div className="flex items-center justify-between gap-4 py-3">
                 <div>
                   <p className="text-xs font-semibold text-[var(--app-text)]">
-                    Minimizar a la bandeja del sistema al cerrar (System Tray)
+                    {tr(
+                      'Minimizar a la bandeja del sistema al cerrar (System Tray)',
+                      'Minimize to System Tray on close'
+                    )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                    Al cerrar la ventana con X, Mango sigue disponible en el icono de la barra de tareas para lanzar instancias o servidores con clic derecho.
+                    {tr(
+                      'Al cerrar la ventana con X, Mango sigue disponible en el icono de la barra de tareas para lanzar instancias o servidores con clic derecho.',
+                      'Closing the window with X keeps Mango available in your taskbar tray so you can launch instances or servers via right-click.'
+                    )}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -602,55 +693,64 @@ function SettingsView({
                   onClick={() =>
                     void saveAndApplySettings({ ...settings, closeToTray: !settings.closeToTray })
                   }
-                  ariaLabel="Alternar minimizar a la bandeja al cerrar"
+                  ariaLabel={tr('Alternar minimizar a la bandeja al cerrar', 'Toggle close to system tray')}
                 />
               </div>
 
               <div className="flex items-center justify-between gap-4 py-3">
                 <div>
                   <p className="text-xs font-semibold text-[var(--app-text)]">
-                    Actualización automática
+                    {tr('Actualización automática', 'Automatic updates')}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                    Avisa y prepara nuevas versiones de Mango Launcher automáticamente.
+                    {tr(
+                      'Avisa y prepara nuevas versiones de Mango Launcher automáticamente.',
+                      'Automatically checks for and prepares new Mango Launcher versions.'
+                    )}
                   </p>
                 </div>
                 <ToggleSwitch
                   checked={settings.autoUpdate}
                   onClick={handleAutoUpdateToggle}
-                  ariaLabel="Alternar actualización automática"
+                  ariaLabel={tr('Alternar actualización automática', 'Toggle automatic updates')}
                 />
               </div>
 
               <div className="flex items-center justify-between gap-4 py-3">
                 <div>
                   <p className="text-xs font-semibold text-[var(--app-text)]">
-                    Mostrar servidor multijugador a mis amigos
+                    {tr('Mostrar servidor multijugador a mis amigos', 'Show multiplayer server to friends')}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                    Comparte el servidor donde juegas para que puedan copiar la IP o unirse.
+                    {tr(
+                      'Comparte el servidor donde juegas para que puedan copiar la IP o unirse.',
+                      'Shares the server you are playing on so friends can copy the IP or join.'
+                    )}
                   </p>
                 </div>
                 <ToggleSwitch
                   checked={settings.shareServerAddress}
                   onClick={handleShareServerToggle}
-                  ariaLabel="Alternar visibilidad de servidor"
+                  ariaLabel={tr('Alternar visibilidad de servidor', 'Toggle server visibility')}
                 />
               </div>
 
               <div className="flex items-center justify-between gap-4 pt-3">
                 <div>
                   <p className="text-xs font-semibold text-[var(--app-text)]">
-                    Confirmaciones de lectura (Visto)
+                    {tr('Confirmaciones de lectura (Visto)', 'Read receipts (Seen)')}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                    Privacidad recíproca en el chat: si lo apagas, tampoco verás si leyeron tus mensajes.
+                    {tr(
+                      'Privacidad recíproca en el chat: si lo apagas, tampoco verás si leyeron tus mensajes.',
+                      'Reciprocal chat privacy: if disabled, you also will not see when others read your messages.'
+                    )}
                   </p>
                 </div>
                 <ToggleSwitch
                   checked={settings.readReceiptsEnabled}
                   onClick={handleReadReceiptsToggle}
-                  ariaLabel="Alternar confirmaciones de lectura"
+                  ariaLabel={tr('Alternar confirmaciones de lectura', 'Toggle read receipts')}
                 />
               </div>
             </div>
@@ -664,9 +764,14 @@ function SettingsView({
                   <Volume2 className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[var(--app-text)]">Sonidos de Mango Social</h3>
+                  <h3 className="text-sm font-bold text-[var(--app-text)]">
+                    {tr('Sonidos de Mango Social', 'Mango Social Sounds')}
+                  </h3>
                   <p className="text-[11px] text-[var(--app-muted)]">
-                    Alertas de mensajes, solicitudes e invitaciones
+                    {tr(
+                      'Alertas de mensajes, solicitudes e invitaciones',
+                      'Alerts for messages, friend requests, and invites'
+                    )}
                   </p>
                 </div>
               </div>
@@ -674,16 +779,18 @@ function SettingsView({
               <ToggleSwitch
                 checked={settings.socialSoundEnabled}
                 onClick={handleSocialSoundToggle}
-                ariaLabel="Silenciar o activar sonidos de Mango Social"
+                ariaLabel={tr('Silenciar o activar sonidos de Mango Social', 'Toggle Mango Social sounds')}
               />
             </div>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="flex-1">
                 <div className="mb-1.5 flex items-center justify-between text-[11px] text-[var(--app-muted)]">
-                  <span>Volumen</span>
+                  <span>{tr('Volumen', 'Volume')}</span>
                   <span className="font-semibold tabular-nums text-[var(--app-text)]">
-                    {settings.socialSoundEnabled ? `${settings.socialSoundVolume}%` : 'Silenciado'}
+                    {settings.socialSoundEnabled
+                      ? `${settings.socialSoundVolume}%`
+                      : tr('Silenciado', 'Muted')}
                   </span>
                 </div>
                 <input
@@ -703,7 +810,7 @@ function SettingsView({
                 onClick={() => void playSocialSound('confirmAction')}
                 className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] disabled:opacity-40"
               >
-                Probar sonido
+                {tr('Probar sonido', 'Test sound')}
               </button>
             </div>
           </section>
@@ -719,11 +826,16 @@ function SettingsView({
                   <Cpu className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[var(--app-text)]">Memoria RAM (Java)</h3>
+                  <h3 className="text-sm font-bold text-[var(--app-text)]">
+                    {tr('Memoria RAM (Java)', 'RAM Memory (Java)')}
+                  </h3>
                   <p className="text-[11px] text-[var(--app-muted)]">
                     {systemInfo
-                      ? `${systemInfo.totalMemoryGb} GB totales · ${systemInfo.freeMemoryGb} GB libres`
-                      : 'Detectando RAM del sistema...'}
+                      ? tr(
+                          `${systemInfo.totalMemoryGb} GB totales · ${systemInfo.freeMemoryGb} GB libres`,
+                          `${systemInfo.totalMemoryGb} GB total · ${systemInfo.freeMemoryGb} GB free`
+                        )
+                      : tr('Detectando RAM del sistema...', 'Detecting system RAM...')}
                   </p>
                 </div>
               </div>
@@ -732,10 +844,12 @@ function SettingsView({
             {/* Visual PC RAM Allocation Bar */}
             <div className="mt-4 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-3">
               <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                <span className="text-[var(--app-muted)]">Asignado a Minecraft</span>
+                <span className="text-[var(--app-muted)]">
+                  {tr('Asignado a Minecraft', 'Allocated to Minecraft')}
+                </span>
                 <span className="font-semibold tabular-nums text-[var(--app-text)]">
                   {settings.javaMinMemory} – {settings.javaMaxMemory} GB
-                  {systemInfo ? ` de ${systemInfo.totalMemoryGb} GB` : ''}
+                  {systemInfo ? ` ${tr('de', 'of')} ${systemInfo.totalMemoryGb} GB` : ''}
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--app-surface-3)]">
@@ -749,7 +863,9 @@ function SettingsView({
             <div className="mt-4 space-y-3.5">
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className="font-medium text-[var(--app-muted)]">Memoria mínima</span>
+                  <span className="font-medium text-[var(--app-muted)]">
+                    {tr('Memoria mínima', 'Minimum memory')}
+                  </span>
                   <span className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-text)]">
                     {settings.javaMinMemory} GB
                   </span>
@@ -766,7 +882,9 @@ function SettingsView({
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className="font-medium text-[var(--app-muted)]">Memoria máxima</span>
+                  <span className="font-medium text-[var(--app-muted)]">
+                    {tr('Memoria máxima', 'Maximum memory')}
+                  </span>
                   <span className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-text)]">
                     {settings.javaMaxMemory} GB
                   </span>
@@ -791,9 +909,14 @@ function SettingsView({
                   <HardDrive className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[var(--app-text)]">Almacenamiento</h3>
+                  <h3 className="text-sm font-bold text-[var(--app-text)]">
+                    {tr('Almacenamiento', 'Storage')}
+                  </h3>
                   <p className="text-[11px] text-[var(--app-muted)]">
-                    Limpia logs y temporales sin tocar mundos ni mods
+                    {tr(
+                      'Limpia logs y temporales sin tocar mundos ni mods',
+                      'Clean logs and temp files without touching worlds or mods'
+                    )}
                   </p>
                 </div>
               </div>
@@ -802,7 +925,7 @@ function SettingsView({
                 onClick={() => void refreshStorage()}
                 disabled={isLoadingStorage}
                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)] disabled:opacity-50"
-                title="Actualizar análisis"
+                title={tr('Actualizar análisis', 'Refresh scan')}
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isLoadingStorage ? 'animate-spin' : ''}`} />
               </button>
@@ -813,7 +936,7 @@ function SettingsView({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                      Uso total
+                      {tr('Uso total', 'Total usage')}
                     </p>
                     <p className="mt-0.5 text-base font-bold tabular-nums text-[var(--app-text)]">
                       {formatBytes(storage.totalBytes)}
@@ -821,7 +944,7 @@ function SettingsView({
                   </div>
                   <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                      Liberable
+                      {tr('Liberable', 'Reclaimable')}
                     </p>
                     <p className="mt-0.5 text-base font-bold tabular-nums text-[var(--app-accent)]">
                       {formatBytes(storage.reclaimableBytes)}
@@ -831,19 +954,19 @@ function SettingsView({
 
                 <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3.5 py-2.5 text-[11px] text-[var(--app-muted)]">
                   <div className="flex justify-between py-1">
-                    <span>Logs de instancias</span>
+                    <span>{tr('Logs de instancias', 'Instance logs')}</span>
                     <span className="font-semibold tabular-nums text-[var(--app-text)]">
                       {formatBytes(storage.logsBytes)}
                     </span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span>Crash reports</span>
+                    <span>{tr('Crash reports', 'Crash reports')}</span>
                     <span className="font-semibold tabular-nums text-[var(--app-text)]">
                       {formatBytes(storage.crashReportsBytes)}
                     </span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span>Temporales</span>
+                    <span>{tr('Temporales', 'Temp files')}</span>
                     <span className="font-semibold tabular-nums text-[var(--app-text)]">
                       {formatBytes(storage.tempBytes)}
                     </span>
@@ -892,7 +1015,9 @@ function SettingsView({
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--app-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {isCleaningStorage ? 'Limpiando espacio...' : 'Limpiar logs y temporales (1 clic)'}
+              {isCleaningStorage
+                ? tr('Limpiando espacio...', 'Cleaning space...')
+                : tr('Limpiar logs y temporales (1 clic)', 'Clean logs & temp files (1-click)')}
             </button>
           </section>
 
@@ -905,7 +1030,7 @@ function SettingsView({
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)]"
               >
                 <FolderOpen className="h-3.5 w-3.5 text-[var(--app-accent)]" />
-                Carpeta de datos
+                {tr('Carpeta de datos', 'Data folder')}
               </button>
               <button
                 type="button"
@@ -913,7 +1038,7 @@ function SettingsView({
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2.5 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)]"
               >
                 <Download className="h-3.5 w-3.5 text-[var(--app-accent)]" />
-                Actualizar
+                {tr('Actualizar', 'Update')}
               </button>
             </div>
             <button
@@ -922,7 +1047,7 @@ function SettingsView({
               className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 px-3 py-2 text-xs font-medium text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]"
             >
               <Sparkles className="h-3.5 w-3.5 text-[var(--app-accent)]" />
-              Ver tour de bienvenida (Onboarding)
+              {tr('Ver tour de bienvenida (Onboarding)', 'View welcome tour (Onboarding)')}
             </button>
           </section>
         </div>

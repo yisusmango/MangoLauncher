@@ -9,6 +9,7 @@ import type {
 import { formatRelativeTime } from '../../../social/utils'
 import { MinecraftHeadAvatar } from './MinecraftHeadAvatar'
 import { RichMessageBody } from './RichMessageBody'
+import { useI18n } from '../../../i18n'
 
 interface PartyChatPanelProps {
   party: PartySummary
@@ -47,6 +48,7 @@ export function PartyChatPanel({
   onLeaveParty,
   onInviteAllParty
 }: PartyChatPanelProps): React.JSX.Element {
+  const { tr } = useI18n()
   const [draft, setDraft] = useState('')
   const [showAddFriend, setShowAddFriend] = useState(false)
   const [showShareInstance, setShowShareInstance] = useState(false)
@@ -82,8 +84,9 @@ export function PartyChatPanel({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-[var(--app-text)]">{party.name}</p>
             <p className="text-[11px] text-[var(--app-muted)]">
-              {party.members.length} {party.members.length === 1 ? 'miembro' : 'miembros'} ·{' '}
-              {party.members.filter((m) => m.isOnline).length} conectados
+              {party.members.length}{' '}
+              {party.members.length === 1 ? tr('miembro', 'member') : tr('miembros', 'members')} ·{' '}
+              {party.members.filter((m) => m.isOnline).length} {tr('conectados', 'online')}
             </p>
           </div>
           <button
@@ -91,7 +94,7 @@ export function PartyChatPanel({
             onClick={() => void onLeaveParty()}
             className="rounded-xl border border-red-400/25 bg-red-500/10 px-2.5 py-1 text-[10px] font-semibold text-red-200 hover:bg-red-500/20"
           >
-            Salir
+            {tr('Salir', 'Leave')}
           </button>
         </div>
 
@@ -125,7 +128,9 @@ export function PartyChatPanel({
               }}
               className="flex-1 rounded-xl border border-violet-300/30 bg-violet-500/20 px-3 py-1.5 text-[11px] font-semibold text-violet-100 transition-all hover:brightness-110 disabled:opacity-60"
             >
-              {isInvitingAll ? 'Invitando...' : `${inviteGameLabel} (toda la party)`}
+              {isInvitingAll
+                ? tr('Invitando...', 'Inviting...')
+                : `${inviteGameLabel} (${tr('toda la party', 'entire party')})`}
             </button>
           )}
           {addableFriends.length > 0 && (
@@ -134,7 +139,7 @@ export function PartyChatPanel({
               onClick={() => setShowAddFriend((prev) => !prev)}
               className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-1.5 text-[11px] font-semibold text-[var(--app-text)] hover:border-[color:var(--app-accent)]"
             >
-              + Agregar amigo
+              {tr('+ Agregar amigo', '+ Add friend')}
             </button>
           )}
         </div>
@@ -161,11 +166,14 @@ export function PartyChatPanel({
       <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto pr-1">
         {isLoading ? (
           <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-4 text-xs text-[var(--app-muted)]">
-            Cargando mensajes de la party...
+            {tr('Cargando mensajes de la party...', 'Loading party messages...')}
           </div>
         ) : messages.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-5 text-xs leading-5 text-[var(--app-muted)]">
-            Aún no hay mensajes en esta party. ¡Saluda al grupo abajo!
+            {tr(
+              'Aún no hay mensajes en esta party. ¡Saluda al grupo abajo!',
+              'No messages in this party yet. Say hi to the group below!'
+            )}
           </div>
         ) : (
           messages.map((msg) => {
@@ -209,14 +217,14 @@ export function PartyChatPanel({
         <div className="mt-2 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-2.5">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-muted)]">
-              Compartir instancia en la party
+              {tr('Compartir instancia en la party', 'Share instance in party')}
             </span>
             <button
               type="button"
               onClick={() => setShowShareInstance(false)}
               className="text-[10px] text-[var(--app-muted)] hover:text-[var(--app-text)]"
             >
-              Cerrar
+              {tr('Cerrar', 'Close')}
             </button>
           </div>
           <div className="max-h-32 space-y-1 overflow-y-auto">
@@ -245,7 +253,7 @@ export function PartyChatPanel({
         {instances.length > 0 && (
           <button
             type="button"
-            title="Compartir instancia / modpack"
+            title={tr('Compartir instancia / modpack', 'Share instance / modpack')}
             onClick={() => setShowShareInstance((prev) => !prev)}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] text-sm text-[var(--app-text)] hover:border-[color:var(--app-accent)]"
           >
@@ -256,7 +264,7 @@ export function PartyChatPanel({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={500}
-          placeholder={`Mensaje en ${party.name}...`}
+          placeholder={tr(`Mensaje en ${party.name}...`, `Message in ${party.name}...`)}
           className="h-11 flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3.5 text-sm text-[var(--app-text)] outline-none transition-all focus:border-[color:var(--app-accent)]"
         />
         <button
@@ -264,7 +272,7 @@ export function PartyChatPanel({
           disabled={isSending || !draft.trim()}
           className="rounded-2xl border border-[color:var(--app-accent)] bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isSending ? '...' : 'Enviar'}
+          {isSending ? '...' : tr('Enviar', 'Send')}
         </button>
       </form>
     </div>

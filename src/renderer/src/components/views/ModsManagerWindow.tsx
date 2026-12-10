@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Puzzle, X } from 'lucide-react'
 import ModsManager from './ModsManager'
+import { useI18n } from '../../i18n'
 
 interface ModsManagerParams {
   instanceId: string
@@ -23,6 +24,7 @@ function parseHashParams(): ModsManagerParams {
 }
 
 function ModsManagerWindow(): React.JSX.Element {
+  const { tr } = useI18n()
   const [instanceId, setInstanceId] = useState('')
   const [instanceName, setInstanceName] = useState('')
   const [instanceVersion, setInstanceVersion] = useState('')
@@ -59,10 +61,10 @@ function ModsManagerWindow(): React.JSX.Element {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold tracking-tight text-[var(--app-text)]">
-                Gestor de Contenido
+                {tr('Gestor de Contenido', 'Content Manager')}
               </h3>
               <span className="truncate rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--app-text)]">
-                {instanceName || instanceId || 'Instancia'}
+                {instanceName || instanceId || tr('Instancia', 'Instance')}
               </span>
               <span className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--app-muted)]">
                 MC {instanceVersion || '—'}
@@ -72,7 +74,10 @@ function ModsManagerWindow(): React.JSX.Element {
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-              Explora, instala y actualiza mods, shaders y resource packs desde Modrinth
+              {tr(
+                'Explora, instala y actualiza mods, shaders y resource packs desde Modrinth',
+                'Browse, install, and update mods, shaders, and resource packs from Modrinth'
+              )}
             </p>
           </div>
         </div>
@@ -81,7 +86,7 @@ function ModsManagerWindow(): React.JSX.Element {
           type="button"
           onClick={handleClose}
           className="no-drag flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] transition-colors hover:border-red-500/30 hover:bg-red-500/15 hover:text-red-400"
-          title="Cerrar gestor"
+          title={tr('Cerrar gestor', 'Close manager')}
         >
           <X className="h-4 w-4" />
         </button>
@@ -103,10 +108,13 @@ function ModsManagerWindow(): React.JSX.Element {
                 <Puzzle className="h-6 w-6" />
               </div>
               <p className="mb-2 text-base font-semibold text-[var(--app-text)]">
-                No se encontraron los datos de la instancia
+                {tr('No se encontraron los datos de la instancia', 'Instance data not found')}
               </p>
               <p className="text-xs leading-relaxed text-[var(--app-muted)]">
-                Cierra esta ventana y vuelve a abrir el gestor desde tu lista de instancias.
+                {tr(
+                  'Cierra esta ventana y vuelve a abrir el gestor desde tu lista de instancias.',
+                  'Close this window and reopen the manager from your instances list.'
+                )}
               </p>
             </div>
           </div>

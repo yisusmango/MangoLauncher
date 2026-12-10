@@ -52,6 +52,7 @@ import { FriendProfileModal } from './social/FriendProfileModal'
 import { MinecraftHeadAvatar } from './social/MinecraftHeadAvatar'
 import { PartyChatPanel } from './social/PartyChatPanel'
 import { MangoP2pManager, type GuestTunnelState, type P2pSignalPayload } from '../../social/p2pManager'
+import { useI18n } from '../../i18n'
 
 interface FriendsViewProps {
   isOpen: boolean
@@ -70,6 +71,7 @@ function FriendsView({
   onBadgeCountChange,
   onClose
 }: FriendsViewProps): React.JSX.Element {
+  const { tr } = useI18n()
   const socketRef = useRef<Socket | null>(null)
   const noticeTimeoutRef = useRef<number | null>(null)
   const latestPresenceContextRef = useRef(presenceContext)
@@ -171,7 +173,9 @@ function FriendsView({
     presenceContext.status === 'in_game' && !presenceContext.serverAddress && effectiveLanPort
   )
   const canInviteToServer = canInviteServer || canInviteP2p
-  const inviteButtonLabel = canInviteP2p ? 'Invitar a mi mundo' : 'Invitar a servidor'
+  const inviteButtonLabel = canInviteP2p
+    ? tr('Invitar a mi mundo', 'Invite to my world')
+    : tr('Invitar a servidor', 'Invite to server')
   const canOfferE4mcInstall = Boolean(
     presenceContext.status === 'in_game' &&
       effectiveLanPort &&
@@ -278,10 +282,20 @@ function FriendsView({
     setActivity((previous) => [nextItem, ...previous].slice(0, 10))
   }
 
+  const trLive = (es: string, en: string) =>
+    typeof document !== 'undefined' && document.documentElement.lang === 'en' ? en : es
+
   const removeFriendConnectionActivity = (username: string) => {
     const normalizedTarget = username.trim().toLowerCase()
     setActivity((previous) =>
-      previous.filter((item) => item.title.trim().toLowerCase() !== `${normalizedTarget} se conecto`)
+      previous.filter((item) => {
+        const lower = item.title.trim().toLowerCase()
+        return (
+          lower !== `${normalizedTarget} se conecto` &&
+          lower !== `${normalizedTarget} se conectó` &&
+          lower !== `${normalizedTarget} came online`
+        )
+      })
     )
   }
 
@@ -536,7 +550,10 @@ function FriendsView({
       if (!options?.silentSuccess) {
         setTimedNotice({
           kind: 'success',
-          message: `Conectado automaticamente como ${account.username}.`
+          message: trLive(
+            `Conectado automáticamente como ${account.username}.`,
+            `Automatically signed in as ${account.username}.`
+          )
         })
       }
 
@@ -544,7 +561,12 @@ function FriendsView({
     } catch (error) {
       clearLiveLists()
       const message =
-        error instanceof Error ? error.message : 'No se pudo vincular la cuenta premium al sistema social.'
+        error instanceof Error
+          ? error.message
+          : trLive(
+              'No se pudo vincular la cuenta premium al sistema social.',
+              'Could not link your premium account to the social system.'
+            )
       setPremiumConnectError(message)
       setTimedNotice({
         kind: 'error',
@@ -651,7 +673,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo sincronizar el contexto social.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo sincronizar el contexto social.', 'Could not sync social context.')
       })
     } finally {
       setIsReady(true)
@@ -778,19 +803,20 @@ function FriendsView({
     })
 
     socket.on('friend:connected', (payload: FriendConnectedPayload) => {
+      const connectedMsg = trLive(`${payload.username} se conectó`, `${payload.username} came online`)
       setTimedNotice({
         kind: 'success',
-        message: payload.message
+        message: connectedMsg
       })
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendConnected')
         emitSocialToast({
           kind: 'friend-connected',
-          message: `${payload.username} se conecto`,
+          message: connectedMsg,
           username: payload.username
         })
       }
-      pushActivity(`${payload.username} se conecto`)
+      pushActivity(connectedMsg)
     })
 
     socket.on('friend:presence', (payload: FriendPresencePayload) => {
@@ -815,13 +841,19 @@ function FriendsView({
     socket.on('friend:request', (payload: FriendRequestPayload) => {
       setTimedNotice({
         kind: 'info',
-        message: `${payload.fromUsername} te envio una solicitud de amistad.`
+        message: trLive(
+          `${payload.fromUsername} te envió una solicitud de amistad.`,
+          `${payload.fromUsername} sent you a friend request.`
+        )
       })
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendRequestReceived')
         emitSocialToast({
           kind: 'friend-request',
-          message: `${payload.fromUsername} te envio una solicitud`,
+          message: trLive(
+            `${payload.fromUsername} te envió una solicitud`,
+            `${payload.fromUsername} sent a friend request`
+          ),
           username: payload.fromUsername
         })
       }
@@ -831,13 +863,19 @@ function FriendsView({
     socket.on('friend:accepted', (payload: FriendAcceptedPayload) => {
       setTimedNotice({
         kind: 'success',
-        message: `${payload.byUsername} acepto tu solicitud.`
+        message: trLive(
+          `${payload.byUsername} aceptó tu solicitud.`,
+          `${payload.byUsername} accepted your friend request.`
+        )
       })
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendRequestAccepted')
         emitSocialToast({
           kind: 'friend-accepted',
-          message: `${payload.byUsername} acepto tu solicitud`,
+          message: trLive(
+            `${payload.byUsername} aceptó tu solicitud`,
+            `${payload.byUsername} accepted your request`
+          ),
           username: payload.byUsername
         })
       }
@@ -941,15 +979,19 @@ function FriendsView({
 
     socket.on('friend:invite', (payload: FriendInviteItem) => {
       setIncomingInvites((previous) => [payload, ...previous.filter((item) => item.id !== payload.id)].slice(0, 5))
+      const inviteMsg = trLive(
+        `${payload.fromUsername} te invitó a ${payload.serverAddress}`,
+        `${payload.fromUsername} invited you to ${payload.serverAddress}`
+      )
       if (presenceModeRef.current !== 'dnd') {
         void playSocialSound('friendRequestReceived')
         emitSocialToast({
           kind: 'friend-invite',
-          message: `${payload.fromUsername} te invito a ${payload.serverAddress}`,
+          message: inviteMsg,
           username: payload.fromUsername
         })
       }
-      pushActivity(`${payload.fromUsername} te invito a ${payload.serverAddress}`)
+      pushActivity(inviteMsg)
     })
 
     socket.on('p2p:signal', (payload: P2pSignalPayload) => {
@@ -1050,7 +1092,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Escribe username y password para continuar.'
+        message: trLive(
+          'Escribe username y contraseña para continuar.',
+          'Enter a username and password to continue.'
+        )
       })
       return
     }
@@ -1059,7 +1104,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: `La password debe tener al menos ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres.`
+        message: trLive(
+          `La contraseña debe tener al menos ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres.`,
+          `Password must be at least ${MIN_OFFLINE_PASSWORD_LENGTH} characters.`
+        )
       })
       return
     }
@@ -1101,8 +1149,14 @@ function FriendsView({
         kind: 'success',
         message:
           offlineAuthMode === 'login'
-            ? `Sesion iniciada como ${response.user.username}.`
-            : `Perfil offline ${response.user.username} creado y conectado.`
+            ? trLive(
+                `Sesión iniciada como ${response.user.username}.`,
+                `Signed in as ${response.user.username}.`
+              )
+            : trLive(
+                `Perfil offline ${response.user.username} creado y conectado.`,
+                `Offline profile ${response.user.username} created and connected.`
+              )
       })
 
       await refreshSocialData(saved.session, saved.backendUrl)
@@ -1110,7 +1164,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo autenticar el perfil offline.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo autenticar el perfil offline.', 'Could not authenticate offline profile.')
       })
     } finally {
       setIsOfflineAuthSubmitting(false)
@@ -1126,7 +1183,7 @@ function FriendsView({
     clearLiveLists()
     setTimedNotice({
       kind: 'info',
-      message: 'Sesion social offline cerrada.'
+      message: trLive('Sesión social offline cerrada.', 'Signed out of offline social profile.')
     })
   }
 
@@ -1138,7 +1195,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Escribe el username del amigo que quieres agregar.'
+        message: trLive(
+          'Escribe el username del amigo que quieres agregar.',
+          'Enter the username of the friend you want to add.'
+        )
       })
       return
     }
@@ -1158,14 +1218,17 @@ function FriendsView({
       void playSocialSound('friendRequestSent')
       setTimedNotice({
         kind: 'success',
-        message: 'Solicitud enviada correctamente.'
+        message: trLive('Solicitud enviada correctamente.', 'Friend request sent.')
       })
       await refreshRequests()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar la solicitud.', 'Could not send friend request.')
       })
     } finally {
       setIsRequestSubmitting(false)
@@ -1185,7 +1248,10 @@ function FriendsView({
       void playSocialSound('friendRemoved')
       setTimedNotice({
         kind: 'info',
-        message: `${pendingFriendRemoval} fue eliminado de tu lista de amigos.`
+        message: trLive(
+          `${pendingFriendRemoval} fue eliminado de tu lista de amigos.`,
+          `${pendingFriendRemoval} was removed from your friends list.`
+        )
       })
       setPendingFriendRemoval(null)
       await refreshSocialData()
@@ -1193,7 +1259,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo eliminar al amigo.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo eliminar al amigo.', 'Could not remove friend.')
       })
     }
   }
@@ -1207,14 +1276,17 @@ function FriendsView({
       void playSocialSound('friendRequestAccepted')
       setTimedNotice({
         kind: 'success',
-        message: `${username} ya es tu amigo en Mango.`
+        message: trLive(`${username} ya es tu amigo en Mango.`, `${username} is now your friend on Mango.`)
       })
       await refreshSocialData()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo aceptar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo aceptar la solicitud.', 'Could not accept friend request.')
       })
     }
   }
@@ -1228,14 +1300,17 @@ function FriendsView({
       void playSocialSound('denyAction')
       setTimedNotice({
         kind: 'info',
-        message: `Se rechazo la solicitud de ${username}.`
+        message: trLive(`Se rechazó la solicitud de ${username}.`, `Declined friend request from ${username}.`)
       })
       await refreshRequests()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo rechazar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo rechazar la solicitud.', 'Could not decline friend request.')
       })
     }
   }
@@ -1249,14 +1324,20 @@ function FriendsView({
       void playSocialSound('denyAction')
       setTimedNotice({
         kind: 'info',
-        message: `Cancelaste la solicitud enviada a ${username}.`
+        message: trLive(
+          `Cancelaste la solicitud enviada a ${username}.`,
+          `Canceled friend request sent to ${username}.`
+        )
       })
       await refreshRequests()
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo cancelar la solicitud.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo cancelar la solicitud.', 'Could not cancel friend request.')
       })
     }
   }
@@ -1266,7 +1347,7 @@ function FriendsView({
     void playSocialSound('confirmAction')
     setTimedNotice({
       kind: 'success',
-      message: `IP copiada al portapapeles: ${serverAddress}`
+      message: trLive(`IP copiada al portapapeles: ${serverAddress}`, `IP copied to clipboard: ${serverAddress}`)
     })
   }
 
@@ -1276,7 +1357,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Ingresa un puerto LAN valido entre 1 y 65535 (ej. 54321).'
+        message: trLive(
+          'Ingresa un puerto LAN válido entre 1 y 65535 (ej. 54321).',
+          'Enter a valid LAN port between 1 and 65535 (e.g. 54321).'
+        )
       })
       return
     }
@@ -1285,7 +1369,10 @@ function FriendsView({
     void playSocialSound('confirmAction')
     setTimedNotice({
       kind: 'success',
-      message: `Puerto LAN ${parsed} activado para compartir por P2P.`
+      message: trLive(
+        `Puerto LAN ${parsed} activado para compartir por P2P.`,
+        `LAN port ${parsed} enabled for P2P sharing.`
+      )
     })
   }
 
@@ -1296,7 +1383,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'Entra a un servidor o abre tu mundo en LAN para poder invitar a un amigo.'
+        message: trLive(
+          'Entra a un servidor o abre tu mundo en LAN para poder invitar a un amigo.',
+          'Join a server or open your world to LAN to invite a friend.'
+        )
       })
       return
     }
@@ -1308,7 +1398,9 @@ function FriendsView({
         body: JSON.stringify({
           friendId: friend.id,
           inviteType: isP2pInvite ? 'p2p' : 'server',
-          serverAddress: isP2pInvite ? 'Mundo Singleplayer (P2P)' : presenceContext.serverAddress,
+          serverAddress: isP2pInvite
+            ? trLive('Mundo Singleplayer (P2P)', 'Singleplayer World (P2P)')
+            : presenceContext.serverAddress,
           instanceName: presenceContext.currentInstance,
           mcVersion: presenceContext.mcVersion,
           loader: presenceContext.loader
@@ -1319,14 +1411,17 @@ function FriendsView({
       setTimedNotice({
         kind: 'success',
         message: isP2pInvite
-          ? `Invitacion P2P enviada a ${friend.username}.`
-          : `Invitacion enviada a ${friend.username}.`
+          ? trLive(`Invitación P2P enviada a ${friend.username}.`, `P2P invite sent to ${friend.username}.`)
+          : trLive(`Invitación enviada a ${friend.username}.`, `Invite sent to ${friend.username}.`)
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar la invitacion.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar la invitación.', 'Could not send invite.')
       })
     } finally {
       setInvitingFriendId(null)
@@ -1339,7 +1434,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: 'No hay conexion activa con el servicio social para iniciar el tunel P2P.'
+        message: trLive(
+          'No hay conexión activa con el servicio social para iniciar el túnel P2P.',
+          'No active social connection to start the P2P tunnel.'
+        )
       })
       return
     }
@@ -1363,7 +1461,10 @@ function FriendsView({
             void playSocialSound('confirmAction')
             setTimedNotice({
               kind: 'success',
-              message: `Tunel P2P conectado. IP copiada: ${localAddress}`
+              message: trLive(
+                `Túnel P2P conectado. IP copiada: ${localAddress}`,
+                `P2P tunnel connected. IP copied: ${localAddress}`
+              )
             })
           }
         }
@@ -1372,13 +1473,19 @@ function FriendsView({
       dismissInvite(invite.id)
       setTimedNotice({
         kind: 'info',
-        message: `Conectando P2P con ${invite.fromUsername} (puerto local ${localPort})...`
+        message: trLive(
+          `Conectando P2P con ${invite.fromUsername} (puerto local ${localPort})...`,
+          `Connecting P2P with ${invite.fromUsername} (local port ${localPort})...`
+        )
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo iniciar el tunel P2P.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo iniciar el túnel P2P.', 'Could not start P2P tunnel.')
       })
     }
   }
@@ -1390,7 +1497,7 @@ function FriendsView({
     void playSocialSound('denyAction')
     setTimedNotice({
       kind: 'info',
-      message: 'Tunel P2P desconectado.'
+      message: trLive('Túnel P2P desconectado.', 'P2P tunnel disconnected.')
     })
   }
 
@@ -1408,20 +1515,25 @@ function FriendsView({
         void playSocialSound('confirmAction')
         setTimedNotice({
           kind: 'success',
-          message: 'e4mc instalado. Reinicia esta instancia y al abrir en LAN tendras una IP publica automatica.'
+          message: trLive(
+            'e4mc instalado. Reinicia esta instancia y al abrir en LAN tendrás una IP pública automática.',
+            'e4mc installed. Restart this instance and opening to LAN will generate an automatic public IP.'
+          )
         })
       } else {
         void playSocialSound('friendActionError')
         setTimedNotice({
           kind: 'error',
-          message: result.message || 'No se encontro una version de e4mc para esta instancia.'
+          message:
+            result.message ||
+            trLive('No se encontró una versión de e4mc para esta instancia.', 'No e4mc version found for this instance.')
         })
       }
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'Error instalando e4mc.'
+        message: error instanceof Error ? error.message : trLive('Error instalando e4mc.', 'Error installing e4mc.')
       })
     } finally {
       setIsInstallingE4mc(false)
@@ -1454,7 +1566,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudieron cargar los mensajes.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudieron cargar los mensajes.', 'Could not load messages.')
       })
     } finally {
       setIsChatLoading(false)
@@ -1485,7 +1600,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar el mensaje.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar el mensaje.', 'Could not send message.')
       })
     } finally {
       setIsChatSending(false)
@@ -1498,7 +1616,7 @@ function FriendsView({
       if (detail?.dataUrl) {
         setPendingSharedScreenshot({
           dataUrl: detail.dataUrl,
-          caption: detail.caption || 'Captura de Minecraft'
+          caption: detail.caption || trLive('Captura de Minecraft', 'Minecraft Screenshot')
         })
         setActiveChatFriendId(null)
         setActivePartyId(null)
@@ -1570,7 +1688,10 @@ function FriendsView({
 
   const handleInstallSharedInstance = async (manifest: SharedInstanceManifest) => {
     try {
-      setTimedNotice({ kind: 'info', message: `Instalando instancia "${manifest.name}"...` })
+      setTimedNotice({
+        kind: 'info',
+        message: trLive(`Instalando instancia "${manifest.name}"...`, `Installing instance "${manifest.name}"...`)
+      })
       const result = await window.api.installSharedInstance(manifest)
       if (result.success) {
         void playSocialSound('confirmAction')
@@ -1585,7 +1706,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo instalar la instancia.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo instalar la instancia.', 'Could not install instance.')
       })
     }
   }
@@ -1599,7 +1723,7 @@ function FriendsView({
         method: 'POST',
         body: JSON.stringify({
           messageType: 'instance_share',
-          content: `Compartio la instancia ${manifest.name}`,
+          content: trLive(`Compartió la instancia ${manifest.name}`, `Shared instance ${manifest.name}`),
           attachment: manifest
         })
       })
@@ -1612,12 +1736,21 @@ function FriendsView({
         }
       })
       void playSocialSound('confirmAction')
-      setTimedNotice({ kind: 'success', message: `Instancia "${manifest.name}" compartida con ${activeChatFriend.username}.` })
+      setTimedNotice({
+        kind: 'success',
+        message: trLive(
+          `Instancia "${manifest.name}" compartida con ${activeChatFriend.username}.`,
+          `Instance "${manifest.name}" shared with ${activeChatFriend.username}.`
+        )
+      })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo compartir la instancia.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo compartir la instancia.', 'Could not share instance.')
       })
     } finally {
       setIsChatSending(false)
@@ -1629,9 +1762,11 @@ function FriendsView({
     if (isCreatingParty) return
     setIsCreatingParty(true)
     try {
+      const fallbackOwner = socialAccountLabel || 'Mango'
+      const defaultPartyName = trLive(`Party de ${fallbackOwner}`, `${fallbackOwner}'s Party`)
       const response = await fetchJson<{ party: PartySummary }>('/parties', {
         method: 'POST',
-        body: JSON.stringify({ name: partyNameDraft.trim() || undefined })
+        body: JSON.stringify({ name: partyNameDraft.trim() || defaultPartyName })
       })
       setPartyNameDraft('')
       if (response.party) {
@@ -1644,7 +1779,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo crear la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo crear la party.', 'Could not create party.')
       })
     } finally {
       setIsCreatingParty(false)
@@ -1661,7 +1799,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudieron cargar los mensajes de la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudieron cargar los mensajes de la party.', 'Could not load party messages.')
       })
     } finally {
       setIsPartyChatLoading(false)
@@ -1685,7 +1826,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar el mensaje a la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar el mensaje a la party.', 'Could not send party message.')
       })
     } finally {
       setIsChatSending(false)
@@ -1701,7 +1845,7 @@ function FriendsView({
         method: 'POST',
         body: JSON.stringify({
           messageType: 'instance_share',
-          content: `Compartio la instancia ${manifest.name}`,
+          content: trLive(`Compartió la instancia ${manifest.name}`, `Shared instance ${manifest.name}`),
           attachment: manifest
         })
       })
@@ -1711,12 +1855,21 @@ function FriendsView({
         return { ...prev, [activeParty.id]: [...existing, response.message].slice(-120) }
       })
       void playSocialSound('confirmAction')
-      setTimedNotice({ kind: 'success', message: `Instancia "${manifest.name}" compartida en la party.` })
+      setTimedNotice({
+        kind: 'success',
+        message: trLive(
+          `Instancia "${manifest.name}" compartida en la party.`,
+          `Instance "${manifest.name}" shared in the party.`
+        )
+      })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo compartir la instancia.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo compartir la instancia.', 'Could not share instance.')
       })
     } finally {
       setIsChatSending(false)
@@ -1738,7 +1891,10 @@ function FriendsView({
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo agregar al amigo a la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo agregar al amigo a la party.', 'Could not add friend to party.')
       })
     }
   }
@@ -1754,7 +1910,10 @@ function FriendsView({
     } catch (error) {
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo salir de la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo salir de la party.', 'Could not leave party.')
       })
     }
   }
@@ -1769,7 +1928,9 @@ function FriendsView({
           method: 'POST',
           body: JSON.stringify({
             inviteType: isP2pInvite ? 'p2p' : 'server',
-            serverAddress: isP2pInvite ? 'Mundo Singleplayer (P2P)' : presenceContext.serverAddress,
+            serverAddress: isP2pInvite
+              ? trLive('Mundo Singleplayer (P2P)', 'Singleplayer World (P2P)')
+              : presenceContext.serverAddress,
             instanceName: presenceContext.currentInstance,
             mcVersion: presenceContext.mcVersion,
             loader: presenceContext.loader
@@ -1781,14 +1942,23 @@ function FriendsView({
         kind: 'success',
         message:
           result.invitedCount > 0
-            ? `Invitación enviada a ${result.invitedCount} ${result.invitedCount === 1 ? 'miembro conectado' : 'miembros conectados'} de la party.`
-            : 'No hay otros miembros conectados en la party en este momento.'
+            ? trLive(
+                `Invitación enviada a ${result.invitedCount} ${result.invitedCount === 1 ? 'miembro conectado' : 'miembros conectados'} de la party.`,
+                `Invite sent to ${result.invitedCount} online party ${result.invitedCount === 1 ? 'member' : 'members'}.`
+              )
+            : trLive(
+                'No hay otros miembros conectados en la party en este momento.',
+                'No other party members are online right now.'
+              )
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo invitar a la party.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo invitar a la party.', 'Could not invite party.')
       })
     }
   }
@@ -1813,7 +1983,13 @@ function FriendsView({
           return { ...prev, [target.friend.id]: [...existing, res.message].slice(-120) }
         })
         void playSocialSound('confirmAction')
-        setTimedNotice({ kind: 'success', message: `Captura enviada a ${target.friend.username}.` })
+        setTimedNotice({
+          kind: 'success',
+          message: trLive(
+            `Captura enviada a ${target.friend.username}.`,
+            `Screenshot sent to ${target.friend.username}.`
+          )
+        })
       } else {
         const res = await fetchJson<{ message: PartyMessageItem }>(`/parties/${target.party.id}/messages`, {
           method: 'POST',
@@ -1828,13 +2004,22 @@ function FriendsView({
           return { ...prev, [target.party.id]: [...existing, res.message].slice(-120) }
         })
         void playSocialSound('confirmAction')
-        setTimedNotice({ kind: 'success', message: `Captura enviada a la party "${target.party.name}".` })
+        setTimedNotice({
+          kind: 'success',
+          message: trLive(
+            `Captura enviada a la party "${target.party.name}".`,
+            `Screenshot sent to party "${target.party.name}".`
+          )
+        })
       }
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo enviar la captura.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo enviar la captura.', 'Could not send screenshot.')
       })
     } finally {
       setIsChatSending(false)
@@ -1852,16 +2037,25 @@ function FriendsView({
       })
       void playSocialSound('confirmAction')
       const labels: Record<PresenceMode, string> = {
-        online: 'Estado cambiado a Disponible.',
-        dnd: 'Modo No molestar activado (notificaciones silenciadas).',
-        invisible: 'Modo Invisible activado (apareces desconectado).'
+        online: trLive('Estado cambiado a Disponible.', 'Status changed to Online.'),
+        dnd: trLive(
+          'Modo No molestar activado (notificaciones silenciadas).',
+          'Do Not Disturb enabled (notifications muted).'
+        ),
+        invisible: trLive(
+          'Modo Invisible activado (apareces desconectado).',
+          'Invisible mode enabled (you appear offline).'
+        )
       }
       setTimedNotice({ kind: 'info', message: labels[nextMode] })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo cambiar tu estado.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo cambiar tu estado.', 'Could not update your status.')
       })
     } finally {
       setIsSavingPreferences(false)
@@ -1882,13 +2076,18 @@ function FriendsView({
       void playSocialSound('confirmAction')
       setTimedNotice({
         kind: 'success',
-        message: trimmed ? 'Nota de estado actualizada.' : 'Nota de estado eliminada.'
+        message: trimmed
+          ? trLive('Nota de estado actualizada.', 'Status note updated.')
+          : trLive('Nota de estado eliminada.', 'Status note cleared.')
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo guardar la nota de estado.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo guardar la nota de estado.', 'Could not save status note.')
       })
     } finally {
       setIsSavingPreferences(false)
@@ -1904,7 +2103,10 @@ function FriendsView({
     })
     setTimedNotice({
       kind: 'success',
-      message: `Uniendo con ${instance.name} directo a ${serverAddress}...`
+      message: trLive(
+        `Uniendo con ${instance.name} directo a ${serverAddress}...`,
+        `Launching ${instance.name} directly into ${serverAddress}...`
+      )
     })
   }
 
@@ -1931,13 +2133,16 @@ function FriendsView({
       void playSocialSound('friendRemoved')
       setTimedNotice({
         kind: 'info',
-        message: `${target.username} fue bloqueado.`
+        message: trLive(`${target.username} fue bloqueado.`, `${target.username} was blocked.`)
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo bloquear al usuario.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo bloquear al usuario.', 'Could not block user.')
       })
     }
   }
@@ -1951,13 +2156,16 @@ function FriendsView({
       void playSocialSound('confirmAction')
       setTimedNotice({
         kind: 'success',
-        message: `${blocked.username} fue desbloqueado.`
+        message: trLive(`${blocked.username} fue desbloqueado.`, `${blocked.username} was unblocked.`)
       })
     } catch (error) {
       void playSocialSound('friendActionError')
       setTimedNotice({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'No se pudo desbloquear al usuario.'
+        message:
+          error instanceof Error
+            ? error.message
+            : trLive('No se pudo desbloquear al usuario.', 'Could not unblock user.')
       })
     }
   }
@@ -2006,8 +2214,10 @@ function FriendsView({
   const renderOfflineAuthCard = () => (
     <div className="space-y-4">
       <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-4 text-sm leading-6 text-[var(--app-muted)]">
-        Tu cuenta actual en Mango es offline. Aqui puedes crear o recuperar un unico perfil social para esta
-        instalacion del launcher.
+        {tr(
+          'Tu cuenta actual en Mango es offline. Aquí puedes crear o recuperar un único perfil social para esta instalación del launcher.',
+          'Your current Mango account is offline. Here you can create or recover a single social profile for this launcher installation.'
+        )}
       </div>
 
       <div className="flex gap-2">
@@ -2020,7 +2230,7 @@ function FriendsView({
               : 'border border-[color:var(--app-border)] bg-[var(--app-surface-3)] text-[var(--app-text)]'
           }`}
         >
-          Iniciar sesion
+          {tr('Iniciar sesión', 'Sign in')}
         </button>
         <button
           type="button"
@@ -2031,7 +2241,7 @@ function FriendsView({
               : 'border border-[color:var(--app-border)] bg-[var(--app-surface-3)] text-[var(--app-text)]'
           }`}
         >
-          Crear perfil
+          {tr('Crear perfil', 'Create profile')}
         </button>
       </div>
 
@@ -2042,7 +2252,7 @@ function FriendsView({
         <div className="space-y-3">
           <label className="block">
             <span className="text-[11px] uppercase tracking-[0.22em] text-[var(--app-subtle)]">
-              Username social
+              {tr('Username social', 'Social username')}
             </span>
             <input
               value={offlineUsername}
@@ -2054,7 +2264,7 @@ function FriendsView({
 
           <label className="block">
             <span className="text-[11px] uppercase tracking-[0.22em] text-[var(--app-subtle)]">
-              Password
+              {tr('Contraseña', 'Password')}
             </span>
             <input
               type="password"
@@ -2062,15 +2272,21 @@ function FriendsView({
               onChange={(event) => setOfflinePassword(event.target.value)}
               placeholder={
                 offlineAuthMode === 'register'
-                  ? `Minimo ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres`
-                  : 'Tu password'
+                  ? tr(
+                      `Mínimo ${MIN_OFFLINE_PASSWORD_LENGTH} caracteres`,
+                      `At least ${MIN_OFFLINE_PASSWORD_LENGTH} characters`
+                    )
+                  : tr('Tu contraseña', 'Your password')
               }
               className="mt-2 h-11 w-full rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-4 text-sm text-[var(--app-text)] outline-none transition-all focus:border-[color:var(--app-accent)]"
             />
           </label>
 
           <p className="text-xs leading-5 text-[var(--app-muted)]">
-            El modo offline solo permite un perfil social por instalacion para evitar cuentas duplicadas.
+            {tr(
+              'El modo offline solo permite un perfil social por instalación para evitar cuentas duplicadas.',
+              'Offline mode only allows one social profile per installation to prevent duplicate accounts.'
+            )}
           </p>
 
           <button
@@ -2079,10 +2295,10 @@ function FriendsView({
             className="w-full rounded-2xl border border-[color:var(--app-accent)] bg-[var(--app-accent)] px-4 py-3 text-sm font-semibold text-[var(--app-accent-contrast)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isOfflineAuthSubmitting
-              ? 'Conectando...'
+              ? tr('Conectando...', 'Connecting...')
               : offlineAuthMode === 'login'
-                ? 'Entrar con perfil offline'
-                : 'Crear perfil offline'}
+                ? tr('Entrar con perfil offline', 'Sign in with offline profile')
+                : tr('Crear perfil offline', 'Create offline profile')}
           </button>
         </div>
       </form>
@@ -2093,28 +2309,40 @@ function FriendsView({
     <div className="space-y-4">
       <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-4">
         <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
-          Cuenta premium detectada
+          {tr('Cuenta premium detectada', 'Premium account detected')}
         </p>
         <h3 className="mt-2 text-xl font-semibold text-[var(--app-text)]">{activeAccount?.username}</h3>
         <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
-          Mango usa automaticamente tu cuenta de Minecraft como identidad social. No hace falta crear otro
-          usuario aparte.
+          {tr(
+            'Mango usa automáticamente tu cuenta de Minecraft como identidad social. No hace falta crear otro usuario aparte.',
+            'Mango automatically uses your Minecraft account as your social identity. No separate account needed.'
+          )}
         </p>
       </div>
 
       <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-4">
         {isPremiumConnecting ? (
           <div className="space-y-2">
-            <p className="text-sm font-semibold text-[var(--app-text)]">Sincronizando perfil premium...</p>
+            <p className="text-sm font-semibold text-[var(--app-text)]">
+              {tr('Sincronizando perfil premium...', 'Syncing premium profile...')}
+            </p>
             <p className="text-sm leading-6 text-[var(--app-muted)]">
-              Estamos validando la cuenta seleccionada del launcher y conectandola al sistema social.
+              {tr(
+                'Estamos validando la cuenta seleccionada del launcher y conectándola al sistema social.',
+                'Validating your selected launcher account and connecting it to the social system.'
+              )}
             </p>
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-sm font-semibold text-[var(--app-text)]">Perfil premium listo para conectarse</p>
+            <p className="text-sm font-semibold text-[var(--app-text)]">
+              {tr('Perfil premium listo para conectarse', 'Premium profile ready to connect')}
+            </p>
             <p className="text-sm leading-6 text-[var(--app-muted)]">
-              Si no se vinculo solo o acabas de cambiar de cuenta en Mango, puedes volver a intentarlo aqui.
+              {tr(
+                'Si no se vinculó solo o acabas de cambiar de cuenta en Mango, puedes volver a intentarlo aquí.',
+                'If it did not link automatically or you just switched accounts in Mango, you can retry here.'
+              )}
             </p>
             {premiumConnectError && (
               <div className="rounded-2xl border border-red-300/20 bg-red-400/10 px-3 py-3 text-sm text-red-100">
@@ -2126,7 +2354,7 @@ function FriendsView({
               onClick={() => activeAccount && void connectPremiumAccount(activeAccount, socialAuth)}
               className="w-full rounded-2xl border border-[color:var(--app-accent)] bg-[var(--app-accent)] px-4 py-3 text-sm font-semibold text-[var(--app-accent-contrast)] transition-all hover:brightness-110"
             >
-              Reintentar vinculacion premium
+              {tr('Reintentar vinculación premium', 'Retry premium link')}
             </button>
           </div>
         )}
@@ -2136,8 +2364,10 @@ function FriendsView({
 
   const renderNoAccountCard = () => (
     <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-5 text-sm leading-6 text-[var(--app-muted)]">
-      Primero selecciona una cuenta dentro del launcher. Si es premium, Mango la usara automaticamente como
-      perfil social. Si es offline, aqui podras crear un unico perfil social para esta instalacion.
+      {tr(
+        'Primero selecciona una cuenta dentro del launcher. Si es premium, Mango la usará automáticamente como perfil social. Si es offline, aquí podrás crear un único perfil social para esta instalación.',
+        'First select an account in the launcher. If it is premium, Mango will automatically use it as your social profile. If it is offline, you can create a single social profile here for this installation.'
+      )}
     </div>
   )
 
@@ -2147,7 +2377,7 @@ function FriendsView({
     <>
       <button
         type="button"
-        aria-label="Cerrar panel de amigos"
+        aria-label={tr('Cerrar panel de amigos', 'Close friends panel')}
         onClick={onClose}
         className={`fixed inset-0 z-40 bg-black/45 transition-all duration-300 ${
           isOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
@@ -2163,11 +2393,19 @@ function FriendsView({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-[0.3em] text-[var(--app-subtle)]">Social</p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--app-text)]">Amigos</h2>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--app-text)]">
+                {tr('Amigos', 'Friends')}
+              </h2>
               <p className="mt-1 text-sm text-[var(--app-muted)]">
                 {canUseSocialFeatures
-                  ? `${onlineCount} conectados de ${friends.length} amigos`
-                  : 'Solicitudes, presencia y lista social integrada en Mango'}
+                  ? tr(
+                      `${onlineCount} conectados de ${friends.length} amigos`,
+                      `${onlineCount} online out of ${friends.length} friends`
+                    )
+                  : tr(
+                      'Solicitudes, presencia y lista social integrada en Mango',
+                      'Requests, live presence, and built-in Mango social list'
+                    )}
               </p>
             </div>
 
@@ -2188,8 +2426,11 @@ function FriendsView({
                   <p className="truncate text-sm font-semibold text-[var(--app-text)]">{socialAccountLabel}</p>
                   <p className="text-xs text-[var(--app-muted)]">
                     {session.authType === 'premium'
-                      ? 'Perfil social vinculado a tu cuenta de Minecraft'
-                      : 'Perfil social offline activo'}
+                      ? tr(
+                          'Perfil social vinculado a tu cuenta de Minecraft',
+                          'Social profile linked to your Minecraft account'
+                        )
+                      : tr('Perfil social offline activo', 'Active offline social profile')}
                   </p>
                 </div>
                 {session.authType === 'offline' && (
@@ -2198,7 +2439,7 @@ function FriendsView({
                     onClick={() => void handleOfflineSignOut()}
                     className="rounded-xl border border-red-300/20 bg-red-400/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-red-200 transition-all hover:brightness-110"
                   >
-                    Salir
+                    {tr('Salir', 'Sign out')}
                   </button>
                 )}
               </div>
@@ -2206,9 +2447,9 @@ function FriendsView({
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'online', label: 'Disponible' },
-                    { id: 'dnd', label: 'No molestar' },
-                    { id: 'invisible', label: 'Invisible' }
+                    { id: 'online', label: tr('Disponible', 'Online') },
+                    { id: 'dnd', label: tr('No molestar', 'Do Not Disturb') },
+                    { id: 'invisible', label: tr('Invisible', 'Invisible') }
                   ] as const
                 ).map((modeOption) => (
                   <button
@@ -2236,7 +2477,7 @@ function FriendsView({
                   value={customStatusDraft}
                   onChange={(event) => setCustomStatusDraft(event.target.value)}
                   maxLength={60}
-                  placeholder="Nota de estado (ej. Buscando party)..."
+                  placeholder={tr('Nota de estado (ej. Buscando party)...', 'Status note (e.g. Looking for party)...')}
                   className="h-8 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 text-xs text-[var(--app-text)] outline-none focus:border-[color:var(--app-accent)]"
                 />
                 <button
@@ -2244,7 +2485,7 @@ function FriendsView({
                   disabled={isSavingPreferences || customStatusDraft.trim() === customStatus.trim()}
                   className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 text-[10px] font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Guardar
+                  {tr('Guardar', 'Save')}
                 </button>
               </form>
 
@@ -2257,7 +2498,7 @@ function FriendsView({
                       : `${Math.floor(localPlaytimeStats.totalSeconds / 60)}m`}
                   </span>
                   <span className="font-semibold text-amber-400">
-                    🔥 {localPlaytimeStats.currentStreakDays}d racha
+                    🔥 {localPlaytimeStats.currentStreakDays}d {tr('racha', 'streak')}
                   </span>
                   {localPlaytimeStats.favoriteName && (
                     <span
@@ -2282,7 +2523,7 @@ function FriendsView({
         <div className="custom-scrollbar flex-1 overflow-y-auto px-5 py-4">
           {!isReady ? (
             <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-5 text-sm text-[var(--app-muted)]">
-              Preparando la lista de amigos...
+              {tr('Preparando la lista de amigos...', 'Loading friends list...')}
             </div>
           ) : !activeAccount ? (
             renderNoAccountCard()
@@ -2331,14 +2572,14 @@ function FriendsView({
                 <section className="rounded-2xl border border-amber-300/35 bg-amber-400/10 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-amber-200">
-                      Enviar captura al chat
+                      {tr('Enviar captura al chat', 'Send screenshot to chat')}
                     </p>
                     <button
                       type="button"
                       onClick={() => setPendingSharedScreenshot(null)}
                       className="text-[10px] font-semibold text-amber-100/80 hover:text-amber-50"
                     >
-                      Cancelar
+                      {tr('Cancelar', 'Cancel')}
                     </button>
                   </div>
                   <img
@@ -2346,7 +2587,9 @@ function FriendsView({
                     alt={pendingSharedScreenshot.caption}
                     className="mt-2 max-h-28 w-full rounded-xl border border-white/10 object-cover"
                   />
-                  <p className="mt-2 text-[11px] text-[var(--app-muted)]">Elige a quién enviársela:</p>
+                  <p className="mt-2 text-[11px] text-[var(--app-muted)]">
+                    {tr('Elige a quién enviársela:', 'Choose who to send it to:')}
+                  </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {parties.map((party) => (
                       <button
@@ -2375,7 +2618,7 @@ function FriendsView({
               <section className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 p-3.5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
-                    Parties / Grupos
+                    {tr('Parties / Grupos', 'Parties / Groups')}
                   </h3>
                   <span className="rounded-full border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2 py-0.5 text-[10px] font-semibold text-[var(--app-muted)]">
                     {parties.length}
@@ -2387,7 +2630,7 @@ function FriendsView({
                     value={partyNameDraft}
                     onChange={(e) => setPartyNameDraft(e.target.value)}
                     maxLength={40}
-                    placeholder="Nombre de nueva party..."
+                    placeholder={tr('Nombre de nueva party...', 'New party name...')}
                     className="min-w-0 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-1.5 text-xs text-[var(--app-text)] outline-none focus:border-[color:var(--app-accent)]"
                   />
                   <button
@@ -2395,7 +2638,7 @@ function FriendsView({
                     disabled={isCreatingParty}
                     className="shrink-0 rounded-xl border border-[color:var(--app-accent)] bg-[var(--app-accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--app-accent)] hover:brightness-110 disabled:opacity-50"
                   >
-                    {isCreatingParty ? '...' : '+ Crear'}
+                    {isCreatingParty ? '...' : tr('+ Crear', '+ Create')}
                   </button>
                 </form>
 
@@ -2411,11 +2654,12 @@ function FriendsView({
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-[var(--app-text)]">{party.name}</p>
                           <p className="text-[10px] text-[var(--app-muted)]">
-                            {party.members.length} miembros · {party.members.filter((m) => m.isOnline).length} online
+                            {party.members.length} {tr('miembros', 'members')} ·{' '}
+                            {party.members.filter((m) => m.isOnline).length} online
                           </p>
                         </div>
                         <span className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2 py-1 text-[10px] font-semibold text-[var(--app-text)]">
-                          Abrir chat
+                          {tr('Abrir chat', 'Open chat')}
                         </span>
                       </button>
                     ))}
@@ -2428,14 +2672,17 @@ function FriendsView({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-200">
-                        Mundo Singleplayer P2P
+                        {tr('Mundo Singleplayer P2P', 'Singleplayer P2P World')}
                       </p>
                       <h3 className="mt-1 text-sm font-semibold text-[var(--app-text)]">
                         {guestTunnel.status === 'connected'
-                          ? `Conectado al mundo de ${guestTunnel.hostUsername}`
+                          ? tr(
+                              `Conectado al mundo de ${guestTunnel.hostUsername}`,
+                              `Connected to ${guestTunnel.hostUsername}'s world`
+                            )
                           : guestTunnel.status === 'error'
-                            ? `Error con ${guestTunnel.hostUsername}`
-                            : `Conectando con ${guestTunnel.hostUsername}...`}
+                            ? tr(`Error con ${guestTunnel.hostUsername}`, `Error with ${guestTunnel.hostUsername}`)
+                            : tr(`Conectando con ${guestTunnel.hostUsername}...`, `Connecting to ${guestTunnel.hostUsername}...`)}
                       </h3>
                     </div>
                     <button
@@ -2443,18 +2690,20 @@ function FriendsView({
                       onClick={handleDisconnectGuestTunnel}
                       className="rounded-xl border border-red-300/25 bg-red-400/15 px-2.5 py-1 text-[10px] font-semibold text-red-100 hover:brightness-110"
                     >
-                      Desconectar
+                      {tr('Desconectar', 'Disconnect')}
                     </button>
                   </div>
 
                   {guestTunnel.status === 'error' ? (
                     <p className="mt-2 text-xs leading-5 text-red-200">
-                      {guestTunnel.errorMessage || 'No se pudo conectar al mundo.'}
+                      {guestTunnel.errorMessage || tr('No se pudo conectar al mundo.', 'Could not connect to the world.')}
                     </p>
                   ) : guestTunnel.status === 'connecting' ? (
                     <p className="mt-2 text-xs leading-5 text-emerald-100/80">
-                      Estableciendo tunel P2P directo con {guestTunnel.hostUsername}... Espera un momento antes de
-                      entrar en Minecraft.
+                      {tr(
+                        `Estableciendo túnel P2P directo con ${guestTunnel.hostUsername}... Espera un momento antes de entrar en Minecraft.`,
+                        `Establishing direct P2P tunnel with ${guestTunnel.hostUsername}... Wait a moment before joining in Minecraft.`
+                      )}
                     </p>
                   ) : (
                     <>
@@ -2467,11 +2716,14 @@ function FriendsView({
                           onClick={() => handleCopyServerIp(`127.0.0.1:${guestTunnel.localPort}`)}
                           className="rounded-lg border border-emerald-200/30 bg-emerald-400/20 px-2.5 py-1 text-[10px] font-semibold text-emerald-50 hover:brightness-110"
                         >
-                          Copiar IP
+                          {tr('Copiar IP', 'Copy IP')}
                         </button>
                       </div>
                       <p className="mt-2 text-[11px] leading-4 text-emerald-100/80">
-                        Pega esa IP de tu tunel local en Multijugador → Conexion directa dentro de Minecraft.
+                        {tr(
+                          'Pega esa IP de tu túnel local en Multijugador → Conexión directa dentro de Minecraft.',
+                          'Paste this local tunnel IP in Multiplayer → Direct Connection inside Minecraft.'
+                        )}
                       </p>
                       {(() => {
                         const compat = findCompatibleInstance(
@@ -2488,7 +2740,7 @@ function FriendsView({
                             }
                             className="mt-2.5 w-full rounded-xl border border-emerald-200/35 bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-50 transition-all hover:brightness-110"
                           >
-                            Lanzar {compat.name} y copiar IP
+                            {tr(`Lanzar ${compat.name} y copiar IP`, `Launch ${compat.name} & copy IP`)}
                           </button>
                         )
                       })()}
@@ -2501,11 +2753,11 @@ function FriendsView({
                 <section className="rounded-2xl border border-violet-300/25 bg-violet-400/10 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-violet-200">
-                      Mundo LAN detectado
+                      {tr('Mundo LAN detectado', 'LAN world detected')}
                     </p>
                     <div className="flex items-center gap-1.5">
                       <span className="rounded-full border border-violet-300/30 bg-violet-400/15 px-2 py-0.5 text-[10px] font-semibold text-violet-100">
-                        Puerto {effectiveLanPort}
+                        {tr('Puerto', 'Port')} {effectiveLanPort}
                       </span>
                       {manualLanPort && !presenceContext.lanPort && (
                         <button
@@ -2513,25 +2765,33 @@ function FriendsView({
                           onClick={() => setManualLanPort(null)}
                           className="rounded-full border border-white/15 bg-black/20 px-2 py-0.5 text-[10px] font-semibold text-[var(--app-muted)] transition-colors hover:text-[var(--app-text)]"
                         >
-                          Quitar
+                          {tr('Quitar', 'Remove')}
                         </button>
                       )}
                     </div>
                   </div>
                   <p className="mt-1.5 text-xs leading-5 text-[var(--app-muted)]">
-                    Ya puedes pulsar <strong className="text-[var(--app-text)]">Invitar a mi mundo</strong> en
-                    cualquier amigo conectado para jugar por P2P directo (funciona incluso en Vanilla).
+                    {tr(
+                      'Ya puedes pulsar Invitar a mi mundo en cualquier amigo conectado para jugar por P2P directo (funciona incluso en Vanilla).',
+                      'You can now click Invite to my world on any online friend to play via direct P2P (works even on Vanilla).'
+                    )}
                   </p>
                   {hostP2pPeersCount > 0 && (
                     <p className="mt-1.5 text-xs font-semibold text-emerald-200">
-                      {hostP2pPeersCount} {hostP2pPeersCount === 1 ? 'amigo conectado' : 'amigos conectados'} por P2P
+                      {hostP2pPeersCount}{' '}
+                      {hostP2pPeersCount === 1
+                        ? tr('amigo conectado', 'friend connected')
+                        : tr('amigos conectados', 'friends connected')}{' '}
+                      {tr('por P2P', 'via P2P')}
                     </p>
                   )}
                   {canOfferE4mcInstall && (
                     <div className="mt-3 rounded-xl border border-[color:var(--app-border-soft)] bg-black/15 p-2.5">
                       <p className="text-[11px] leading-4 text-[var(--app-muted)]">
-                        ¿Algun amigo tiene NAT estricto? Instala <strong className="text-[var(--app-text)]">e4mc</strong>{' '}
-                        en esta instancia para generar una IP publica automatica.
+                        {tr(
+                          '¿Algún amigo tiene NAT estricto? Instala e4mc en esta instancia para generar una IP pública automática.',
+                          'Does a friend have strict NAT? Install e4mc on this instance to generate an automatic public IP.'
+                        )}
                       </p>
                       <button
                         type="button"
@@ -2539,7 +2799,9 @@ function FriendsView({
                         onClick={() => void handleInstallE4mc()}
                         className="mt-2 w-full rounded-xl border border-violet-300/30 bg-violet-500/20 px-3 py-1.5 text-[11px] font-semibold text-violet-100 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        {isInstallingE4mc ? 'Instalando e4mc...' : 'Instalar e4mc en esta instancia (1 clic)'}
+                        {isInstallingE4mc
+                          ? tr('Instalando e4mc...', 'Installing e4mc...')
+                          : tr('Instalar e4mc en esta instancia (1 clic)', 'Install e4mc on this instance (1-click)')}
                       </button>
                     </div>
                   )}
@@ -2549,11 +2811,13 @@ function FriendsView({
               {presenceContext.status === 'in_game' && !presenceContext.serverAddress && !effectiveLanPort && (
                 <section className="rounded-2xl border border-[color:var(--app-border-soft)] bg-black/15 p-3.5">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-violet-200">
-                    ¿Abriste tu mundo en LAN?
+                    {tr('¿Abriste tu mundo en LAN?', 'Opened your world to LAN?')}
                   </p>
                   <p className="mt-1 text-[11px] leading-4 text-[var(--app-muted)]">
-                    Normalmente se detecta solo. Si Minecraft mostro el puerto en el chat pero no aparecio arriba,
-                    escribelo aqui:
+                    {tr(
+                      'Normalmente se detecta solo. Si Minecraft mostró el puerto en el chat pero no apareció arriba, escríbelo aquí:',
+                      'Normally detected automatically. If Minecraft showed the port in chat but it did not appear above, enter it here:'
+                    )}
                   </p>
                   <div className="mt-2.5 flex items-center gap-2">
                     <input
@@ -2567,7 +2831,7 @@ function FriendsView({
                           handleApplyManualLanPort()
                         }
                       }}
-                      placeholder="Ej. 54321"
+                      placeholder={tr('Ej. 54321', 'e.g. 54321')}
                       className="min-w-0 flex-1 rounded-xl border border-[color:var(--app-border-soft)] bg-black/25 px-3 py-1.5 text-xs text-[var(--app-text)] placeholder:text-[var(--app-muted)] focus:border-violet-300/50 focus:outline-none"
                     />
                     <button
@@ -2575,7 +2839,7 @@ function FriendsView({
                       onClick={handleApplyManualLanPort}
                       className="shrink-0 rounded-xl border border-violet-300/30 bg-violet-500/20 px-3 py-1.5 text-xs font-semibold text-violet-100 transition-all hover:brightness-110"
                     >
-                      Activar P2P
+                      {tr('Activar P2P', 'Enable P2P')}
                     </button>
                   </div>
                 </section>
@@ -2585,7 +2849,7 @@ function FriendsView({
                 <section className="space-y-2">
                   <div className="flex items-center justify-between">
                     <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-sky-300">
-                      Invitaciones de partida
+                      {tr('Invitaciones de partida', 'Game invites')}
                     </h3>
                     <span className="rounded-full border border-sky-300/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
                       {incomingInvites.length}
@@ -2610,10 +2874,12 @@ function FriendsView({
                             <MinecraftHeadAvatar username={invite.fromUsername} size="h-10 w-10" textSize="text-xs" />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold text-[var(--app-text)]">
-                                {invite.fromUsername} te invito
+                                {tr(`${invite.fromUsername} te invitó`, `${invite.fromUsername} invited you`)}
                               </p>
                               <p className="mt-0.5 truncate text-xs font-medium text-sky-100">
-                                {isP2p ? 'Mundo Singleplayer (P2P directo)' : invite.serverAddress}
+                                {isP2p
+                                  ? tr('Mundo Singleplayer (P2P directo)', 'Singleplayer World (direct P2P)')
+                                  : invite.serverAddress}
                               </p>
                               {(versionLine || invite.instanceName) && (
                                 <p className="mt-0.5 truncate text-[11px] text-[var(--app-muted)]">
@@ -2627,7 +2893,7 @@ function FriendsView({
                                     onClick={() => void handleConnectP2pInvite(invite)}
                                     className="rounded-xl border border-emerald-200/35 bg-emerald-500/25 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 transition-all hover:brightness-110"
                                   >
-                                    Conectar P2P
+                                    {tr('Conectar P2P', 'Connect P2P')}
                                   </button>
                                 ) : (
                                   <>
@@ -2640,7 +2906,7 @@ function FriendsView({
                                         }}
                                         className="rounded-xl border border-emerald-200/35 bg-emerald-500/25 px-3 py-1.5 text-[11px] font-semibold text-emerald-50 transition-all hover:brightness-110"
                                       >
-                                        Lanzar {compatibleInstance.name}
+                                        {tr(`Lanzar ${compatibleInstance.name}`, `Launch ${compatibleInstance.name}`)}
                                       </button>
                                     )}
                                     <button
@@ -2648,7 +2914,7 @@ function FriendsView({
                                       onClick={() => handleCopyServerIp(invite.serverAddress)}
                                       className="rounded-xl border border-emerald-300/25 bg-emerald-400/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-100 transition-all hover:brightness-110"
                                     >
-                                      Copiar IP
+                                      {tr('Copiar IP', 'Copy IP')}
                                     </button>
                                   </>
                                 )}
@@ -2657,7 +2923,7 @@ function FriendsView({
                                   onClick={() => dismissInvite(invite.id)}
                                   className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-1.5 text-[11px] font-semibold text-[var(--app-muted)] transition-all hover:text-[var(--app-text)]"
                                 >
-                                  Descartar
+                                  {tr('Descartar', 'Dismiss')}
                                 </button>
                               </div>
                             </div>
@@ -2671,13 +2937,13 @@ function FriendsView({
 
               <section className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
                 <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
-                  Agregar amigo
+                  {tr('Agregar amigo', 'Add friend')}
                 </h3>
                 <form className="mt-3 flex gap-2" onSubmit={(event) => void handleSendRequest(event)}>
                   <input
                     value={friendUsername}
                     onChange={(event) => setFriendUsername(event.target.value)}
-                    placeholder="Username social"
+                    placeholder={tr('Username social', 'Social username')}
                     className="h-11 flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-4 text-sm text-[var(--app-text)] outline-none transition-all focus:border-[color:var(--app-accent)]"
                   />
                   <button
@@ -2693,14 +2959,16 @@ function FriendsView({
               <section className="space-y-4">
                 {friends.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-5 text-sm leading-6 text-[var(--app-muted)]">
-                    Aun no tienes amigos agregados. Pidele a un amigo su username social y mandale una
-                    solicitud.
+                    {tr(
+                      'Aún no tienes amigos agregados. Pídele a un amigo su username social y mándale una solicitud.',
+                      'You have no friends added yet. Ask a friend for their social username and send them a request.'
+                    )}
                   </div>
                 ) : (
                   <>
-                    {renderFriendList(groupedFriends.inGame, 'En juego')}
-                    {renderFriendList(groupedFriends.online, 'En linea')}
-                    {renderFriendList(groupedFriends.offline, 'Desconectados')}
+                    {renderFriendList(groupedFriends.inGame, tr('En juego', 'In game'))}
+                    {renderFriendList(groupedFriends.online, tr('En línea', 'Online'))}
+                    {renderFriendList(groupedFriends.offline, tr('Desconectados', 'Offline'))}
                   </>
                 )}
               </section>
@@ -2708,7 +2976,7 @@ function FriendsView({
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
-                    Solicitudes
+                    {tr('Solicitudes', 'Requests')}
                   </h3>
                   <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--app-subtle)]">
                     {incomingRequests.length + outgoingRequests.length}
@@ -2717,7 +2985,7 @@ function FriendsView({
 
                 {incomingRequests.length === 0 && outgoingRequests.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-5 text-sm leading-6 text-[var(--app-muted)]">
-                    Aun no hay solicitudes pendientes.
+                    {tr('Aún no hay solicitudes pendientes.', 'No pending requests yet.')}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -2734,11 +3002,11 @@ function FriendsView({
                                 {request.username}
                               </p>
                               <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)] px-2 py-0.5 text-[9px] uppercase tracking-[0.16em] text-[var(--app-subtle)]">
-                                Entrante
+                                {tr('Entrante', 'Incoming')}
                               </span>
                             </div>
                             <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">
-                              Solicitud recibida {formatRelativeTime(request.created_at)}.
+                              {tr('Solicitud recibida', 'Request received')} {formatRelativeTime(request.created_at)}.
                             </p>
                             <div className="mt-3 flex gap-2">
                               <button
@@ -2746,14 +3014,14 @@ function FriendsView({
                                 onClick={() => void handleAcceptRequest(request.id, request.username)}
                                 className="rounded-xl border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-[11px] font-semibold text-emerald-200"
                               >
-                                Aceptar
+                                {tr('Aceptar', 'Accept')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => void handleRejectRequest(request.id, request.username)}
                                 className="rounded-xl border border-red-300/20 bg-red-400/10 px-3 py-2 text-[11px] font-semibold text-red-200"
                               >
-                                Denegar
+                                {tr('Denegar', 'Decline')}
                               </button>
                             </div>
                           </div>
@@ -2774,11 +3042,12 @@ function FriendsView({
                                 {request.username}
                               </p>
                               <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)] px-2 py-0.5 text-[9px] uppercase tracking-[0.16em] text-[var(--app-subtle)]">
-                                Enviada
+                                {tr('Enviada', 'Sent')}
                               </span>
                             </div>
                             <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">
-                              Esperando respuesta desde {formatRelativeTime(request.created_at)}.
+                              {tr('Esperando respuesta desde', 'Waiting for response since')}{' '}
+                              {formatRelativeTime(request.created_at)}.
                             </p>
                             <div className="mt-3 flex gap-2">
                               <button
@@ -2786,7 +3055,7 @@ function FriendsView({
                                 onClick={() => void handleCancelOutgoingRequest(request.id, request.username)}
                                 className="rounded-xl border border-red-300/20 bg-red-400/10 px-3 py-2 text-[11px] font-semibold text-red-200"
                               >
-                                Cancelar
+                                {tr('Cancelar', 'Cancel')}
                               </button>
                             </div>
                           </div>
@@ -2800,7 +3069,7 @@ function FriendsView({
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
-                    Feed social
+                    {tr('Feed social', 'Social feed')}
                   </h3>
                   <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--app-subtle)]">
                     {activity.length}
@@ -2809,7 +3078,10 @@ function FriendsView({
 
                 {activity.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-5 text-sm leading-6 text-[var(--app-muted)]">
-                    Aqui empezaran a salir las conexiones de tus amigos.
+                    {tr(
+                      'Aquí empezarán a salir las conexiones de tus amigos.',
+                      'Your friends activity and connections will appear here.'
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -2839,7 +3111,7 @@ function FriendsView({
                   className="flex w-full items-center justify-between rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2.5 text-left transition-colors hover:border-[color:var(--app-accent)]"
                 >
                   <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
-                    Bloqueados ({blockedUsers.length})
+                    {tr('Bloqueados', 'Blocked')} ({blockedUsers.length})
                   </span>
                   <span className="text-xs text-[var(--app-subtle)]">{showBlockedSection ? '▲' : '▼'}</span>
                 </button>
@@ -2848,7 +3120,7 @@ function FriendsView({
                   <div className="space-y-2">
                     {blockedUsers.length === 0 ? (
                       <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-4 text-xs text-[var(--app-muted)]">
-                        No tienes usuarios bloqueados.
+                        {tr('No tienes usuarios bloqueados.', 'You have no blocked users.')}
                       </div>
                     ) : (
                       blockedUsers.map((blocked) => (
@@ -2863,7 +3135,7 @@ function FriendsView({
                                 {blocked.username}
                               </p>
                               <p className="text-[10px] text-[var(--app-muted)]">
-                                Bloqueado {formatRelativeTime(blocked.created_at)}
+                                {tr('Bloqueado', 'Blocked')} {formatRelativeTime(blocked.created_at)}
                               </p>
                             </div>
                           </div>
@@ -2872,7 +3144,7 @@ function FriendsView({
                             onClick={() => void handleUnblockUser(blocked)}
                             className="shrink-0 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)]"
                           >
-                            Desbloquear
+                            {tr('Desbloquear', 'Unblock')}
                           </button>
                         </div>
                       ))
@@ -2900,14 +3172,16 @@ function FriendsView({
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 px-5 backdrop-blur-sm">
             <div className="w-full max-w-[320px] rounded-[26px] border border-[color:var(--app-border)] bg-[linear-gradient(180deg,var(--app-surface)_0%,var(--app-surface-2)_100%)] p-5 shadow-[0_28px_70px_rgba(0,0,0,0.4)]">
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-amber-300">
-                Bloquear usuario
+                {tr('Bloquear usuario', 'Block user')}
               </p>
               <h3 className="mt-3 text-xl font-semibold text-[var(--app-text)]">
-                ¿Bloquear a {pendingBlockTarget.username}?
+                {tr(`¿Bloquear a ${pendingBlockTarget.username}?`, `Block ${pendingBlockTarget.username}?`)}
               </h3>
               <p className="mt-3 text-sm leading-6 text-[var(--app-muted)]">
-                Se eliminará de tus amigos y no podrá enviarte solicitudes, mensajes ni invitaciones hasta que lo
-                desbloquees.
+                {tr(
+                  'Se eliminará de tus amigos y no podrá enviarte solicitudes, mensajes ni invitaciones hasta que lo desbloquees.',
+                  'They will be removed from your friends and will not be able to send you requests, messages, or invites until unblocked.'
+                )}
               </p>
 
               <div className="mt-5 flex gap-3">
@@ -2919,14 +3193,14 @@ function FriendsView({
                   }}
                   className="flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-4 py-3 text-sm font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)]"
                 >
-                  Cancelar
+                  {tr('Cancelar', 'Cancel')}
                 </button>
                 <button
                   type="button"
                   onClick={() => void confirmBlockUser()}
                   className="flex-1 rounded-2xl border border-amber-300/25 bg-amber-400/15 px-4 py-3 text-sm font-semibold text-amber-100 transition-all hover:brightness-110"
                 >
-                  Bloquear
+                  {tr('Bloquear', 'Block')}
                 </button>
               </div>
             </div>
@@ -2937,13 +3211,16 @@ function FriendsView({
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 px-5 backdrop-blur-sm">
             <div className="w-full max-w-[320px] rounded-[26px] border border-[color:var(--app-border)] bg-[linear-gradient(180deg,var(--app-surface)_0%,var(--app-surface-2)_100%)] p-5 shadow-[0_28px_70px_rgba(0,0,0,0.4)]">
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--app-subtle)]">
-                Eliminar amigo
+                {tr('Eliminar amigo', 'Remove friend')}
               </p>
               <h3 className="mt-3 text-xl font-semibold text-[var(--app-text)]">
-                ¿Quitar a {pendingFriendRemoval}?
+                {tr(`¿Quitar a ${pendingFriendRemoval}?`, `Remove ${pendingFriendRemoval}?`)}
               </h3>
               <p className="mt-3 text-sm leading-6 text-[var(--app-muted)]">
-                Se eliminará de ambos lados y también se limpiarán las solicitudes pendientes entre ustedes.
+                {tr(
+                  'Se eliminará de ambos lados y también se limpiarán las solicitudes pendientes entre ustedes.',
+                  'They will be removed from both sides and any pending requests between you will be cleared.'
+                )}
               </p>
 
               <div className="mt-5 flex gap-3">
@@ -2955,14 +3232,14 @@ function FriendsView({
                   }}
                   className="flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-4 py-3 text-sm font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)]"
                 >
-                  Cancelar
+                  {tr('Cancelar', 'Cancel')}
                 </button>
                 <button
                   type="button"
                   onClick={() => void confirmRemoveFriend()}
                   className="flex-1 rounded-2xl border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm font-semibold text-red-100 transition-all hover:brightness-110"
                 >
-                  Eliminar
+                  {tr('Eliminar', 'Remove')}
                 </button>
               </div>
             </div>

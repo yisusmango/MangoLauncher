@@ -509,6 +509,7 @@ interface AppSettings {
   onboardingCompleted?: boolean
   customAccentColor?: string | null
   closeToTray?: boolean
+  language?: 'es' | 'en'
   windowWidth?: number
   windowHeight?: number
 }
@@ -824,6 +825,7 @@ const defaultSettings: AppSettings = {
   onboardingCompleted: false,
   customAccentColor: null,
   closeToTray: false,
+  language: 'es',
   windowWidth: 900,  // Ancho por defecto
   windowHeight: 670  // Alto por defecto
 }
@@ -1678,14 +1680,16 @@ function triggerLaunchFromTray(instancePayload: MinecraftInstance): void {
 async function rebuildTrayMenu(): Promise<void> {
   if (!appTray || appTray.isDestroyed()) return
   try {
-    const [instances, rawServers] = await Promise.all([
+    const [instances, rawServers, settings] = await Promise.all([
       getInstancesFromFile().catch(() => [] as MinecraftInstance[]),
       fs
         .readFile(path.join(app.getPath('userData'), 'favorite-servers.json'), 'utf-8')
         .then((raw) => JSON.parse(raw) as Array<{ id: string; name: string; address: string; preferredInstanceId?: string }>)
-        .catch(() => [])
+        .catch(() => []),
+      getSettings().catch(() => defaultSettings)
     ])
 
+    const isEn = settings.language === 'en'
     const sortedInstances = [...instances]
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
       .slice(0, 6)
@@ -1698,7 +1702,7 @@ async function rebuildTrayMenu(): Promise<void> {
         enabled: false
       },
       {
-        label: 'Abrir Mango Launcher',
+        label: isEn ? 'Open Mango Launcher' : 'Abrir Mango Launcher',
         click: () => showAndFocusMainWindow()
       },
       { type: 'separator' }
@@ -1706,19 +1710,19 @@ async function rebuildTrayMenu(): Promise<void> {
 
     if (sortedInstances.length > 0) {
       template.push({
-        label: 'Lanzar Instancia',
+        label: isEn ? 'Launch Instance' : 'Lanzar Instancia',
         submenu: sortedInstances.map((inst) => ({
           label: `${inst.pinned ? '★ ' : ''}${inst.name} (${inst.version} · ${inst.loader || 'Vanilla'})`,
           click: () => triggerLaunchFromTray(inst)
         }))
       })
     } else {
-      template.push({ label: 'Sin instancias instaladas', enabled: false })
+      template.push({ label: isEn ? 'No instances installed' : 'Sin instancias instaladas', enabled: false })
     }
 
     if (favoriteServers.length > 0 && sortedInstances.length > 0) {
       template.push({
-        label: 'Servidores Quick Join',
+        label: isEn ? 'Quick Join Servers' : 'Servidores Quick Join',
         submenu: favoriteServers.map((srv) => ({
           label: `${srv.name} (${srv.address})`,
           click: () => {
@@ -1735,7 +1739,7 @@ async function rebuildTrayMenu(): Promise<void> {
     template.push(
       { type: 'separator' },
       {
-        label: 'Salir de Mango Launcher',
+        label: isEn ? 'Quit Mango Launcher' : 'Salir de Mango Launcher',
         click: () => {
           isQuittingApp = true
           app.quit()
@@ -2755,6 +2759,7 @@ app.whenReady().then(() => {
     cachedShareServerAddress = merged.shareServerAddress !== false
     cachedCloseToTray = merged.closeToTray === true
     const result = await saveSettings(merged)
+    void rebuildTrayMenu()
     if (activeSocialGameSessions.size > 0) {
       emitLatestSocialGameActivity(event.sender)
     }

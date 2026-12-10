@@ -17,6 +17,7 @@ import {
   Check,
   BarChart3
 } from 'lucide-react'
+import { useI18n } from '../../i18n'
 
 interface SidebarItem {
   id: string
@@ -57,16 +58,6 @@ interface MinecraftInstance {
   playtime: number
 }
 
-const sidebarItems: SidebarItem[] = [
-  { id: 'instances', label: 'Instancias', icon: LayoutGrid, tooltip: 'Tus instancias de Minecraft' },
-  { id: 'servers', label: 'Servidores', icon: Globe, tooltip: 'Servidores favoritos (Quick Join)' },
-  { id: 'skins', label: 'Skins 3D', icon: Shirt, tooltip: 'Gestor de Skins 3D y Capas' },
-  { id: 'gallery', label: 'Galería', icon: ImageIcon, tooltip: 'Capturas de pantalla' },
-  { id: 'stats', label: 'Estadísticas', icon: BarChart3, tooltip: 'Tiempo jugado, racha y ranking' },
-  { id: 'friends', label: 'Amigos', icon: Users, tooltip: 'Mango Social y Parties' },
-  { id: 'settings', label: 'Ajustes', icon: Settings, tooltip: 'Configuración del launcher' }
-]
-
 function formatPlaytimeMini(totalSeconds: number): string {
   if (!totalSeconds || totalSeconds === 0) return '0m'
   const hours = Math.floor(totalSeconds / 3600)
@@ -76,8 +67,8 @@ function formatPlaytimeMini(totalSeconds: number): string {
   return `${minutes}m`
 }
 
-function formatPlaytimeDetailed(totalSeconds: number): string {
-  if (!totalSeconds || totalSeconds === 0) return '0 minutos'
+function formatPlaytimeDetailed(totalSeconds: number, isEn: boolean): string {
+  if (!totalSeconds || totalSeconds === 0) return isEn ? '0 minutes' : '0 minutos'
   const days = Math.floor(totalSeconds / 86400)
   const hours = Math.floor((totalSeconds % 86400) / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)
@@ -97,6 +88,16 @@ function Sidebar({
   isFriendsOpen,
   socialBadgeCount = 0
 }: SidebarProps): React.JSX.Element {
+  const { tr, isEn } = useI18n()
+  const sidebarItems: SidebarItem[] = [
+    { id: 'instances', label: tr('Instancias', 'Instances'), icon: LayoutGrid, tooltip: tr('Tus instancias de Minecraft', 'Your Minecraft instances') },
+    { id: 'servers', label: tr('Servidores', 'Servers'), icon: Globe, tooltip: tr('Servidores favoritos (Quick Join)', 'Favorite servers (Quick Join)') },
+    { id: 'skins', label: tr('Skins 3D', '3D Skins'), icon: Shirt, tooltip: tr('Gestor de Skins 3D y Capas', '3D Skins & Capes Manager') },
+    { id: 'gallery', label: tr('Galería', 'Gallery'), icon: ImageIcon, tooltip: tr('Capturas de pantalla', 'Screenshots') },
+    { id: 'stats', label: tr('Estadísticas', 'Stats'), icon: BarChart3, tooltip: tr('Tiempo jugado, racha y ranking', 'Playtime, streak & ranking') },
+    { id: 'friends', label: tr('Amigos', 'Friends'), icon: Users, tooltip: tr('Mango Social y Parties', 'Mango Social & Parties') },
+    { id: 'settings', label: tr('Ajustes', 'Settings'), icon: Settings, tooltip: tr('Configuración del launcher', 'Launcher settings') }
+  ]
   const [authData, setAuthData] = useState<AuthData>({ selectedId: null, accounts: [] })
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
@@ -207,14 +208,14 @@ function Sidebar({
       >
         <span>🥭</span>
         <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-text)] opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
-          Notas de Versión
+          {tr('Notas de Versión', 'Release Notes')}
         </span>
       </button>
 
       <div className="mb-3 h-px w-8 bg-[var(--app-border-soft)]" />
 
       {/* Navegacion principal */}
-      <nav className="flex flex-col items-center gap-1.5" aria-label="Navegación principal">
+      <nav className="flex flex-col items-center gap-1.5" aria-label={tr('Navegación principal', 'Main navigation')}>
         {sidebarItems.map((item) => {
           const Icon = item.icon
           const isActive = item.id === 'friends' ? isFriendsOpen : activeView === item.id
@@ -261,7 +262,7 @@ function Sidebar({
       >
         <Terminal className="h-[18px] w-[18px]" />
         <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-text)] opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
-          Consola de Minecraft
+          {tr('Consola de Minecraft', 'Minecraft Console')}
         </span>
       </button>
 
@@ -273,10 +274,10 @@ function Sidebar({
         </span>
         <span className="pointer-events-none absolute left-full z-50 ml-3 flex flex-col gap-0.5 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition-opacity group-hover:opacity-100">
           <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--app-accent)]">
-            Tiempo total jugado
+            {tr('Tiempo total jugado', 'Total playtime')}
           </span>
           <span className="text-xs font-semibold text-[var(--app-text)]">
-            {formatPlaytimeDetailed(totalPlaytime)}
+            {formatPlaytimeDetailed(totalPlaytime, isEn)}
           </span>
         </span>
       </div>
@@ -305,11 +306,11 @@ function Sidebar({
           <Lock className="h-[18px] w-[18px]" />
         )}
         <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-text)] opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
-          {activeAccount ? activeAccount.username : 'Iniciar sesión'}
+          {activeAccount ? activeAccount.username : tr('Iniciar sesión', 'Sign in')}
         </span>
       </button>
 
-      {/* Modal de Cuentas 100% temático (renderizado en portal sobre todo el viewport) */}
+      {/* Modal de Cuentas 100% temático */}
       {isModalOpen &&
         createPortal(
           <div
@@ -325,9 +326,11 @@ function Sidebar({
                   <div className="mb-4 flex items-center justify-between">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--app-subtle)]">
-                        Perfiles
+                        {tr('Perfiles', 'Profiles')}
                       </p>
-                      <h3 className="mt-0.5 text-lg font-bold text-[var(--app-text)]">Tus Cuentas</h3>
+                      <h3 className="mt-0.5 text-lg font-bold text-[var(--app-text)]">
+                        {tr('Tus Cuentas', 'Your Accounts')}
+                      </h3>
                     </div>
                     <button
                       type="button"
@@ -369,7 +372,7 @@ function Sidebar({
                           <div className="flex shrink-0 items-center gap-1.5">
                             {isSelected ? (
                               <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--app-accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-accent-contrast)]">
-                                <Check className="h-3 w-3" /> Activa
+                                <Check className="h-3 w-3" /> {tr('Activa', 'Active')}
                               </span>
                             ) : (
                               <button
@@ -377,14 +380,14 @@ function Sidebar({
                                 onClick={() => void handleSwitchAccount(acc.uuid)}
                                 className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 py-1 text-xs font-medium text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
                               >
-                                Usar
+                                {tr('Usar', 'Use')}
                               </button>
                             )}
                             <button
                               type="button"
                               onClick={() => void handleRemoveAccount(acc.uuid)}
                               className="rounded-lg border border-red-400/20 bg-red-500/10 p-1.5 text-red-300 transition-colors hover:bg-red-500/20"
-                              title="Eliminar cuenta"
+                              title={tr('Eliminar cuenta', 'Remove account')}
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -400,7 +403,7 @@ function Sidebar({
                     className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] py-2.5 text-xs font-semibold text-[var(--app-muted)] transition-all hover:border-[var(--app-accent)] hover:text-[var(--app-accent)]"
                   >
                     <Plus className="h-4 w-4" />
-                    Añadir otra cuenta
+                    {tr('Añadir otra cuenta', 'Add another account')}
                   </button>
                 </div>
               ) : (
@@ -416,7 +419,9 @@ function Sidebar({
                           <ArrowLeft className="h-4 w-4" />
                         </button>
                       )}
-                      <h3 className="text-lg font-bold text-[var(--app-text)]">Añadir Cuenta</h3>
+                      <h3 className="text-lg font-bold text-[var(--app-text)]">
+                        {tr('Añadir Cuenta', 'Add Account')}
+                      </h3>
                     </div>
                     <button
                       type="button"
@@ -434,13 +439,15 @@ function Sidebar({
                     className="mb-5 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#00a4ef] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:brightness-110 disabled:opacity-50"
                   >
                     <Gamepad2 className="h-4 w-4" />
-                    {isLoggingIn ? 'Abriendo Xbox Live...' : 'Iniciar sesión con Microsoft'}
+                    {isLoggingIn
+                      ? tr('Abriendo Xbox Live...', 'Opening Xbox Live...')
+                      : tr('Iniciar sesión con Microsoft', 'Sign in with Microsoft')}
                   </button>
 
                   <div className="relative mb-5 flex items-center">
                     <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
                     <span className="mx-3 shrink-0 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--app-subtle)]">
-                      O juega offline
+                      {tr('O juega offline', 'Or play offline')}
                     </span>
                     <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
                   </div>
@@ -450,7 +457,7 @@ function Sidebar({
                       type="text"
                       value={offlineName}
                       onChange={(e) => setOfflineName(e.target.value)}
-                      placeholder="Nombre de usuario (Offline)"
+                      placeholder={tr('Nombre de usuario (Offline)', 'Username (Offline)')}
                       disabled={isLoggingIn}
                       className="mango-input w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[var(--app-subtle)]"
                     />
@@ -459,7 +466,7 @@ function Sidebar({
                       disabled={isLoggingIn || !offlineName.trim()}
                       className="w-full rounded-xl bg-[var(--app-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--app-accent-contrast)] shadow-[0_10px_24px_var(--app-glow)] transition-all hover:brightness-105 disabled:opacity-50"
                     >
-                      Entrar Offline
+                      {tr('Entrar Offline', 'Play Offline')}
                     </button>
                   </form>
                 </div>

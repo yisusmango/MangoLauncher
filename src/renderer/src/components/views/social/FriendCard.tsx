@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FriendItem, LauncherInstanceSummary } from '../../../social/types'
 import { describePresence, getStatusStyles } from '../../../social/utils'
 import { MinecraftHeadAvatar } from './MinecraftHeadAvatar'
+import { useI18n } from '../../../i18n'
 
 interface FriendCardProps {
   friend: FriendItem
@@ -22,7 +23,7 @@ export function FriendCard({
   friend,
   unreadCount,
   canInvite,
-  inviteLabel = 'Invitar a servidor',
+  inviteLabel,
   isInviting,
   compatibleInstance,
   onOpenProfile,
@@ -32,9 +33,11 @@ export function FriendCard({
   onInviteFriend,
   onRequestRemove
 }: FriendCardProps): React.JSX.Element {
+  const { tr } = useI18n()
   const [justCopied, setJustCopied] = useState(false)
   const summary = describePresence(friend.presence)
   const serverAddress = friend.presence.status === 'in_game' ? friend.presence.server_address : null
+  const resolvedInviteLabel = inviteLabel ?? tr('Invitar a servidor', 'Invite to server')
 
   const handleCopy = () => {
     if (!serverAddress) return
@@ -50,7 +53,7 @@ export function FriendCard({
           type="button"
           onClick={() => onOpenProfile(friend)}
           className="shrink-0 rounded-2xl transition-transform hover:scale-[1.03]"
-          title={`Ver perfil de ${friend.username}`}
+          title={tr(`Ver perfil de ${friend.username}`, `View ${friend.username}'s profile`)}
         >
           <MinecraftHeadAvatar username={friend.username} />
         </button>
@@ -62,7 +65,7 @@ export function FriendCard({
                 type="button"
                 onClick={() => onOpenProfile(friend)}
                 className="truncate text-left text-sm font-semibold text-[var(--app-text)] transition-colors hover:text-[var(--app-accent)]"
-                title={`Ver perfil de ${friend.username}`}
+                title={tr(`Ver perfil de ${friend.username}`, `View ${friend.username}'s profile`)}
               >
                 {friend.username}
               </button>
@@ -76,8 +79,8 @@ export function FriendCard({
               type="button"
               onClick={() => onRequestRemove(friend.username)}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-red-300/20 bg-red-400/10 text-xs font-semibold text-red-200 transition-all hover:brightness-110"
-              aria-label={`Eliminar a ${friend.username}`}
-              title={`Eliminar a ${friend.username}`}
+              aria-label={tr(`Eliminar a ${friend.username}`, `Remove ${friend.username}`)}
+              title={tr(`Eliminar a ${friend.username}`, `Remove ${friend.username}`)}
             >
               ×
             </button>
@@ -94,7 +97,7 @@ export function FriendCard({
                   onClick={handleCopy}
                   className="shrink-0 rounded-lg border border-emerald-200/30 bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition-all hover:brightness-110"
                 >
-                  {justCopied ? 'Copiada' : 'Copiar IP'}
+                  {justCopied ? tr('Copiada', 'Copied') : tr('Copiar IP', 'Copy IP')}
                 </button>
               </div>
               {compatibleInstance && (
@@ -103,7 +106,10 @@ export function FriendCard({
                   onClick={() => onLaunchCompatibleInstance(compatibleInstance, serverAddress)}
                   className="w-full rounded-lg border border-emerald-200/30 bg-emerald-500/25 px-2.5 py-1 text-[10px] font-semibold text-emerald-50 transition-all hover:brightness-110"
                 >
-                  Lanzar {compatibleInstance.name} y copiar IP
+                  {tr(
+                    `Lanzar ${compatibleInstance.name} y copiar IP`,
+                    `Launch ${compatibleInstance.name} & copy IP`
+                  )}
                 </button>
               )}
             </div>
@@ -130,7 +136,7 @@ export function FriendCard({
                 onClick={() => onInviteFriend(friend)}
                 className="rounded-xl border border-sky-300/25 bg-sky-400/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isInviting ? 'Enviando...' : inviteLabel}
+                {isInviting ? tr('Enviando...', 'Sending...') : resolvedInviteLabel}
               </button>
             )}
           </div>

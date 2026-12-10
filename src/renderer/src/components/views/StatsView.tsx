@@ -11,6 +11,7 @@ import {
   Trophy
 } from 'lucide-react'
 import { getInstanceIconText, resolveInstanceIconSource } from '../../utils/instanceIcons'
+import { useI18n } from '../../i18n'
 
 interface PlaytimeStatsData {
   totalSeconds: number
@@ -58,6 +59,7 @@ function formatHoursShort(totalSeconds: number): string {
 }
 
 export default function StatsView(): React.JSX.Element {
+  const { tr } = useI18n()
   const [stats, setStats] = useState<PlaytimeStatsData | null>(null)
   const [account, setAccount] = useState<ActiveAccountSummary | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -103,12 +105,12 @@ export default function StatsView(): React.JSX.Element {
   const handleCopySummary = async () => {
     if (!stats) return
     const lines = [
-      `🥭 Perfil Mango Launcher — ${account?.username || 'Jugador'}`,
-      `⏱️ Tiempo total: ${formatDuration(stats.totalSeconds)}`,
-      `🔥 Racha actual: ${stats.currentStreakDays} día(s) (récord: ${stats.longestStreakDays})`,
-      `🎮 Sesiones registradas: ${stats.sessionsCount}`,
+      `🥭 ${tr('Perfil Mango Launcher', 'Mango Launcher Profile')} — ${account?.username || tr('Jugador', 'Player')}`,
+      `⏱️ ${tr('Tiempo total', 'Total playtime')}: ${formatDuration(stats.totalSeconds)}`,
+      `🔥 ${tr('Racha actual', 'Current streak')}: ${stats.currentStreakDays}d (${tr('récord', 'best')}: ${stats.longestStreakDays}d)`,
+      `🎮 ${tr('Sesiones registradas', 'Sessions played')}: ${stats.sessionsCount}`,
       stats.favoriteInstance
-        ? `⭐ Instancia favorita: ${stats.favoriteInstance.name} (${formatDuration(stats.favoriteInstance.playtime)})`
+        ? `⭐ ${tr('Instancia favorita', 'Favorite instance')}: ${stats.favoriteInstance.name} (${formatDuration(stats.favoriteInstance.playtime)})`
         : null
     ].filter(Boolean)
 
@@ -125,8 +127,12 @@ export default function StatsView(): React.JSX.Element {
     return (
       <div className="flex flex-col gap-5 pb-8">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Estadísticas</h2>
-          <p className="mt-0.5 text-xs text-[var(--app-muted)]">Cargando tu historial de juego...</p>
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+            {tr('Estadísticas', 'Stats')}
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--app-muted)]">
+            {tr('Cargando tu historial de juego...', 'Loading your play history...')}
+          </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
@@ -142,12 +148,13 @@ export default function StatsView(): React.JSX.Element {
 
   return (
     <div className="flex w-full flex-col gap-5 pb-8">
-      {/* Unified Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Estadísticas</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+            {tr('Estadísticas', 'Stats')}
+          </h2>
           <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-            Tu historial de juego, racha diaria y ranking de instancias
+            {tr('Tu historial de juego, racha diaria y ranking de instancias', 'Your playtime history, daily streak, and instance ranking')}
           </p>
         </div>
 
@@ -162,21 +169,20 @@ export default function StatsView(): React.JSX.Element {
             }`}
           >
             {copiedCard ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5 text-[var(--app-accent)]" />}
-            {copiedCard ? 'Resumen copiado' : 'Copiar tarjeta'}
+            {copiedCard ? tr('Resumen copiado', 'Summary copied') : tr('Copiar tarjeta', 'Copy card')}
           </button>
 
           <button
             type="button"
             onClick={() => void loadStats()}
             className="flex h-8 w-8 items-center justify-center rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]"
-            title="Actualizar estadísticas"
+            title={tr('Actualizar estadísticas', 'Refresh stats')}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
 
-      {/* Gamer Profile Card */}
       <section className="relative overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-5">
         <div
           className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full opacity-35 blur-3xl"
@@ -187,7 +193,7 @@ export default function StatsView(): React.JSX.Element {
             {avatarUrl ? (
               <img
                 src={avatarUrl}
-                alt={account?.username || 'Jugador'}
+                alt={account?.username || tr('Jugador', 'Player')}
                 className="h-14 w-14 rounded-2xl border border-[color:var(--app-accent)]/40 bg-[var(--app-surface-3)] shadow-md [image-rendering:pixelated]"
               />
             ) : (
@@ -198,7 +204,7 @@ export default function StatsView(): React.JSX.Element {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-bold text-[var(--app-text)]">
-                  {account?.username || 'Jugador de Mango'}
+                  {account?.username || tr('Jugador de Mango', 'Mango Player')}
                 </h3>
                 {account && (
                   <span className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--app-muted)]">
@@ -208,8 +214,8 @@ export default function StatsView(): React.JSX.Element {
               </div>
               <p className="mt-0.5 text-xs text-[var(--app-muted)]">
                 {stats?.favoriteInstance
-                  ? `Instancia favorita: ${stats.favoriteInstance.name} (${stats.favoriteInstance.version} · ${stats.favoriteInstance.loader})`
-                  : 'Abre una instancia para empezar a registrar tus estadísticas'}
+                  ? `${tr('Instancia favorita:', 'Favorite instance:')} ${stats.favoriteInstance.name} (${stats.favoriteInstance.version} · ${stats.favoriteInstance.loader})`
+                  : tr('Abre una instancia para empezar a registrar tus estadísticas', 'Launch an instance to start tracking your stats')}
               </p>
             </div>
           </div>
@@ -221,7 +227,7 @@ export default function StatsView(): React.JSX.Element {
                 <span className="text-base font-bold tabular-nums">{stats?.currentStreakDays ?? 0}</span>
               </div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/80">
-                Racha (días)
+                {tr('Racha (días)', 'Streak (days)')}
               </p>
             </div>
 
@@ -230,19 +236,20 @@ export default function StatsView(): React.JSX.Element {
                 {formatDuration(stats?.totalSeconds ?? 0)}
               </div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                Total jugado
+                {tr('Total jugado', 'Total played')}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4">
           <div className="flex items-center gap-2 text-[var(--app-muted)]">
             <Clock className="h-4 w-4 text-[var(--app-accent)]" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Tiempo total</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">
+              {tr('Tiempo total', 'Total time')}
+            </span>
           </div>
           <p className="mt-2 text-xl font-bold tabular-nums text-[var(--app-text)]">
             {formatDuration(stats?.totalSeconds ?? 0)}
@@ -252,18 +259,22 @@ export default function StatsView(): React.JSX.Element {
         <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4">
           <div className="flex items-center gap-2 text-[var(--app-muted)]">
             <Flame className="h-4 w-4 text-amber-400" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Mejor racha</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">
+              {tr('Mejor racha', 'Best streak')}
+            </span>
           </div>
           <p className="mt-2 text-xl font-bold tabular-nums text-[var(--app-text)]">
             {stats?.longestStreakDays ?? 0}{' '}
-            <span className="text-xs font-medium text-[var(--app-muted)]">días</span>
+            <span className="text-xs font-medium text-[var(--app-muted)]">{tr('días', 'days')}</span>
           </p>
         </div>
 
         <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4">
           <div className="flex items-center gap-2 text-[var(--app-muted)]">
             <Gamepad2 className="h-4 w-4 text-sky-400" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Sesiones</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">
+              {tr('Sesiones', 'Sessions')}
+            </span>
           </div>
           <p className="mt-2 text-xl font-bold tabular-nums text-[var(--app-text)]">
             {stats?.sessionsCount ?? 0}
@@ -273,7 +284,9 @@ export default function StatsView(): React.JSX.Element {
         <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4">
           <div className="flex items-center gap-2 text-[var(--app-muted)]">
             <Trophy className="h-4 w-4 text-emerald-400" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Favorita</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">
+              {tr('Favorita', 'Favorite')}
+            </span>
           </div>
           <p className="mt-2 truncate text-base font-bold text-[var(--app-text)]">
             {stats?.favoriteInstance?.name || '—'}
@@ -281,21 +294,19 @@ export default function StatsView(): React.JSX.Element {
         </div>
       </div>
 
-      {/* Bottom 2-column: 7-Day Activity Chart + Top Instances */}
       <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-        {/* Last 7 Days Bar Chart */}
         <section className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-5">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-[var(--app-accent)]" />
-              <h3 className="text-sm font-bold text-[var(--app-text)]">Últimos 7 días</h3>
+              <h3 className="text-sm font-bold text-[var(--app-text)]">
+                {tr('Últimos 7 días', 'Last 7 days')}
+              </h3>
             </div>
             <span className="text-[11px] text-[var(--app-subtle)]">
-              Semana:{' '}
+              {tr('Semana:', 'Week:')}{' '}
               <strong className="tabular-nums text-[var(--app-text)]">
-                {formatDuration(
-                  (stats?.last7Days ?? []).reduce((sum, d) => sum + d.seconds, 0)
-                )}
+                {formatDuration((stats?.last7Days ?? []).reduce((sum, d) => sum + d.seconds, 0))}
               </strong>
             </span>
           </div>
@@ -327,7 +338,7 @@ export default function StatsView(): React.JSX.Element {
                       isToday ? 'text-[var(--app-accent)]' : 'text-[var(--app-muted)]'
                     }`}
                   >
-                    {day.label}
+                    {isToday ? tr('Hoy', 'Today') : day.label}
                   </span>
                 </div>
               )
@@ -335,18 +346,21 @@ export default function StatsView(): React.JSX.Element {
           </div>
         </section>
 
-        {/* Top Instances Ranking */}
         <section className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[var(--app-text)]">Ranking de Instancias</h3>
+            <h3 className="text-sm font-bold text-[var(--app-text)]">
+              {tr('Ranking de Instancias', 'Instance Ranking')}
+            </h3>
             <span className="text-[11px] text-[var(--app-subtle)]">
-              {stats?.topInstances.length ?? 0} perfiles
+              {stats?.topInstances.length ?? 0} {tr('perfiles', 'profiles')}
             </span>
           </div>
 
           {!stats?.topInstances.length ? (
             <div className="flex h-40 flex-col items-center justify-center rounded-xl border border-dashed border-[color:var(--app-border-soft)] text-center">
-              <p className="text-xs text-[var(--app-muted)]">Aún no tienes instancias creadas.</p>
+              <p className="text-xs text-[var(--app-muted)]">
+                {tr('Aún no tienes instancias creadas.', 'No instances created yet.')}
+              </p>
             </div>
           ) : (
             <div className="custom-scrollbar max-h-52 space-y-3 overflow-y-auto pr-1">
@@ -387,7 +401,7 @@ export default function StatsView(): React.JSX.Element {
                           type="button"
                           onClick={() => window.api.launchInstance(inst)}
                           className="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--app-accent-soft)] text-[var(--app-accent)] transition-colors hover:bg-[var(--app-accent)] hover:text-[var(--app-accent-contrast)]"
-                          title={`Jugar ${inst.name}`}
+                          title={`${tr('Jugar', 'Play')} ${inst.name}`}
                         >
                           <Play className="h-3 w-3 fill-current" />
                         </button>

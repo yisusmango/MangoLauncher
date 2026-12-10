@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FriendItem } from '../../../social/types'
 import { describePresence, formatShortDate, getMinecraftBodyUrl, getStatusStyles } from '../../../social/utils'
+import { useI18n } from '../../../i18n'
 
 interface FriendProfileModalProps {
   friend: FriendItem
@@ -21,6 +22,7 @@ export function FriendProfileModal({
   onBlock,
   onRemove
 }: FriendProfileModalProps): React.JSX.Element {
+  const { tr } = useI18n()
   const [hasBodyError, setHasBodyError] = useState(false)
   const summary = describePresence(friend.presence)
   const isPremium = friend.account_type !== 'offline'
@@ -31,7 +33,7 @@ export function FriendProfileModal({
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[var(--app-subtle)]">
-              Perfil social
+              {tr('Perfil social', 'Social profile')}
             </p>
             <h3 className="mt-1 text-xl font-semibold text-[var(--app-text)]">{friend.username}</h3>
           </div>
@@ -49,7 +51,7 @@ export function FriendProfileModal({
             {!hasBodyError ? (
               <img
                 src={getMinecraftBodyUrl(friend.username, 96)}
-                alt={`Skin de ${friend.username}`}
+                alt={tr(`Skin de ${friend.username}`, `${friend.username}'s skin`)}
                 className="h-full w-auto object-contain py-1"
                 onError={() => setHasBodyError(true)}
               />
@@ -82,7 +84,7 @@ export function FriendProfileModal({
             <p className="line-clamp-2 text-[11px] leading-4 text-[var(--app-muted)]">{summary.detail}</p>
             {friend.friends_since && (
               <p className="text-[10px] text-[var(--app-subtle)]">
-                Amigos desde {formatShortDate(friend.friends_since)}
+                {tr('Amigos desde', 'Friends since')} {formatShortDate(friend.friends_since)}
               </p>
             )}
           </div>
@@ -98,7 +100,7 @@ export function FriendProfileModal({
               }}
               className="flex-1 rounded-2xl border border-[color:var(--app-accent)] bg-[var(--app-accent)] px-3 py-2.5 text-xs font-semibold text-[var(--app-accent-contrast)] transition-all hover:brightness-110"
             >
-              Abrir chat
+              {tr('Abrir chat', 'Open chat')}
             </button>
             {canInvite && friend.presence.status !== 'offline' && (
               <button
@@ -109,7 +111,7 @@ export function FriendProfileModal({
                 }}
                 className="flex-1 rounded-2xl border border-sky-300/25 bg-sky-400/15 px-3 py-2.5 text-xs font-semibold text-sky-100 transition-all hover:brightness-110"
               >
-                Invitar
+                {tr('Invitar', 'Invite')}
               </button>
             )}
           </div>
@@ -123,7 +125,7 @@ export function FriendProfileModal({
               }}
               className="flex-1 rounded-2xl border border-amber-300/25 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-200 transition-all hover:brightness-110"
             >
-              Bloquear
+              {tr('Bloquear', 'Block')}
             </button>
             <button
               type="button"
@@ -133,7 +135,7 @@ export function FriendProfileModal({
               }}
               className="flex-1 rounded-2xl border border-red-300/25 bg-red-400/10 px-3 py-2 text-xs font-semibold text-red-200 transition-all hover:brightness-110"
             >
-              Eliminar amigo
+              {tr('Eliminar amigo', 'Remove friend')}
             </button>
           </div>
         </div>

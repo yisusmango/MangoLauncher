@@ -13,6 +13,7 @@ import {
   Upload,
   X
 } from 'lucide-react'
+import { useI18n } from '../../i18n'
 
 interface SavedSkin {
   id: string
@@ -71,6 +72,7 @@ function CapeThumbnail({ src }: { src: string | null }): React.JSX.Element {
 }
 
 export default function SkinsView(): React.JSX.Element {
+  const { tr } = useI18n()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const viewerRef = useRef<SkinViewer | null>(null)
 
@@ -297,17 +299,21 @@ export default function SkinsView(): React.JSX.Element {
 
   return (
     <div className="flex h-full w-full flex-col pb-8">
-      {/* Unified Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Skins 3D</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+              {tr('Skins 3D', '3D Skins')}
+            </h2>
             <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-muted)]">
               {savedSkins.length}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-            Estudio 3D, biblioteca local y capas oficiales con vista previa de Elytra
+            {tr(
+              'Estudio 3D, biblioteca local y capas oficiales con vista previa de Elytra',
+              '3D studio, local library, and official capes with Elytra preview'
+            )}
           </p>
         </div>
 
@@ -318,7 +324,7 @@ export default function SkinsView(): React.JSX.Element {
           className="inline-flex items-center gap-2 rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:opacity-60"
         >
           <Upload className="h-3.5 w-3.5" />
-          Importar PNG
+          {tr('Importar PNG', 'Import PNG')}
         </button>
       </div>
 
@@ -340,15 +346,14 @@ export default function SkinsView(): React.JSX.Element {
       )}
 
       <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
-        {/* Left: 3D Studio Stage */}
         <section className="flex flex-col rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                {selectedSkin ? 'Vista previa' : 'Skin activa'}
+                {selectedSkin ? tr('Vista previa', 'Preview') : tr('Skin activa', 'Active skin')}
               </p>
               <p className="truncate text-sm font-bold text-[var(--app-text)]">
-                {selectedSkin ? selectedSkin.name : activeSkin?.username || 'Sin cuenta'}
+                {selectedSkin ? selectedSkin.name : activeSkin?.username || tr('Sin cuenta', 'No account')}
               </p>
             </div>
             {selectedSkin && (
@@ -357,12 +362,11 @@ export default function SkinsView(): React.JSX.Element {
                 onClick={() => setSelectedSkinId(null)}
                 className="rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--app-muted)] transition-colors hover:text-[var(--app-text)]"
               >
-                Ver activa
+                {tr('Ver activa', 'View active')}
               </button>
             )}
           </div>
 
-          {/* 3D Canvas Stage */}
           <div
             className="relative my-3 flex items-center justify-center overflow-hidden rounded-2xl border border-[color:var(--app-border-soft)]"
             style={{
@@ -372,11 +376,10 @@ export default function SkinsView(): React.JSX.Element {
           >
             <canvas ref={canvasRef} className="cursor-grab active:cursor-grabbing" />
             <div className="pointer-events-none absolute bottom-2.5 right-2.5 rounded-md bg-black/45 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur-sm">
-              Arrastra para rotar
+              {tr('Arrastra para rotar', 'Drag to rotate')}
             </div>
           </div>
 
-          {/* Segmented Pose & Toggle Controls */}
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <div className="flex items-center gap-0.5 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-1">
               {(['idle', 'walk', 'run', 'none'] as AnimationMode[]).map((mode) => (
@@ -390,7 +393,13 @@ export default function SkinsView(): React.JSX.Element {
                       : 'text-[var(--app-muted)] hover:text-[var(--app-text)]'
                   }`}
                 >
-                  {mode === 'idle' ? 'Quieto' : mode === 'walk' ? 'Caminar' : mode === 'run' ? 'Correr' : 'Pausa'}
+                  {mode === 'idle'
+                    ? tr('Quieto', 'Idle')
+                    : mode === 'walk'
+                      ? tr('Caminar', 'Walk')
+                      : mode === 'run'
+                        ? tr('Correr', 'Run')
+                        : tr('Pausa', 'Pause')}
                 </button>
               ))}
             </div>
@@ -403,10 +412,10 @@ export default function SkinsView(): React.JSX.Element {
                   ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
                   : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)]'
               }`}
-              title="Activar/desactivar rotación automática"
+              title={tr('Activar/desactivar rotación automática', 'Toggle auto-rotate')}
             >
               <RotateCw className="h-3 w-3" />
-              Rotar
+              {tr('Rotar', 'Rotate')}
             </button>
 
             <button
@@ -418,19 +427,18 @@ export default function SkinsView(): React.JSX.Element {
                   ? 'border-sky-400/50 bg-sky-500/15 text-sky-400'
                   : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] hover:text-[var(--app-text)]'
               }`}
-              title="Alternar vista previa entre Capa y Elytra"
+              title={tr('Alternar vista previa entre Capa y Elytra', 'Toggle preview between Cape and Elytra')}
             >
               <Feather className="h-3 w-3" />
-              {capeEquipment === 'elytra' ? 'Elytra' : 'Capa'}
+              {capeEquipment === 'elytra' ? 'Elytra' : tr('Capa', 'Cape')}
             </button>
           </div>
 
-          {/* Official Capes Selector */}
           <div className="mt-4 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
                 <Sparkles className="h-3 w-3 text-[var(--app-accent)]" />
-                Capas oficiales ({availableCapes.length})
+                {tr(`Capas oficiales (${availableCapes.length})`, `Official capes (${availableCapes.length})`)}
               </span>
               {selectedCape && (
                 <button
@@ -438,22 +446,33 @@ export default function SkinsView(): React.JSX.Element {
                   onClick={() => setCapeEquipment((prev) => (prev === 'cape' ? 'elytra' : 'cape'))}
                   className="text-[11px] font-semibold text-[var(--app-accent)] hover:underline"
                 >
-                  Ver como {capeEquipment === 'cape' ? 'Elytra' : 'Capa'}
+                  {capeEquipment === 'cape'
+                    ? tr('Ver como Elytra', 'View as Elytra')
+                    : tr('Ver como Capa', 'View as Cape')}
                 </button>
               )}
             </div>
 
             {!activeSkin?.isMicrosoft ? (
               <p className="mt-2 text-xs text-[var(--app-muted)]">
-                Inicia sesión con una cuenta Microsoft para ver y cambiar tus capas oficiales.
+                {tr(
+                  'Inicia sesión con una cuenta Microsoft para ver y cambiar tus capas oficiales.',
+                  'Sign in with a Microsoft account to view and switch your official capes.'
+                )}
               </p>
             ) : activeSkin.sessionExpired ? (
               <p className="mt-2 text-xs text-amber-400">
-                Tu sesión de Microsoft expiró. Vuelve a iniciar sesión en Cuentas (abajo a la izquierda) para cargar y cambiar tus capas oficiales.
+                {tr(
+                  'Tu sesión de Microsoft expiró. Vuelve a iniciar sesión en Cuentas (abajo a la izquierda) para cargar y cambiar tus capas oficiales.',
+                  'Your Microsoft session expired. Sign in again in Accounts (bottom-left) to load and equip your official capes.'
+                )}
               </p>
             ) : availableCapes.length === 0 ? (
               <p className="mt-2 text-xs text-[var(--app-muted)]">
-                Tu cuenta Microsoft aún no tiene capas desbloqueadas.
+                {tr(
+                  'Tu cuenta Microsoft aún no tiene capas desbloqueadas.',
+                  'Your Microsoft account does not have any unlocked capes yet.'
+                )}
               </p>
             ) : (
               <div className="mt-2.5 space-y-2">
@@ -467,8 +486,8 @@ export default function SkinsView(): React.JSX.Element {
                       <CapeThumbnail src={selectedCape?.dataUrl || selectedCape?.url || null} />
                       <span className="truncate">
                         {selectedCape
-                          ? `${selectedCape.alias}${selectedCape.state === 'ACTIVE' ? ' (Equipada)' : ''}`
-                          : 'Sin capa (Oculta)'}
+                          ? `${selectedCape.alias}${selectedCape.state === 'ACTIVE' ? tr(' (Equipada)', ' (Equipped)') : ''}`
+                          : tr('Sin capa (Oculta)', 'No cape (Hidden)')}
                       </span>
                     </span>
                     {isCapeMenuOpen ? (
@@ -493,7 +512,7 @@ export default function SkinsView(): React.JSX.Element {
                         }`}
                       >
                         <CapeThumbnail src={null} />
-                        <span className="truncate">Sin capa (Oculta)</span>
+                        <span className="truncate">{tr('Sin capa (Oculta)', 'No cape (Hidden)')}</span>
                       </button>
 
                       {availableCapes.map((cape) => {
@@ -518,7 +537,7 @@ export default function SkinsView(): React.JSX.Element {
                             </span>
                             {cape.state === 'ACTIVE' && (
                               <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400">
-                                Activa
+                                {tr('Activa', 'Active')}
                               </span>
                             )}
                           </button>
@@ -535,10 +554,10 @@ export default function SkinsView(): React.JSX.Element {
                   className="w-full rounded-xl border border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--app-accent)] transition-all hover:brightness-110 disabled:opacity-50"
                 >
                   {isApplyingCape
-                    ? 'Actualizando capa...'
+                    ? tr('Actualizando capa...', 'Updating cape...')
                     : selectedCapeId
-                      ? 'Equipar capa en Microsoft'
-                      : 'Quitar capa en Microsoft'}
+                      ? tr('Equipar capa en Microsoft', 'Equip cape on Microsoft')
+                      : tr('Quitar capa en Microsoft', 'Remove cape on Microsoft')}
                 </button>
               </div>
             )}
@@ -547,7 +566,7 @@ export default function SkinsView(): React.JSX.Element {
           {selectedSkin && (
             <div className="mt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2">
-                <span className="text-xs text-[var(--app-muted)]">Modelo de brazos</span>
+                <span className="text-xs text-[var(--app-muted)]">{tr('Modelo de brazos', 'Arm model')}</span>
                 <button
                   type="button"
                   onClick={() => void handleToggleVariant(selectedSkin)}
@@ -565,23 +584,25 @@ export default function SkinsView(): React.JSX.Element {
               >
                 <Check className="h-3.5 w-3.5" />
                 {isApplying
-                  ? 'Subiendo skin a Mojang...'
+                  ? tr('Subiendo skin a Mojang...', 'Uploading skin to Mojang...')
                   : activeSkin?.isMicrosoft
-                    ? `Aplicar a ${activeSkin.username}`
-                    : 'Inicia sesión con Microsoft para aplicar'}
+                    ? `${tr('Aplicar a', 'Apply to')} ${activeSkin.username}`
+                    : tr('Inicia sesión con Microsoft para aplicar', 'Sign in with Microsoft to apply')}
               </button>
             </div>
           )}
         </section>
 
-        {/* Right: Username Import + Library */}
         <section className="flex flex-col gap-4 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-5">
           <form onSubmit={(e) => void handleImportUsername(e)} className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               value={usernameImport}
               onChange={(e) => setUsernameImport(e.target.value)}
-              placeholder="Importar por username de Minecraft (ej. Notch, Dream)..."
+              placeholder={tr(
+                'Importar por username de Minecraft (ej. Notch, Dream)...',
+                'Import by Minecraft username (e.g. Notch, Dream)...'
+              )}
               className="min-w-[220px] flex-1 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none transition-colors focus:border-[var(--app-accent)]"
             />
             <button
@@ -590,14 +611,16 @@ export default function SkinsView(): React.JSX.Element {
               className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)] hover:text-[var(--app-accent)] disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
-              Descargar
+              {tr('Descargar', 'Download')}
             </button>
           </form>
 
           <div className="flex items-center justify-between border-b border-[color:var(--app-border-soft)] pb-3">
-            <h3 className="text-sm font-semibold text-[var(--app-text)]">Mi Biblioteca</h3>
+            <h3 className="text-sm font-semibold text-[var(--app-text)]">
+              {tr('Mi Biblioteca', 'My Library')}
+            </h3>
             <span className="text-[11px] text-[var(--app-subtle)]">
-              Haz clic en una skin para previsualizarla
+              {tr('Haz clic en una skin para previsualizarla', 'Click a skin to preview it')}
             </span>
           </div>
 
@@ -606,9 +629,14 @@ export default function SkinsView(): React.JSX.Element {
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
                 <Shirt className="h-6 w-6" />
               </div>
-              <p className="text-sm font-semibold text-[var(--app-text)]">Tu biblioteca está vacía</p>
+              <p className="text-sm font-semibold text-[var(--app-text)]">
+                {tr('Tu biblioteca está vacía', 'Your library is empty')}
+              </p>
               <p className="mt-1 max-w-sm text-xs text-[var(--app-muted)]">
-                Importa un archivo .png desde tu PC o escribe cualquier username de Minecraft arriba para guardarla aquí.
+                {tr(
+                  'Importa un archivo .png desde tu PC o escribe cualquier username de Minecraft arriba para guardarla aquí.',
+                  'Import a .png file from your PC or enter any Minecraft username above to save it here.'
+                )}
               </p>
             </div>
           ) : (
@@ -644,7 +672,7 @@ export default function SkinsView(): React.JSX.Element {
                         e.stopPropagation()
                         void handleDeleteSkin(skin)
                       }}
-                      title="Eliminar skin"
+                      title={tr('Eliminar skin', 'Delete skin')}
                       className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg text-[var(--app-muted)] opacity-0 transition-all hover:bg-red-500/20 hover:text-red-400 group-hover:opacity-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

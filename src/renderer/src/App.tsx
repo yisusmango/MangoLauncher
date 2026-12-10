@@ -19,6 +19,7 @@ import { AlertTriangle, Download, Package, Terminal, X } from 'lucide-react'
 import OnboardingModal from './components/onboarding/OnboardingModal'
 import StatsView from './components/views/StatsView'
 import { applyCustomAccentColor } from './utils/customAccent'
+import { useI18n } from './i18n'
 
 type ViewType = 'instances' | 'servers' | 'skins' | 'stats' | 'settings' | 'updates' | 'gallery'
 type ThemePreference = 'warm' | 'dark' | 'light' | 'emerald' | 'end' | 'diamond' | 'nether' | 'auto'
@@ -90,6 +91,7 @@ function resolveThemePreference(theme: ThemePreference, prefersDark: boolean): R
 }
 
 function App(): React.JSX.Element {
+  const { tr } = useI18n()
   const [secondaryRoute, setSecondaryRoute] = useState<'create-instance' | 'mods-manager' | null>(null)
   const [currentView, setCurrentView] = useState<ViewType>('instances')
   const [isFriendsOpen, setIsFriendsOpen] = useState(false)
@@ -496,24 +498,27 @@ function App(): React.JSX.Element {
               <span className="text-xs font-semibold tabular-nums text-[var(--app-text)]">
                 {socialStats.onlineUsers}
               </span>
-              <span className="text-[11px] text-[var(--app-muted)]">en línea</span>
+              <span className="text-[11px] text-[var(--app-muted)]">{tr('en línea', 'online')}</span>
             </div>
 
             {adminDailyStats && (
               <button
                 type="button"
                 onClick={() => void window.api?.openExternalUrl?.(adminDailyStats.adminUrl)}
-                title="Estadísticas privadas (solo admin) — clic para abrir el panel web"
+                title={tr(
+                  'Estadísticas privadas (solo admin) — clic para abrir el panel web',
+                  'Private stats (admin only) — click to open web dashboard'
+                )}
                 className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-[color:var(--app-surface-overlay)] px-3.5 py-1.5 text-left shadow-lg backdrop-blur-xl transition-all hover:border-amber-400/60"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
                   Admin
                 </span>
                 <span className="text-xs font-semibold tabular-nums text-[var(--app-text)]">
-                  {adminDailyStats.uniqueUsers} hoy
+                  {adminDailyStats.uniqueUsers} {tr('hoy', 'today')}
                 </span>
                 <span className="text-[11px] text-[var(--app-subtle)]">
-                  · pico {adminDailyStats.peakOnline}
+                  · {tr('pico', 'peak')} {adminDailyStats.peakOnline}
                 </span>
               </button>
             )}
@@ -572,14 +577,16 @@ function App(): React.JSX.Element {
 
           {appState.downloadFile && (
             <p className="mb-1.5 truncate text-[11px] text-[var(--app-muted)]">
-              Archivo: <span className="font-medium text-[var(--app-text)]">{appState.downloadFile}</span>
+              {tr('Archivo:', 'File:')}{' '}
+              <span className="font-medium text-[var(--app-text)]">{appState.downloadFile}</span>
             </p>
           )}
 
           {appState.assetsTotal > 0 && (
             <p className="mb-2 text-[11px] text-[var(--app-subtle)]">
-              Faltan{' '}
-              <span className="font-semibold text-[var(--app-text)]">{appState.assetsRemaining}</span> de{' '}
+              {tr('Faltan', 'Remaining')}{' '}
+              <span className="font-semibold text-[var(--app-text)]">{appState.assetsRemaining}</span>{' '}
+              {tr('de', 'of')}{' '}
               <span className="font-semibold text-[var(--app-text)]">{appState.assetsTotal}</span> assets
             </p>
           )}
@@ -598,7 +605,7 @@ function App(): React.JSX.Element {
           </div>
           <div className="flex justify-end">
             <span className="text-[11px] font-semibold tabular-nums text-[var(--app-muted)]">
-              {appState.downloadProgress}% completado
+              {appState.downloadProgress}% {tr('completado', 'completed')}
             </span>
           </div>
         </div>
@@ -614,7 +621,7 @@ function App(): React.JSX.Element {
                 </div>
                 <div>
                   <span className="inline-flex items-center rounded-md border border-red-500/25 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-red-400">
-                    Detector de Crashes · Código {crashReport.exitCode}
+                    {tr('Detector de Crashes · Código', 'Crash Detector · Code')} {crashReport.exitCode}
                   </span>
                   <h3 className="mt-1.5 text-base font-bold text-[var(--app-text)]">{crashReport.title}</h3>
                   <p className="mt-0.5 text-xs text-[var(--app-subtle)]">
@@ -634,7 +641,9 @@ function App(): React.JSX.Element {
             <div className="space-y-3 p-6 text-sm">
               <p className="leading-relaxed text-[var(--app-text)]">{crashReport.summary}</p>
               <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-3.5 text-xs leading-relaxed text-[var(--app-muted)]">
-                <strong className="text-[var(--app-accent)]">Solución recomendada: </strong>
+                <strong className="text-[var(--app-accent)]">
+                  {tr('Solución recomendada:', 'Recommended fix:')}{' '}
+                </strong>
                 {crashReport.suggestion}
               </div>
 
@@ -659,15 +668,18 @@ function App(): React.JSX.Element {
                     const res = await window.api.toggleMod(crashReport.instanceId, crashReport.culpritFileName!)
                     if (res.success) {
                       setCrashActionFeedback(
-                        `Mod "${crashReport.culpritFileName}" desactivado. Ya puedes volver a intentar abrir la instancia.`
+                        tr(
+                          `Mod "${crashReport.culpritFileName}" desactivado. Ya puedes volver a intentar abrir la instancia.`,
+                          `Mod "${crashReport.culpritFileName}" disabled. You can try launching the instance again.`
+                        )
                       )
                     } else {
-                      setCrashActionFeedback(res.message || 'No se pudo desactivar el mod.')
+                      setCrashActionFeedback(res.message || tr('No se pudo desactivar el mod.', 'Could not disable mod.'))
                     }
                   }}
                   className="rounded-xl border border-amber-500/35 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/25"
                 >
-                  Desactivar {crashReport.culpritFileName}
+                  {tr('Desactivar', 'Disable')} {crashReport.culpritFileName}
                 </button>
               )}
 
@@ -686,7 +698,7 @@ function App(): React.JSX.Element {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
                 >
                   <Package className="h-3.5 w-3.5" />
-                  Gestor de Mods
+                  {tr('Gestor de Mods', 'Mods Manager')}
                 </button>
               )}
 
@@ -699,7 +711,7 @@ function App(): React.JSX.Element {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
               >
                 <Terminal className="h-3.5 w-3.5" />
-                Ver consola
+                {tr('Ver consola', 'Open console')}
               </button>
 
               <button
@@ -707,7 +719,7 @@ function App(): React.JSX.Element {
                 onClick={() => setCrashReport(null)}
                 className="rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] transition-opacity hover:opacity-90"
               >
-                Entendido
+                {tr('Entendido', 'Got it')}
               </button>
             </div>
           </div>

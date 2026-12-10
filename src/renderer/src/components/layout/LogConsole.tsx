@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Terminal, Copy, Check, X, Search } from 'lucide-react'
+import { useI18n } from '../../i18n'
 
 interface LogConsoleProps {
   logs: string[]
@@ -10,6 +11,7 @@ interface LogConsoleProps {
 type LogFilter = 'all' | 'errors' | 'warnings'
 
 export default function LogConsole({ logs, isOpen, onClose }: LogConsoleProps): React.JSX.Element | null {
+  const { tr } = useI18n()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const [filter, setFilter] = useState<LogFilter>('all')
@@ -69,9 +71,11 @@ export default function LogConsole({ logs, isOpen, onClose }: LogConsoleProps): 
           </div>
           <div>
             <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--app-text)]">
-              Consola de Minecraft
+              {tr('Consola de Minecraft', 'Minecraft Console')}
             </h3>
-            <p className="text-[10px] text-[var(--app-subtle)]">{logs.length} líneas capturadas</p>
+            <p className="text-[10px] text-[var(--app-subtle)]">
+              {tr(`${logs.length} líneas capturadas`, `${logs.length} lines captured`)}
+            </p>
           </div>
         </div>
 
@@ -88,7 +92,7 @@ export default function LogConsole({ logs, isOpen, onClose }: LogConsoleProps): 
             }`}
           >
             {copyState === 'copied' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copyState === 'copied' ? 'Copiado' : 'Copiar log'}
+            {copyState === 'copied' ? tr('Copiado', 'Copied') : tr('Copiar log', 'Copy log')}
           </button>
           <button
             type="button"
@@ -108,7 +112,7 @@ export default function LogConsole({ logs, isOpen, onClose }: LogConsoleProps): 
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filtrar texto..."
+            placeholder={tr('Filtrar texto...', 'Filter text...')}
             className="mango-input w-full rounded-lg py-1 pl-8 pr-2.5 text-xs placeholder:text-[var(--app-subtle)]"
           />
         </div>
@@ -125,7 +129,7 @@ export default function LogConsole({ logs, isOpen, onClose }: LogConsoleProps): 
                   : 'text-[var(--app-muted)] hover:text-[var(--app-text)]'
               }`}
             >
-              {mode === 'all' ? 'Todos' : mode === 'errors' ? 'Errores' : 'Avisos'}
+              {mode === 'all' ? tr('Todos', 'All') : mode === 'errors' ? tr('Errores', 'Errors') : tr('Avisos', 'Warnings')}
             </button>
           ))}
         </div>
@@ -137,7 +141,9 @@ export default function LogConsole({ logs, isOpen, onClose }: LogConsoleProps): 
       >
         {filteredLogs.length === 0 ? (
           <div className="py-12 text-center italic text-[var(--app-subtle)]">
-            {logs.length === 0 ? 'Esperando inicio del juego...' : 'Ninguna línea coincide con el filtro.'}
+            {logs.length === 0
+              ? tr('Esperando inicio del juego...', 'Waiting for game to start...')
+              : tr('Ninguna línea coincide con el filtro.', 'No lines match your filter.')}
           </div>
         ) : (
           filteredLogs.map((log, i) => (

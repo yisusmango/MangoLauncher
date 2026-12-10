@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, type DragEvent } from 'react'
 import { FolderDown, Layers, Plus, Search, Star, Upload, X } from 'lucide-react'
 import InstanceCard, { type MinecraftInstanceItem } from './InstanceCard'
 import { getInstanceIconText, resolveInstanceIconSource } from '../../utils/instanceIcons'
+import { useI18n } from '../../i18n'
 
 const LOADER_FILTERS = ['Todos', 'Favoritas', 'Vanilla', 'Fabric', 'Forge', 'Quilt', 'NeoForge'] as const
 type LoaderFilter = (typeof LOADER_FILTERS)[number]
@@ -10,6 +11,7 @@ const EDITABLE_LOADERS = ['Vanilla', 'Fabric', 'Forge', 'Quilt', 'NeoForge'] as 
 const QUICK_EMOJIS = ['📦', '🥭', '⚔️', '🧱', '🌿', '🔥', '💎', '🚀', '🧙', '🐉']
 
 function InstancesView(): React.JSX.Element {
+  const { tr } = useI18n()
   const [instances, setInstances] = useState<MinecraftInstanceItem[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [isDraggingMrpack, setIsDraggingMrpack] = useState<boolean>(false)
@@ -280,8 +282,12 @@ function InstancesView(): React.JSX.Element {
     return (
       <div className="w-full">
         <div className="mb-6">
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Instancias</h2>
-          <p className="mt-1 text-sm text-[var(--app-muted)]">Gestiona y lanza tus perfiles de Minecraft</p>
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+            {tr('Instancias', 'Instances')}
+          </h2>
+          <p className="mt-1 text-sm text-[var(--app-muted)]">
+            {tr('Gestiona y lanza tus perfiles de Minecraft', 'Manage and launch your Minecraft profiles')}
+          </p>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
@@ -311,9 +317,14 @@ function InstancesView(): React.JSX.Element {
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
               <FolderDown className="h-6 w-6" />
             </div>
-            <p className="text-base font-bold text-[var(--app-text)]">Suelta tu archivo .mrpack aquí</p>
+            <p className="text-base font-bold text-[var(--app-text)]">
+              {tr('Suelta tu archivo .mrpack aquí', 'Drop your .mrpack file here')}
+            </p>
             <p className="mt-1 text-xs text-[var(--app-muted)]">
-              Se creará la instancia automáticamente con su versión, loader y mods
+              {tr(
+                'Se creará la instancia automáticamente con su versión, loader y mods',
+                'The instance will be created automatically with its version, loader, and mods'
+              )}
             </p>
           </div>
         </div>
@@ -323,14 +334,17 @@ function InstancesView(): React.JSX.Element {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Instancias</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+              {tr('Instancias', 'Instances')}
+            </h2>
             <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-muted)]">
               {instances.length}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-            Haz clic en Jugar o doble clic en cualquier tarjeta · Arrastra un{' '}
-            <span className="font-mono text-[11px] text-[var(--app-text)]">.mrpack</span> para importar
+            {tr('Haz clic en Jugar o doble clic en cualquier tarjeta · Arrastra un', 'Click Play or double-click any card · Drag & drop a')}{' '}
+            <span className="font-mono text-[11px] text-[var(--app-text)]">.mrpack</span>{' '}
+            {tr('para importar', 'to import')}
           </p>
         </div>
 
@@ -342,7 +356,7 @@ function InstancesView(): React.JSX.Element {
             className="inline-flex items-center gap-2 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-2)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <FolderDown className="h-3.5 w-3.5 text-[var(--app-accent)]" />
-            {isImportingMrpack ? 'Importando...' : 'Importar .mrpack'}
+            {isImportingMrpack ? tr('Importando...', 'Importing...') : tr('Importar .mrpack', 'Import .mrpack')}
           </button>
 
           <button
@@ -351,7 +365,7 @@ function InstancesView(): React.JSX.Element {
             className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-all hover:opacity-90 active:scale-[0.98]"
           >
             <Plus className="h-4 w-4" />
-            Nueva Instancia
+            {tr('Nueva Instancia', 'New Instance')}
           </button>
         </div>
       </div>
@@ -365,7 +379,7 @@ function InstancesView(): React.JSX.Element {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nombre, versión o loader..."
+              placeholder={tr('Buscar por nombre, versión o loader...', 'Search by name, version, or loader...')}
               className="w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] py-2 pl-9 pr-3 text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none transition-colors focus:border-[var(--app-accent)]"
             />
           </div>
@@ -373,6 +387,12 @@ function InstancesView(): React.JSX.Element {
           <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] p-1">
             {LOADER_FILTERS.map((filter) => {
               const active = loaderFilter === filter
+              const label =
+                filter === 'Todos'
+                  ? tr('Todos', 'All')
+                  : filter === 'Favoritas'
+                    ? tr('Favoritas', 'Favorites')
+                    : filter
               return (
                 <button
                   key={filter}
@@ -385,7 +405,7 @@ function InstancesView(): React.JSX.Element {
                   }`}
                 >
                   {filter === 'Favoritas' && <Star className="h-3 w-3 fill-current" />}
-                  {filter}
+                  {label}
                 </button>
               )
             })}
@@ -402,11 +422,7 @@ function InstancesView(): React.JSX.Element {
           }`}
         >
           <span>{importNotice.message}</span>
-          <button
-            type="button"
-            onClick={() => setImportNotice(null)}
-            className="ml-3 opacity-70 hover:opacity-100"
-          >
+          <button type="button" onClick={() => setImportNotice(null)} className="ml-3 opacity-70 hover:opacity-100">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -420,10 +436,13 @@ function InstancesView(): React.JSX.Element {
               <Layers className="h-7 w-7" />
             </div>
             <h3 className="text-base font-semibold text-[var(--app-text)]">
-              Aún no tienes instancias
+              {tr('Aún no tienes instancias', 'No instances yet')}
             </h3>
             <p className="mt-1 max-w-sm text-xs text-[var(--app-muted)]">
-              Crea tu primera instancia con Vanilla, Fabric, Forge, Quilt o NeoForge, o arrastra un archivo .mrpack.
+              {tr(
+                'Crea tu primera instancia con Vanilla, Fabric, Forge, Quilt o NeoForge, o arrastra un archivo .mrpack.',
+                'Create your first instance with Vanilla, Fabric, Forge, Quilt, or NeoForge, or drag & drop a .mrpack file.'
+              )}
             </p>
             <button
               type="button"
@@ -431,13 +450,13 @@ function InstancesView(): React.JSX.Element {
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[var(--app-accent)] px-5 py-2.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_12px_28px_var(--app-glow)] transition-transform hover:-translate-y-0.5"
             >
               <Plus className="h-4 w-4" />
-              Crear Primera Instancia
+              {tr('Crear Primera Instancia', 'Create First Instance')}
             </button>
           </div>
         ) : filteredInstances.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] py-14 text-center">
             <p className="text-sm font-medium text-[var(--app-text)]">
-              No se encontraron instancias con ese filtro
+              {tr('No se encontraron instancias con ese filtro', 'No instances match that filter')}
             </p>
             <button
               type="button"
@@ -447,7 +466,7 @@ function InstancesView(): React.JSX.Element {
               }}
               className="mt-3 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--app-accent)]"
             >
-              Limpiar filtros
+              {tr('Limpiar filtros', 'Clear filters')}
             </button>
           </div>
         ) : (
@@ -477,7 +496,7 @@ function InstancesView(): React.JSX.Element {
             <div className="flex items-center justify-between gap-3 border-b border-[color:var(--app-border-soft)] px-6 py-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-accent)]">
-                  Editar instancia
+                  {tr('Editar instancia', 'Edit instance')}
                 </p>
                 <h3 className="mt-0.5 text-base font-bold text-[var(--app-text)]">
                   {editingInstance.name} · {editingInstance.version}
@@ -493,13 +512,12 @@ function InstancesView(): React.JSX.Element {
             </div>
 
             <div className="custom-scrollbar max-h-[68vh] space-y-4 overflow-y-auto p-6">
-              {/* Name & Icon */}
               <div className="flex items-center gap-4">
                 <button
                   type="button"
                   onClick={() => void handlePickEditIcon()}
                   className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-2 transition-colors hover:border-[var(--app-accent)]"
-                  title="Elegir imagen personalizada"
+                  title={tr('Elegir imagen personalizada', 'Choose custom image')}
                 >
                   {editIconPreview ? (
                     <img src={editIconPreview} alt={editName} className="h-full w-full object-contain" />
@@ -509,7 +527,7 @@ function InstancesView(): React.JSX.Element {
                 </button>
                 <div className="flex-1">
                   <label className="block text-xs font-semibold text-[var(--app-muted)]">
-                    Nombre de la instancia
+                    {tr('Nombre de la instancia', 'Instance name')}
                   </label>
                   <input
                     type="text"
@@ -542,17 +560,19 @@ function InstancesView(): React.JSX.Element {
                   className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  Subir imagen
+                  {tr('Subir imagen', 'Upload image')}
                 </button>
               </div>
 
-              {/* Loader Switcher */}
               <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
                 <label className="block text-xs font-semibold text-[var(--app-text)]">
-                  Loader de Minecraft ({editingInstance.version})
+                  {tr(`Loader de Minecraft (${editingInstance.version})`, `Minecraft Loader (${editingInstance.version})`)}
                 </label>
                 <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                  Cambia de loader conservando tus mundos, capturas y configuraciones.
+                  {tr(
+                    'Cambia de loader conservando tus mundos, capturas y configuraciones.',
+                    'Switch loaders while keeping your worlds, screenshots, and configs.'
+                  )}
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -578,10 +598,12 @@ function InstancesView(): React.JSX.Element {
                 {editLoader.toLowerCase() !== 'vanilla' && (
                   <div className="mt-3">
                     <label className="block text-[11px] font-medium text-[var(--app-subtle)]">
-                      Versión de {editLoader}
+                      {tr(`Versión de ${editLoader}`, `${editLoader} version`)}
                     </label>
                     {isLoadingLoaderVersions ? (
-                      <p className="mt-1.5 text-xs text-[var(--app-muted)]">Buscando versiones compatibles...</p>
+                      <p className="mt-1.5 text-xs text-[var(--app-muted)]">
+                        {tr('Buscando versiones compatibles...', 'Finding compatible versions...')}
+                      </p>
                     ) : loaderVersionsList.length > 0 ? (
                       <select
                         value={editLoaderVersion}
@@ -590,28 +612,33 @@ function InstancesView(): React.JSX.Element {
                       >
                         {loaderVersionsList.map((item) => (
                           <option key={item.version} value={item.version}>
-                            {item.version} {item.stable ? '(Estable)' : ''}
+                            {item.version} {item.stable ? tr('(Estable)', '(Stable)') : ''}
                           </option>
                         ))}
                       </select>
                     ) : (
                       <p className="mt-1.5 text-xs text-amber-400">
-                        No se encontraron builds de {editLoader} para Minecraft {editingInstance.version}.
+                        {tr(
+                          `No se encontraron builds de ${editLoader} para Minecraft ${editingInstance.version}.`,
+                          `No ${editLoader} builds found for Minecraft ${editingInstance.version}.`
+                        )}
                       </p>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Per-instance RAM */}
               <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--app-text)]">
-                      RAM exclusiva para esta instancia
+                      {tr('RAM exclusiva para esta instancia', 'Custom RAM for this instance')}
                     </label>
                     <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                      Si está desactivado, usa la memoria RAM global de Ajustes.
+                      {tr(
+                        'Si está desactivado, usa la memoria RAM global de Ajustes.',
+                        'When off, uses the global RAM setting.'
+                      )}
                     </p>
                   </div>
                   <button
@@ -633,7 +660,7 @@ function InstancesView(): React.JSX.Element {
                   <div className="mt-4 space-y-3">
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <span className="text-[var(--app-muted)]">Memoria mínima</span>
+                        <span className="text-[var(--app-muted)]">{tr('Memoria mínima', 'Minimum RAM')}</span>
                         <span className="font-semibold tabular-nums text-[var(--app-text)]">{editMinRam} GB</span>
                       </div>
                       <input
@@ -651,7 +678,7 @@ function InstancesView(): React.JSX.Element {
                     </div>
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <span className="text-[var(--app-muted)]">Memoria máxima</span>
+                        <span className="text-[var(--app-muted)]">{tr('Memoria máxima', 'Maximum RAM')}</span>
                         <span className="font-semibold tabular-nums text-[var(--app-text)]">{editMaxRam} GB</span>
                       </div>
                       <input
@@ -678,7 +705,7 @@ function InstancesView(): React.JSX.Element {
                 onClick={() => setEditingInstance(null)}
                 className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)]"
               >
-                Cancelar
+                {tr('Cancelar', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -686,7 +713,7 @@ function InstancesView(): React.JSX.Element {
                 onClick={() => void handleSaveEdit()}
                 className="rounded-xl bg-[var(--app-accent)] px-5 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                {isSavingEdit ? 'Guardando...' : 'Guardar cambios'}
+                {isSavingEdit ? tr('Guardando...', 'Saving...') : tr('Guardar cambios', 'Save changes')}
               </button>
             </div>
           </div>
