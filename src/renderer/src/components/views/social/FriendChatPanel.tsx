@@ -8,6 +8,7 @@ import type {
 import { describePresence, formatRelativeTime, getStatusStyles } from '../../../social/utils'
 import { MinecraftHeadAvatar } from './MinecraftHeadAvatar'
 import { RichMessageBody } from './RichMessageBody'
+import { useI18n } from '../../../i18n'
 
 interface FriendChatPanelProps {
   friend: FriendItem
@@ -40,6 +41,7 @@ export function FriendChatPanel({
   onInstallSharedInstance,
   onTypingChange
 }: FriendChatPanelProps): React.JSX.Element {
+  const { tr } = useI18n()
   const [draft, setDraft] = useState('')
   const [showShareInstance, setShowShareInstance] = useState(false)
   const bottomRef = useRef<HTMLDivElement | null>(null)
@@ -115,8 +117,8 @@ export function FriendChatPanel({
           type="button"
           onClick={onBack}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)]"
-          aria-label="Volver a amigos"
-          title="Volver a amigos"
+          aria-label={tr('Volver a amigos', 'Back to friends')}
+          title={tr('Volver a amigos', 'Back to friends')}
         >
           ←
         </button>
@@ -131,7 +133,7 @@ export function FriendChatPanel({
             </span>
           </div>
           <p className="truncate text-[11px] text-[var(--app-muted)]">
-            {isFriendTyping ? 'Escribiendo...' : summary.subtitle}
+            {isFriendTyping ? tr('Escribiendo...', 'Typing...') : summary.subtitle}
           </p>
         </div>
       </div>
@@ -139,11 +141,14 @@ export function FriendChatPanel({
       <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto pr-1">
         {isLoading ? (
           <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-4 text-xs text-[var(--app-muted)]">
-            Cargando mensajes...
+            {tr('Cargando mensajes...', 'Loading messages...')}
           </div>
         ) : messages.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-5 text-xs leading-5 text-[var(--app-muted)]">
-            Aun no hay mensajes con {friend.username}. Escribe el primero abajo.
+            {tr(
+              `Aún no hay mensajes con ${friend.username}. Escribe el primero abajo.`,
+              `No messages with ${friend.username} yet. Send the first one below.`
+            )}
           </div>
         ) : (
           messages.map((msg) => {
@@ -176,10 +181,10 @@ export function FriendChatPanel({
                       <span
                         title={
                           showDoubleCheck
-                            ? 'Visto'
+                            ? tr('Visto', 'Seen')
                             : readReceiptsEnabled
-                              ? 'Enviado'
-                              : 'Confirmaciones de lectura desactivadas'
+                              ? tr('Enviado', 'Sent')
+                              : tr('Confirmaciones de lectura desactivadas', 'Read receipts disabled')
                         }
                         className={showDoubleCheck ? 'font-bold text-sky-950' : 'opacity-70'}
                       >
@@ -196,7 +201,7 @@ export function FriendChatPanel({
         {isFriendTyping && (
           <div className="flex justify-start">
             <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2 text-[11px] italic text-[var(--app-muted)]">
-              {friend.username} esta escribiendo...
+              {tr(`${friend.username} está escribiendo...`, `${friend.username} is typing...`)}
             </div>
           </div>
         )}
@@ -208,14 +213,14 @@ export function FriendChatPanel({
         <div className="mt-2 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-2.5">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-muted)]">
-              Compartir instancia (1 clic)
+              {tr('Compartir instancia (1 clic)', 'Share instance (1-click)')}
             </span>
             <button
               type="button"
               onClick={() => setShowShareInstance(false)}
               className="text-[10px] text-[var(--app-muted)] hover:text-[var(--app-text)]"
             >
-              Cerrar
+              {tr('Cerrar', 'Close')}
             </button>
           </div>
           <div className="max-h-32 space-y-1 overflow-y-auto">
@@ -244,7 +249,7 @@ export function FriendChatPanel({
         {onShareInstance && instances.length > 0 && (
           <button
             type="button"
-            title="Compartir instancia / modpack"
+            title={tr('Compartir instancia / modpack', 'Share instance / modpack')}
             onClick={() => setShowShareInstance((prev) => !prev)}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] text-sm text-[var(--app-text)] hover:border-[color:var(--app-accent)]"
           >
@@ -255,7 +260,7 @@ export function FriendChatPanel({
           value={draft}
           onChange={(event) => handleDraftChange(event.target.value)}
           maxLength={500}
-          placeholder={`Mensaje para ${friend.username}...`}
+          placeholder={tr(`Mensaje para ${friend.username}...`, `Message ${friend.username}...`)}
           className="h-11 flex-1 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3.5 text-sm text-[var(--app-text)] outline-none transition-all focus:border-[color:var(--app-accent)]"
         />
         <button
@@ -263,7 +268,7 @@ export function FriendChatPanel({
           disabled={isSending || !draft.trim()}
           className="rounded-2xl border border-[color:var(--app-accent)] bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isSending ? '...' : 'Enviar'}
+          {isSending ? '...' : tr('Enviar', 'Send')}
         </button>
       </form>
     </div>

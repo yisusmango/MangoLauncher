@@ -121,6 +121,7 @@ interface AppSettings {
   onboardingCompleted?: boolean
   customAccentColor?: string | null
   closeToTray?: boolean
+  language?: 'es' | 'en'
 }
 
 interface PlaytimeStatsSummary {

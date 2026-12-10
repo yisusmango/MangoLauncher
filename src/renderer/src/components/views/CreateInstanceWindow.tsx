@@ -6,6 +6,7 @@ import {
   resolvePresetInstanceIcon,
   resolveInstanceIconSource
 } from '../../utils/instanceIcons'
+import { useI18n } from '../../i18n'
 
 interface CreateInstanceFormData {
   name: string
@@ -34,7 +35,8 @@ interface LoaderOption {
   id: string
   label: string
   accent: string
-  description: string
+  descriptionEs: string
+  descriptionEn: string
 }
 
 interface ImportSourceSummary {
@@ -76,17 +78,47 @@ interface ModrinthProjectVersion {
 }
 
 const LOADER_OPTIONS: LoaderOption[] = [
-  { id: 'Vanilla', label: 'None', accent: 'bg-zinc-400', description: 'Instancia limpia sin mod loader.' },
-  { id: 'NeoForge', label: 'NeoForge', accent: 'bg-teal-400', description: 'La rama moderna del ecosistema Forge.' },
-  { id: 'Forge', label: 'Forge', accent: 'bg-orange-400', description: 'Compatibilidad clasica para muchos mods.' },
-  { id: 'Fabric', label: 'Fabric', accent: 'bg-cyan-400', description: 'Ligero y rapido para packs modernos.' },
-  { id: 'Quilt', label: 'Quilt', accent: 'bg-amber-300', description: 'Fork de Fabric con su propio loader.' }
+  {
+    id: 'Vanilla',
+    label: 'None',
+    accent: 'bg-zinc-400',
+    descriptionEs: 'Instancia limpia sin mod loader.',
+    descriptionEn: 'Clean instance with no mod loader.'
+  },
+  {
+    id: 'NeoForge',
+    label: 'NeoForge',
+    accent: 'bg-teal-400',
+    descriptionEs: 'La rama moderna del ecosistema Forge.',
+    descriptionEn: 'The modern branch of the Forge ecosystem.'
+  },
+  {
+    id: 'Forge',
+    label: 'Forge',
+    accent: 'bg-orange-400',
+    descriptionEs: 'Compatibilidad clasica para muchos mods.',
+    descriptionEn: 'Classic compatibility for many mods.'
+  },
+  {
+    id: 'Fabric',
+    label: 'Fabric',
+    accent: 'bg-cyan-400',
+    descriptionEs: 'Ligero y rapido para packs modernos.',
+    descriptionEn: 'Lightweight and fast for modern packs.'
+  },
+  {
+    id: 'Quilt',
+    label: 'Quilt',
+    accent: 'bg-amber-300',
+    descriptionEs: 'Fork de Fabric con su propio loader.',
+    descriptionEn: 'Fabric fork with its own loader.'
+  }
 ]
 
-const SOURCE_ITEMS: Array<{ id: SourceView; label: string }> = [
-  { id: 'Custom', label: 'Custom' },
-  { id: 'Import', label: 'Import' },
-  { id: 'Modpacks', label: 'Modpacks' }
+const SOURCE_ITEMS: Array<{ id: SourceView; labelEs: string; labelEn: string }> = [
+  { id: 'Custom', labelEs: 'Personalizada', labelEn: 'Custom' },
+  { id: 'Import', labelEs: 'Importar', labelEn: 'Import' },
+  { id: 'Modpacks', labelEs: 'Modpacks', labelEn: 'Modpacks' }
 ]
 
 async function withTimeout<T>(promise: Promise<T>, fallback: T, timeoutMs: number): Promise<T> {
@@ -118,18 +150,20 @@ function formatVersionType(type: MinecraftVersionType): string {
   return 'alpha'
 }
 
-function formatReleaseDate(releaseTime: string): string {
+function formatReleaseDate(releaseTime: string, isEn: boolean): string {
   const parsedDate = new Date(releaseTime)
   if (Number.isNaN(parsedDate.getTime())) return '--'
-  return parsedDate.toLocaleDateString('es-MX', {
+  return parsedDate.toLocaleDateString(isEn ? 'en-US' : 'es-MX', {
     month: '2-digit',
     day: '2-digit',
     year: '2-digit'
   })
 }
 
-function formatDownloads(downloads: number): string {
-  return new Intl.NumberFormat('es-MX', { notation: 'compact', maximumFractionDigits: 1 }).format(downloads)
+function formatDownloads(downloads: number, isEn: boolean): string {
+  return new Intl.NumberFormat(isEn ? 'en-US' : 'es-MX', { notation: 'compact', maximumFractionDigits: 1 }).format(
+    downloads
+  )
 }
 
 function pickLoaderFromCategories(categories?: string[]): string {
@@ -142,6 +176,7 @@ function pickLoaderFromCategories(categories?: string[]): string {
 }
 
 function CreateInstanceWindow(): React.JSX.Element {
+  const { isEn, tr } = useI18n()
   const [activeSource, setActiveSource] = useState<SourceView>('Custom')
   const [formData, setFormData] = useState<CreateInstanceFormData>({
     name: '',
@@ -187,7 +222,12 @@ function CreateInstanceWindow(): React.JSX.Element {
 
   const selectedLoaderOption = LOADER_OPTIONS.find((option) => option.id === formData.loader) ?? LOADER_OPTIONS[0]
   const hasVisibleSelectedVersion = filteredVersions.some((version) => version.id === formData.version)
-  const currentSourceLabel = SOURCE_ITEMS.find((item) => item.id === activeSource)?.label ?? 'Custom'
+  const currentSourceItem = SOURCE_ITEMS.find((item) => item.id === activeSource)
+  const currentSourceLabel = currentSourceItem
+    ? isEn
+      ? currentSourceItem.labelEn
+      : currentSourceItem.labelEs
+    : tr('Personalizada', 'Custom')
   const selectedModpackVersion = modpackVersions.find((entry) => entry.id === selectedModpackVersionId) ?? null
   const selectedIconSource = resolveInstanceIconSource(selectedIcon)
   const pickerSelectedIconSource = resolveInstanceIconSource(pickerSelectedIcon)
@@ -217,7 +257,10 @@ function CreateInstanceWindow(): React.JSX.Element {
       })
     } catch (error) {
       console.error('Error loading versions:', error)
-      setActionMessage({ tone: 'error', text: 'No se pudieron cargar las versiones de Minecraft.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('No se pudieron cargar las versiones de Minecraft.', 'Could not load Minecraft versions.')
+      })
     } finally {
       setIsLoadingVersions(false)
     }
@@ -273,7 +316,9 @@ function CreateInstanceWindow(): React.JSX.Element {
       console.error('Error buscando modpacks:', error)
       setModpackResults([])
       setSelectedModpack(null)
-      setModpackError('No se pudieron cargar los modpacks. Revisa tu conexion.')
+      setModpackError(
+        tr('No se pudieron cargar los modpacks. Revisa tu conexión.', 'Could not load modpacks. Check your connection.')
+      )
     } finally {
       setIsLoadingModpacks(false)
     }
@@ -292,7 +337,9 @@ function CreateInstanceWindow(): React.JSX.Element {
       console.error('Error cargando versiones del modpack:', error)
       setModpackVersions([])
       setSelectedModpackVersionId('')
-      setModpackError('No se pudieron cargar las versiones de este modpack.')
+      setModpackError(
+        tr('No se pudieron cargar las versiones de este modpack.', 'Could not load versions for this modpack.')
+      )
     } finally {
       setIsLoadingModpackVersions(false)
     }
@@ -365,7 +412,10 @@ function CreateInstanceWindow(): React.JSX.Element {
   const handleApplyIconPicker = (): void => {
     setSelectedIcon(pickerSelectedIcon)
     setIsIconPickerOpen(false)
-    setActionMessage({ tone: 'success', text: 'Icono de la instancia actualizado.' })
+    setActionMessage({
+      tone: 'success',
+      text: tr('Icono de la instancia actualizado.', 'Instance icon updated.')
+    })
   }
 
   const handlePickCustomIcon = async (): Promise<void> => {
@@ -378,7 +428,10 @@ function CreateInstanceWindow(): React.JSX.Element {
       setPickerSelectedIcon(iconUrl)
     } catch (error) {
       console.error('Error seleccionando icono:', error)
-      setActionMessage({ tone: 'error', text: 'No se pudo cargar la imagen para el icono.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('No se pudo cargar la imagen para el icono.', 'Could not load icon image.')
+      })
     } finally {
       setIsPickingIconFile(false)
     }
@@ -423,11 +476,17 @@ function CreateInstanceWindow(): React.JSX.Element {
 
       setActionMessage({
         tone: 'success',
-        text: `Carpeta lista para importar: ${summary.suggestedName || summary.sourcePath}`
+        text: tr(
+          `Carpeta lista para importar: ${summary.suggestedName || summary.sourcePath}`,
+          `Folder ready to import: ${summary.suggestedName || summary.sourcePath}`
+        )
       })
     } catch (error) {
       console.error('Error seleccionando carpeta para importar:', error)
-      setActionMessage({ tone: 'error', text: 'No se pudo abrir el selector de carpetas.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('No se pudo abrir el selector de carpetas.', 'Could not open folder picker.')
+      })
     } finally {
       setIsPickingImportSource(false)
     }
@@ -435,7 +494,10 @@ function CreateInstanceWindow(): React.JSX.Element {
 
   const handleUseModpackPreset = (): void => {
     if (!selectedModpack) {
-      setActionMessage({ tone: 'error', text: 'Selecciona un modpack antes de usarlo como base.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('Selecciona un modpack antes de usarlo como base.', 'Select a modpack before using it as a base.')
+      })
       return
     }
 
@@ -462,13 +524,19 @@ function CreateInstanceWindow(): React.JSX.Element {
     setActiveSource('Custom')
     setActionMessage({
       tone: 'info',
-      text: `${selectedModpack.title} ahora esta cargado como base. Ajusta la version o loader si quieres y crea la instancia.`
+      text: tr(
+        `${selectedModpack.title} ahora está cargado como base. Ajusta la versión o loader si quieres y crea la instancia.`,
+        `${selectedModpack.title} is now loaded as a base. Adjust the version or loader if needed and create the instance.`
+      )
     })
   }
 
   const handleInstallModpack = async (): Promise<void> => {
     if (!selectedModpack || !selectedModpackVersionId) {
-      setActionMessage({ tone: 'error', text: 'Selecciona un modpack y una version antes de instalar.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('Selecciona un modpack y una versión antes de instalar.', 'Select a modpack and version before installing.')
+      })
       return
     }
 
@@ -485,11 +553,17 @@ function CreateInstanceWindow(): React.JSX.Element {
 
       setActionMessage({
         tone: 'success',
-        text: `${selectedModpack.title} se instalo como nueva instancia con ${result.installedFiles} archivos del pack.`
+        text: tr(
+          `${selectedModpack.title} se instaló como nueva instancia con ${result.installedFiles} archivos del pack.`,
+          `${selectedModpack.title} was installed as a new instance with ${result.installedFiles} pack files.`
+        )
       })
     } catch (error) {
       console.error('Error instalando modpack:', error)
-      setActionMessage({ tone: 'error', text: 'No se pudo instalar el modpack seleccionado.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('No se pudo instalar el modpack seleccionado.', 'Could not install the selected modpack.')
+      })
     } finally {
       setIsInstallingModpack(false)
     }
@@ -511,19 +585,28 @@ function CreateInstanceWindow(): React.JSX.Element {
       formData.version
 
     if (!formData.version) {
-      setActionMessage({ tone: 'error', text: 'Selecciona una version de Minecraft.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('Selecciona una versión de Minecraft.', 'Select a Minecraft version.')
+      })
       return
     }
 
     if (formData.loader !== 'Vanilla' && !formData.loaderVersion) {
-      setActionMessage({ tone: 'error', text: 'Selecciona una version del mod loader.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('Selecciona una versión del mod loader.', 'Select a mod loader version.')
+      })
       return
     }
 
     try {
       if (activeSource === 'Import') {
         if (!importSource) {
-          setActionMessage({ tone: 'error', text: 'Selecciona una carpeta para importar primero.' })
+          setActionMessage({
+            tone: 'error',
+            text: tr('Selecciona una carpeta para importar primero.', 'Select a folder to import first.')
+          })
           return
         }
 
@@ -539,7 +622,10 @@ function CreateInstanceWindow(): React.JSX.Element {
 
         setActionMessage({
           tone: 'success',
-          text: `Se importaron ${result.importedEntries.length || 0} elementos a la nueva instancia.`
+          text: tr(
+            `Se importaron ${result.importedEntries.length || 0} elementos a la nueva instancia.`,
+            `Imported ${result.importedEntries.length || 0} items into the new instance.`
+          )
         })
         return
       }
@@ -553,7 +639,10 @@ function CreateInstanceWindow(): React.JSX.Element {
       })
     } catch (error) {
       console.error('Error creando o importando instancia:', error)
-      setActionMessage({ tone: 'error', text: 'No se pudo completar la accion.' })
+      setActionMessage({
+        tone: 'error',
+        text: tr('No se pudo completar la acción.', 'Could not complete the action.')
+      })
     } finally {
       setIsImporting(false)
     }
@@ -572,13 +661,13 @@ function CreateInstanceWindow(): React.JSX.Element {
   const primaryLabel =
     activeSource === 'Import'
       ? isImporting
-        ? 'Importando...'
-        : 'Importar'
+        ? tr('Importando...', 'Importing...')
+        : tr('Importar', 'Import')
       : activeSource === 'Modpacks'
       ? isInstallingModpack
-        ? 'Instalando...'
-        : 'Instalar Pack'
-      : 'OK'
+        ? tr('Instalando...', 'Installing...')
+        : tr('Instalar Pack', 'Install Pack')
+      : tr('Crear', 'Create')
 
   const bannerClasses =
     actionMessage?.tone === 'error'
@@ -597,18 +686,22 @@ function CreateInstanceWindow(): React.JSX.Element {
       <div className="flex-1 min-h-0 flex">
         <div className="flex-1 min-w-0 flex flex-col p-3">
           <div className="flex items-center justify-between pb-2 text-xs uppercase tracking-wide text-[var(--app-muted)]">
-            <span>Version</span>
+            <span>{tr('Versión', 'Version')}</span>
             <div className="grid grid-cols-[100px_80px] gap-3 pr-4">
-              <span>Canal</span>
-              <span>Fecha</span>
+              <span>{tr('Canal', 'Channel')}</span>
+              <span>{tr('Fecha', 'Date')}</span>
             </div>
           </div>
 
           <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)]">
             {isLoadingVersions ? (
-              <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">Cargando versiones...</div>
+              <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">
+                {tr('Cargando versiones...', 'Loading versions...')}
+              </div>
             ) : filteredVersions.length === 0 ? (
-              <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">No se encontraron versiones.</div>
+              <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">
+                {tr('No se encontraron versiones.', 'No versions found.')}
+              </div>
             ) : (
               filteredVersions.map((version) => {
                 const isSelected = formData.version === version.id
@@ -628,7 +721,7 @@ function CreateInstanceWindow(): React.JSX.Element {
                       {formatVersionType(version.type)}
                     </span>
                     <span className={isSelected ? 'text-[#2a1908]' : 'text-[var(--app-muted)]'}>
-                      {formatReleaseDate(version.releaseTime)}
+                      {formatReleaseDate(version.releaseTime, isEn)}
                     </span>
                   </button>
                 )
@@ -641,7 +734,7 @@ function CreateInstanceWindow(): React.JSX.Element {
               type="text"
               value={versionSearch}
               onChange={(e) => setVersionSearch(e.target.value)}
-              placeholder="Buscar version"
+              placeholder={tr('Buscar versión', 'Search version')}
               className="h-9 flex-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-amber-400 focus:outline-none"
             />
             <button
@@ -649,13 +742,15 @@ function CreateInstanceWindow(): React.JSX.Element {
               onClick={() => void loadVersions()}
               className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)]"
             >
-              Refresh
+              {tr('Actualizar', 'Refresh')}
             </button>
           </div>
         </div>
 
         <aside className="flex w-44 flex-col gap-3 border-l border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-3">
-          <div className="text-xs uppercase tracking-wide text-[var(--app-muted)]">Tipo de version</div>
+          <div className="text-xs uppercase tracking-wide text-[var(--app-muted)]">
+            {tr('Tipo de versión', 'Version type')}
+          </div>
           <div className="space-y-2 text-sm">
             <label className="flex items-center gap-2 text-[var(--app-text)]">
               <input
@@ -700,7 +795,10 @@ function CreateInstanceWindow(): React.JSX.Element {
           </div>
           {activeSource === 'Import' && (
             <div className="border-t border-[color:var(--app-border)] pt-3 text-xs leading-6 text-[var(--app-subtle)]">
-              Elige la version base con la que Mango recreara la parte descargable de la instancia importada.
+              {tr(
+                'Elige la versión base con la que Mango recreará la parte descargable de la instancia importada.',
+                'Choose the base version Mango will use to rebuild the downloadable files for the imported instance.'
+              )}
             </div>
           )}
         </aside>
@@ -714,16 +812,25 @@ function CreateInstanceWindow(): React.JSX.Element {
         <div className="flex items-center justify-between pb-2">
           <div>
             <div className="text-sm font-semibold text-[var(--app-text)]">
-              {formData.loader === 'Vanilla' ? 'Mod Loader' : `${formData.loader} para ${formData.version}`}
+              {formData.loader === 'Vanilla'
+                ? 'Mod Loader'
+                : `${formData.loader} ${tr('para', 'for')} ${formData.version}`}
             </div>
             <div className="mt-1 text-xs text-[var(--app-subtle)]">
               {formData.loader === 'Vanilla'
-                ? 'Selecciona un mod loader en la barra lateral para ver sus versiones.'
-                : selectedLoaderOption.description}
+                ? tr(
+                    'Selecciona un mod loader en la barra lateral para ver sus versiones.',
+                    'Select a mod loader in the sidebar to view its versions.'
+                  )
+                : isEn
+                  ? selectedLoaderOption.descriptionEn
+                  : selectedLoaderOption.descriptionEs}
             </div>
           </div>
           {formData.loader !== 'Vanilla' && (
-            <div className="text-xs text-[var(--app-subtle)]">{filteredLoaderVersions.length} versiones mostradas</div>
+            <div className="text-xs text-[var(--app-subtle)]">
+              {filteredLoaderVersions.length} {tr('versiones mostradas', 'versions shown')}
+            </div>
           )}
         </div>
 
@@ -731,23 +838,26 @@ function CreateInstanceWindow(): React.JSX.Element {
           {formData.loader === 'Vanilla' ? (
             <div className="h-full flex items-center justify-center p-6">
               <div className="px-6 py-4 bg-[linear-gradient(135deg,#fff7ed_0%,#ffedd5_100%)] text-[#7c2d12] rounded-2xl shadow text-2xl font-semibold border border-amber-200/70">
-                Selecciona un mod loader.
+                {tr('Selecciona un mod loader.', 'Select a mod loader.')}
               </div>
             </div>
           ) : isLoadingLoaderVersions ? (
             <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">
-              Buscando versiones compatibles...
+              {tr('Buscando versiones compatibles...', 'Finding compatible versions...')}
             </div>
           ) : filteredLoaderVersions.length === 0 ? (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--app-subtle)]">
-              No hay versiones de {formData.loader} compatibles con Minecraft {formData.version}.
+              {tr(
+                `No hay versiones de ${formData.loader} compatibles con Minecraft ${formData.version}.`,
+                `No ${formData.loader} versions compatible with Minecraft ${formData.version}.`
+              )}
             </div>
           ) : (
             <div className="h-full overflow-y-auto custom-scrollbar">
               <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_110px_90px] gap-3 border-b border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-2 text-xs uppercase tracking-wide text-[var(--app-muted)]">
-                <span>Loader version</span>
+                <span>{tr('Versión loader', 'Loader version')}</span>
                 <span>Compat.</span>
-                <span>Estado</span>
+                <span>{tr('Estado', 'Status')}</span>
               </div>
               {filteredLoaderVersions.map((loaderVersion) => {
                 const isSelected = formData.loaderVersion === loaderVersion.version
@@ -779,7 +889,7 @@ function CreateInstanceWindow(): React.JSX.Element {
             type="text"
             value={loaderSearch}
             onChange={(e) => setLoaderSearch(e.target.value)}
-            placeholder="Buscar loader"
+            placeholder={tr('Buscar loader', 'Search loader')}
             disabled={formData.loader === 'Vanilla'}
             className="h-9 flex-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-teal-400 focus:outline-none disabled:opacity-50"
           />
@@ -789,7 +899,7 @@ function CreateInstanceWindow(): React.JSX.Element {
             onClick={() => void loadLoaderVersions(formData.loader, formData.version)}
             className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)] disabled:opacity-50"
           >
-            Refresh
+            {tr('Actualizar', 'Refresh')}
           </button>
         </div>
       </div>
@@ -826,7 +936,13 @@ function CreateInstanceWindow(): React.JSX.Element {
 
   const renderCustomView = (): React.JSX.Element => (
     <>
-      {renderVersionBrowser('Custom', 'Selecciona la version de Minecraft que quieres usar en la instancia.')}
+      {renderVersionBrowser(
+        tr('Personalizada', 'Custom'),
+        tr(
+          'Selecciona la versión de Minecraft que quieres usar en la instancia.',
+          'Select the Minecraft version you want to use for this instance.'
+        )
+      )}
       {renderLoaderBrowser()}
     </>
   )
@@ -836,9 +952,14 @@ function CreateInstanceWindow(): React.JSX.Element {
       <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-4 shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="text-sm font-semibold text-[var(--app-text)]">Importar contenido local</div>
+            <div className="text-sm font-semibold text-[var(--app-text)]">
+              {tr('Importar contenido local', 'Import local content')}
+            </div>
             <div className="mt-1 text-sm text-[var(--app-subtle)]">
-              Mango copiara mods, mundos, packs y configuracion util desde una carpeta existente.
+              {tr(
+                'Mango copiará mods, mundos, packs y configuración útil desde una carpeta existente.',
+                'Mango will copy mods, worlds, packs, and useful config from an existing folder.'
+              )}
             </div>
           </div>
           <button
@@ -847,7 +968,11 @@ function CreateInstanceWindow(): React.JSX.Element {
             disabled={isPickingImportSource}
             className="h-10 px-4 bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] border border-amber-300/20 text-sm font-semibold text-white hover:brightness-110 rounded-xl transition-all disabled:opacity-60 disabled:hover:brightness-100"
           >
-            {isPickingImportSource ? 'Abriendo...' : importSource ? 'Cambiar carpeta' : 'Elegir carpeta'}
+            {isPickingImportSource
+              ? tr('Abriendo...', 'Opening...')
+              : importSource
+                ? tr('Cambiar carpeta', 'Change folder')
+                : tr('Elegir carpeta', 'Choose folder')}
           </button>
         </div>
 
@@ -855,7 +980,9 @@ function CreateInstanceWindow(): React.JSX.Element {
             {importSource ? (
               <div className="space-y-4">
                 <div>
-                  <div className="text-xs uppercase tracking-wide text-[var(--app-subtle)]">Origen</div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--app-subtle)]">
+                    {tr('Origen', 'Source')}
+                  </div>
                   <div className="mt-1 break-all text-sm text-[var(--app-text)]">{importSource.sourcePath}</div>
                 </div>
 
@@ -865,7 +992,7 @@ function CreateInstanceWindow(): React.JSX.Element {
                     <div className="mt-1 text-lg font-semibold text-[var(--app-text)]">{importSource.contentCounts.mods}</div>
                   </div>
                   <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-3">
-                    <div className="text-xs text-[var(--app-subtle)]">Mundos</div>
+                    <div className="text-xs text-[var(--app-subtle)]">{tr('Mundos', 'Worlds')}</div>
                     <div className="mt-1 text-lg font-semibold text-[var(--app-text)]">{importSource.contentCounts.worlds}</div>
                   </div>
                   <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-3 py-3">
@@ -884,7 +1011,7 @@ function CreateInstanceWindow(): React.JSX.Element {
 
               <div className="flex flex-wrap gap-2">
                 <span className="rounded-full bg-[var(--app-surface-3)] px-3 py-1 text-xs text-[var(--app-muted)]">
-                  Nombre sugerido: {importSource.suggestedName}
+                  {tr('Nombre sugerido', 'Suggested name')}: {importSource.suggestedName}
                 </span>
                 {importSource.detectedVersion && (
                   <span className="px-3 py-1 rounded-full bg-cyan-500/10 text-xs text-cyan-100">
@@ -900,21 +1027,35 @@ function CreateInstanceWindow(): React.JSX.Element {
               </div>
 
               <div className="text-xs leading-6 text-[var(--app-subtle)]">
-                Se importaran carpetas utiles como <span className="text-[var(--app-text)]">mods</span>, <span className="text-[var(--app-text)]">config</span>, <span className="text-[var(--app-text)]">saves</span>, <span className="text-[var(--app-text)]">resourcepacks</span>, <span className="text-[var(--app-text)]">shaderpacks</span> y algunos archivos clave del perfil.
+                {tr(
+                  'Se importarán carpetas útiles como mods, config, saves, resourcepacks, shaderpacks y algunos archivos clave del perfil.',
+                  'Useful folders like mods, config, saves, resourcepacks, shaderpacks, and key profile files will be imported.'
+                )}
               </div>
             </div>
           ) : (
             <div className="py-10 text-center">
-              <div className="text-lg font-semibold text-[var(--app-text)]">Selecciona una carpeta para empezar</div>
+              <div className="text-lg font-semibold text-[var(--app-text)]">
+                {tr('Selecciona una carpeta para empezar', 'Select a folder to get started')}
+              </div>
               <div className="mt-2 text-sm text-[var(--app-subtle)]">
-                Funciona muy bien con instancias de Prism, MultiMC o una carpeta local preparada por ti.
+                {tr(
+                  'Funciona muy bien con instancias de Prism, MultiMC o una carpeta local preparada por ti.',
+                  'Works great with Prism, MultiMC instances, or any local folder you prepared.'
+                )}
               </div>
             </div>
           )}
         </div>
       </div>
 
-      {renderVersionBrowser('Version base', 'Elige la version de Minecraft con la que Mango reconstruira la instancia importada.')}
+      {renderVersionBrowser(
+        tr('Versión base', 'Base version'),
+        tr(
+          'Elige la versión de Minecraft con la que Mango reconstruirá la instancia importada.',
+          'Choose the Minecraft version Mango will use to rebuild the imported instance.'
+        )
+      )}
       {renderLoaderBrowser()}
     </>
   )
@@ -922,9 +1063,14 @@ function CreateInstanceWindow(): React.JSX.Element {
   const renderModpacksView = (): React.JSX.Element => (
     <div className="flex min-h-[520px] min-w-0 overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
       <div className="flex min-h-0 w-[380px] flex-col border-r border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-4">
-        <div className="text-sm font-semibold text-[var(--app-text)]">Explorar modpacks</div>
+        <div className="text-sm font-semibold text-[var(--app-text)]">
+          {tr('Explorar modpacks', 'Browse modpacks')}
+        </div>
         <div className="mt-1 text-xs text-[var(--app-subtle)]">
-          Busca packs de Modrinth e instalalos directo como nueva instancia.
+          {tr(
+            'Busca packs de Modrinth e instálalos directo como nueva instancia.',
+            'Search Modrinth modpacks and install them directly as a new instance.'
+          )}
         </div>
 
         <div className="mt-4 flex items-center gap-2">
@@ -932,7 +1078,7 @@ function CreateInstanceWindow(): React.JSX.Element {
             type="text"
             value={modpackQuery}
             onChange={(e) => setModpackQuery(e.target.value)}
-            placeholder="Buscar modpacks"
+            placeholder={tr('Buscar modpacks', 'Search modpacks')}
             className="h-10 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-[var(--app-accent)] focus:outline-none"
           />
           <button
@@ -940,14 +1086,14 @@ function CreateInstanceWindow(): React.JSX.Element {
             onClick={() => void performModpackSearch(modpackQuery)}
             className="h-10 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-sm font-medium text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-3)]"
           >
-            Actualizar
+            {tr('Actualizar', 'Refresh')}
           </button>
         </div>
 
         <div className="custom-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70">
           {isLoadingModpacks ? (
             <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">
-              Cargando modpacks...
+              {tr('Cargando modpacks...', 'Loading modpacks...')}
             </div>
           ) : modpackError ? (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-red-400">
@@ -955,7 +1101,7 @@ function CreateInstanceWindow(): React.JSX.Element {
             </div>
           ) : modpackResults.length === 0 ? (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--app-subtle)]">
-              No se encontraron modpacks con esa búsqueda.
+              {tr('No se encontraron modpacks con esa búsqueda.', 'No modpacks found for that search.')}
             </div>
           ) : (
             modpackResults.map((pack) => {
@@ -990,7 +1136,9 @@ function CreateInstanceWindow(): React.JSX.Element {
                       </div>
                       <div className="mt-2 flex items-center gap-3 text-[11px] text-[var(--app-subtle)]">
                         <span>{pack.author}</span>
-                        <span>{formatDownloads(pack.downloads)} descargas</span>
+                        <span>
+                          {formatDownloads(pack.downloads, isEn)} {tr('descargas', 'downloads')}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1018,7 +1166,9 @@ function CreateInstanceWindow(): React.JSX.Element {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-2xl font-bold text-[var(--app-text)]">{selectedModpack.title}</div>
-                <div className="mt-1 text-sm text-[var(--app-muted)]">por {selectedModpack.author}</div>
+                <div className="mt-1 text-sm text-[var(--app-muted)]">
+                  {tr('por', 'by')} {selectedModpack.author}
+                </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(selectedModpack.categories ?? [])
                     .filter((entry) => ['fabric', 'quilt', 'forge', 'neoforge'].includes(entry))
@@ -1045,15 +1195,15 @@ function CreateInstanceWindow(): React.JSX.Element {
             <div className="mt-5 grid grid-cols-3 gap-3">
               <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-3.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                  Descargas
+                  {tr('Descargas', 'Downloads')}
                 </div>
                 <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--app-text)]">
-                  {formatDownloads(selectedModpack.downloads)}
+                  {formatDownloads(selectedModpack.downloads, isEn)}
                 </div>
               </div>
               <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-3.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                  Versiones
+                  {tr('Versiones', 'Versions')}
                 </div>
                 <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--app-text)]">
                   {selectedModpack.versions?.length ?? 0}
@@ -1061,7 +1211,7 @@ function CreateInstanceWindow(): React.JSX.Element {
               </div>
               <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-3.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                  Loader sugerido
+                  {tr('Loader sugerido', 'Suggested loader')}
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-[var(--app-text)]">
                   {pickLoaderFromCategories(selectedModpack.categories)}
@@ -1071,37 +1221,54 @@ function CreateInstanceWindow(): React.JSX.Element {
 
             <div className="mt-5 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--app-subtle)]">
-                Resumen
+                {tr('Resumen', 'Summary')}
               </div>
               <div className="mt-2 text-sm leading-relaxed text-[var(--app-muted)]">
-                {selectedModpack.description || 'Este modpack no tiene descripción corta disponible.'}
+                {selectedModpack.description ||
+                  tr(
+                    'Este modpack no tiene descripción corta disponible.',
+                    'This modpack has no short description available.'
+                  )}
               </div>
               <div className="mt-3 text-xs text-[var(--app-subtle)]">
-                Puedes abrir su página, usarlo como base o instalar una versión concreta directamente en Mango.
+                {tr(
+                  'Puedes abrir su página, usarlo como base o instalar una versión concreta directamente en Mango.',
+                  'You can open its page, use it as a base, or install a specific version directly in Mango.'
+                )}
               </div>
             </div>
 
             <div className="mt-5 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-bold text-[var(--app-text)]">Versión del pack</div>
+                  <div className="text-sm font-bold text-[var(--app-text)]">
+                    {tr('Versión del pack', 'Pack version')}
+                  </div>
                   <div className="mt-0.5 text-xs text-[var(--app-subtle)]">
-                    Elige qué release del modpack quieres instalar.
+                    {tr(
+                      'Elige qué release del modpack quieres instalar.',
+                      'Choose which release of the modpack to install.'
+                    )}
                   </div>
                 </div>
                 {isLoadingModpackVersions && (
-                  <div className="text-xs text-[var(--app-subtle)]">Cargando versiones...</div>
+                  <div className="text-xs text-[var(--app-subtle)]">
+                    {tr('Cargando versiones...', 'Loading versions...')}
+                  </div>
                 )}
               </div>
 
               <div className="mt-3.5">
                 {isLoadingModpackVersions ? (
                   <div className="flex h-24 items-center justify-center rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-sm text-[var(--app-subtle)]">
-                    Buscando releases del modpack...
+                    {tr('Buscando releases del modpack...', 'Finding modpack releases...')}
                   </div>
                 ) : modpackVersions.length === 0 ? (
                   <div className="flex h-24 items-center justify-center rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-sm text-[var(--app-subtle)]">
-                    Este modpack no devolvió versiones instalables.
+                    {tr(
+                      'Este modpack no devolvió versiones instalables.',
+                      'This modpack returned no installable versions.'
+                    )}
                   </div>
                 ) : (
                   <div className="custom-scrollbar max-h-[210px] space-y-2 overflow-y-auto pr-1">
@@ -1128,11 +1295,11 @@ function CreateInstanceWindow(): React.JSX.Element {
                                 {version.version_number}
                               </div>
                               <div className="mt-0.5 text-xs text-[var(--app-muted)]">
-                                {version.name || 'Release del modpack'}
+                                {version.name || tr('Release del modpack', 'Modpack release')}
                               </div>
                             </div>
                             <div className="text-xs text-[var(--app-subtle)]">
-                              {formatReleaseDate(version.date_published)}
+                              {formatReleaseDate(version.date_published, isEn)}
                             </div>
                           </div>
                           <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1167,14 +1334,14 @@ function CreateInstanceWindow(): React.JSX.Element {
                 onClick={() => void window.api.openExternalUrl(`https://modrinth.com/modpack/${selectedModpack.slug}`)}
                 className="h-10 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)]"
               >
-                Abrir en Modrinth
+                {tr('Abrir en Modrinth', 'Open on Modrinth')}
               </button>
               <button
                 type="button"
                 onClick={handleUseModpackPreset}
                 className="h-10 rounded-xl border border-[color:var(--app-accent)]/40 bg-[var(--app-accent-soft)] px-4 text-xs font-semibold text-[var(--app-accent)] transition-all hover:brightness-110"
               >
-                Usar como base
+                {tr('Usar como base', 'Use as base')}
               </button>
               <button
                 type="button"
@@ -1182,16 +1349,21 @@ function CreateInstanceWindow(): React.JSX.Element {
                 onClick={() => void handleInstallModpack()}
                 className="h-10 rounded-xl bg-[var(--app-accent)] px-5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                {isInstallingModpack ? 'Instalando...' : 'Instalar ahora'}
+                {isInstallingModpack ? tr('Instalando...', 'Installing...') : tr('Instalar ahora', 'Install now')}
               </button>
             </div>
           </>
         ) : (
           <div className="flex h-full items-center justify-center text-center">
             <div>
-              <div className="text-lg font-bold text-[var(--app-text)]">Selecciona un modpack</div>
+              <div className="text-lg font-bold text-[var(--app-text)]">
+                {tr('Selecciona un modpack', 'Select a modpack')}
+              </div>
               <div className="mt-1.5 text-xs text-[var(--app-muted)]">
-                Verás sus datos aquí y podrás instalarlo o usarlo como base para una instancia manual.
+                {tr(
+                  'Verás sus datos aquí y podrás instalarlo o usarlo como base para una instancia manual.',
+                  'View its details here and install it or use it as a base for a custom instance.'
+                )}
               </div>
             </div>
           </div>
@@ -1207,9 +1379,14 @@ function CreateInstanceWindow(): React.JSX.Element {
         <div className="flex max-h-[calc(100vh-40px)] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-[color:var(--app-border)] bg-[linear-gradient(180deg,var(--app-surface)_0%,var(--app-bg)_100%)] shadow-[0_32px_90px_rgba(0,0,0,0.5)]">
           <div className="flex items-center justify-between border-b border-[color:var(--app-border)] px-6 py-4">
             <div>
-              <div className="text-lg font-semibold text-[var(--app-text)]">Elegir icono de la instancia</div>
+              <div className="text-lg font-semibold text-[var(--app-text)]">
+                {tr('Elegir icono de la instancia', 'Choose instance icon')}
+              </div>
               <div className="mt-1 text-sm text-[var(--app-subtle)]">
-                Usa presets, sube una imagen o busca iconos transparentes desde la web.
+                {tr(
+                  'Usa presets o sube una imagen personalizada desde tu PC.',
+                  'Use built-in presets or upload a custom image from your PC.'
+                )}
               </div>
             </div>
             <button
@@ -1217,14 +1394,16 @@ function CreateInstanceWindow(): React.JSX.Element {
               onClick={handleCloseIconPicker}
               className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 text-sm text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]"
             >
-              Cerrar
+              {tr('Cerrar', 'Close')}
             </button>
           </div>
 
           <div className="grid min-h-0 flex-1 gap-6 overflow-hidden p-6 lg:grid-cols-[280px_minmax(0,1fr)]">
             <div className="space-y-4 overflow-y-auto pr-1 custom-scrollbar">
               <div className="rounded-[24px] border border-[color:var(--app-border)] bg-[linear-gradient(180deg,var(--app-surface-2)_0%,var(--app-surface)_100%)] p-5">
-                <div className="text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">Vista previa</div>
+                <div className="text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">
+                  {tr('Vista previa', 'Preview')}
+                </div>
                 <div className="mt-4 rounded-[24px] border border-[color:var(--app-border)] bg-[radial-gradient(circle_at_top_left,var(--app-accent-haze),transparent_55%),var(--app-surface)] p-5">
                   <div className="flex items-center gap-4">
                     <div
@@ -1243,7 +1422,7 @@ function CreateInstanceWindow(): React.JSX.Element {
                       {pickerSelectedIconSource ? (
                         <img
                           src={pickerSelectedIconSource}
-                          alt={pickerSelectedPresetIcon?.label ?? 'Icono de la instancia'}
+                          alt={pickerSelectedPresetIcon?.label ?? tr('Icono de la instancia', 'Instance icon')}
                           className="h-full w-full object-contain"
                         />
                       ) : (
@@ -1251,9 +1430,15 @@ function CreateInstanceWindow(): React.JSX.Element {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[var(--app-text)]">Icono actual</div>
+                      <div className="text-sm font-semibold text-[var(--app-text)]">
+                        {tr('Icono actual', 'Current icon')}
+                      </div>
                       <div className="mt-1 text-sm leading-6 text-[var(--app-subtle)]">
-                        {pickerSelectedPresetIcon?.label ?? 'Este icono se vera en tu lista de instancias y en otras vistas del launcher.'}
+                        {pickerSelectedPresetIcon?.label ??
+                          tr(
+                            'Este icono se verá en tu lista de instancias y en otras vistas del launcher.',
+                            'This icon will appear in your instances list and other launcher views.'
+                          )}
                       </div>
                     </div>
                   </div>
@@ -1266,7 +1451,9 @@ function CreateInstanceWindow(): React.JSX.Element {
                 disabled={isPickingIconFile}
                 className="w-full rounded-2xl border border-amber-300/25 bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] px-4 py-3 text-sm font-semibold text-white transition-all hover:translate-y-[-1px] hover:brightness-110 disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:brightness-100"
               >
-                {isPickingIconFile ? 'Abriendo selector...' : 'Subir imagen propia'}
+                {isPickingIconFile
+                  ? tr('Abriendo selector...', 'Opening picker...')
+                  : tr('Subir imagen propia', 'Upload custom image')}
               </button>
 
                 <button
@@ -1274,18 +1461,21 @@ function CreateInstanceWindow(): React.JSX.Element {
                   onClick={() => setPickerSelectedIcon(DEFAULT_INSTANCE_ICON)}
                   className="w-full rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-3 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)]"
                 >
-                  Restablecer icono por defecto
+                  {tr('Restablecer icono por defecto', 'Reset default icon')}
               </button>
 
               <div className="rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-4 text-sm leading-6 text-[var(--app-subtle)]">
-                Usa un preset de Minecraft o sube tu propia imagen desde tu PC. Cuando elijas una, se aplicara tambien en la lista de instancias.
+                {tr(
+                  'Usa un preset de Minecraft o sube tu propia imagen desde tu PC. Cuando elijas una, se aplicará también en la lista de instancias.',
+                  'Use a Minecraft preset or upload your own image from your PC. Once selected, it will also apply in your instances list.'
+                )}
               </div>
             </div>
 
             <div className="flex min-w-0 min-h-0 flex-col">
               <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] p-1.5">
                 <div className="rounded-xl bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] px-4 py-2 text-sm font-medium text-white shadow-[0_12px_24px_rgba(249,115,22,0.24)]">
-                  Presets Minecraft
+                  {tr('Presets Minecraft', 'Minecraft Presets')}
                 </div>
               </div>
 
@@ -1294,7 +1484,10 @@ function CreateInstanceWindow(): React.JSX.Element {
                   type="text"
                   value={iconSearch}
                   onChange={(e) => setIconSearch(e.target.value)}
-                  placeholder="Buscar presets, por ejemplo: pico, creeper, cofre..."
+                  placeholder={tr(
+                    'Buscar presets, por ejemplo: pico, creeper, cofre...',
+                    'Search presets, e.g. pickaxe, creeper, chest...'
+                  )}
                   className="h-11 w-full rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-amber-400 focus:outline-none"
                 />
 
@@ -1319,7 +1512,9 @@ function CreateInstanceWindow(): React.JSX.Element {
                         </div>
                         <div className="mt-3 text-sm font-semibold text-[var(--app-text)]">{entry.label}</div>
                         {isActive && (
-                          <div className="mt-2 text-[11px] font-semibold text-amber-300">Seleccionado</div>
+                          <div className="mt-2 text-[11px] font-semibold text-amber-300">
+                            {tr('Seleccionado', 'Selected')}
+                          </div>
                         )}
                       </button>
                     )
@@ -1331,7 +1526,10 @@ function CreateInstanceWindow(): React.JSX.Element {
 
           <div className="flex items-center justify-between border-t border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-6 py-4">
             <div className="text-sm text-[var(--app-subtle)]">
-              Elige un preset o sube tu propia imagen. Cuando te guste la vista previa, confirma el cambio.
+              {tr(
+                'Elige un preset o sube tu propia imagen. Cuando te guste la vista previa, confirma el cambio.',
+                'Pick a preset or upload your own image. When you like the preview, confirm the change.'
+              )}
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -1339,14 +1537,14 @@ function CreateInstanceWindow(): React.JSX.Element {
                 onClick={handleCloseIconPicker}
                 className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 py-2.5 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-2)]"
               >
-                Cancelar
+                {tr('Cancelar', 'Cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleApplyIconPicker}
                 className="rounded-xl border border-amber-300/25 bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110"
               >
-                Usar icono seleccionado
+                {tr('Usar icono seleccionado', 'Use selected icon')}
               </button>
             </div>
           </div>
@@ -1363,7 +1561,7 @@ function CreateInstanceWindow(): React.JSX.Element {
       <div className="drag-region flex items-center justify-between border-b border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--app-text)]">
           <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.55)]"></span>
-          Nueva Instancia
+          {tr('Nueva Instancia', 'New Instance')}
         </div>
         <button
           type="button"
@@ -1382,14 +1580,14 @@ function CreateInstanceWindow(): React.JSX.Element {
               className="group relative w-full aspect-square overflow-hidden rounded-xl border border-[color:var(--app-border)] bg-[radial-gradient(circle_at_top_left,var(--app-accent-haze),transparent_58%),linear-gradient(180deg,var(--app-surface)_0%,var(--app-surface-2)_100%)] p-3 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all hover:border-amber-300/40 hover:shadow-[0_16px_40px_var(--app-glow)]"
             >
             <div className="absolute right-2 top-2 rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-overlay)] px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-[var(--app-muted)]">
-              editar
+              {tr('editar', 'edit')}
             </div>
               <div className="flex h-full items-center justify-center">
                 <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border border-[color:var(--app-border-soft)] bg-[linear-gradient(135deg,#fff7ed_0%,#f8fafc_100%)] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
                   {selectedIconSource ? (
                     <img
                       src={selectedIconSource}
-                      alt="Icono de la instancia"
+                      alt={tr('Icono de la instancia', 'Instance icon')}
                       className="h-full w-full object-contain"
                     />
                   ) : (
@@ -1416,7 +1614,7 @@ function CreateInstanceWindow(): React.JSX.Element {
                       : 'bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]'
                   }`}
                 >
-                  <div className="text-sm">{item.label}</div>
+                  <div className="text-sm">{isEn ? item.labelEn : item.labelEs}</div>
                 </button>
               )
             })}
@@ -1426,18 +1624,23 @@ function CreateInstanceWindow(): React.JSX.Element {
         <div className="flex min-h-0 flex-1 flex-col bg-[linear-gradient(180deg,var(--app-surface)_0%,var(--app-bg)_100%)]">
           <div className="border-b border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] p-4">
             <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 items-center">
-              <label className="text-sm text-[var(--app-text)]">Nombre:</label>
+              <label className="text-sm text-[var(--app-text)]">{tr('Nombre:', 'Name:')}</label>
               <input
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
-                placeholder={importSource?.suggestedName || selectedModpack?.title || formData.version || 'Mi instancia'}
+                placeholder={
+                  importSource?.suggestedName ||
+                  selectedModpack?.title ||
+                  formData.version ||
+                  tr('Mi instancia', 'My instance')
+                }
                 className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] transition-colors focus:border-amber-400 focus:outline-none"
                 autoFocus
               />
-              <label className="text-sm text-[var(--app-text)]">Grupo:</label>
+              <label className="text-sm text-[var(--app-text)]">{tr('Grupo:', 'Group:')}</label>
               <div className="flex h-9 items-center justify-between rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-subtle)]">
-                <span>Sin grupo</span>
+                <span>{tr('Sin grupo', 'No group')}</span>
                 <span>▾</span>
               </div>
             </div>
@@ -1463,7 +1666,7 @@ function CreateInstanceWindow(): React.JSX.Element {
                 onClick={handleCancel}
                 className="h-9 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-5 text-sm text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-2)]"
               >
-                Cancel
+                {tr('Cancelar', 'Cancel')}
               </button>
               <button
                 type="submit"

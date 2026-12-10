@@ -1,4 +1,5 @@
 import React from 'react'
+import { useI18n } from '../../i18n'
 
 interface ChangelogEntry {
   version: string
@@ -359,17 +360,23 @@ function getReleaseTypeBadge(type: ChangelogEntry['type']): { label: string; cla
 }
 
 function UpdatesView(): React.JSX.Element {
+  const { tr } = useI18n()
   return (
     <div className="mx-auto w-full max-w-3xl pb-12">
       <div className="mb-7">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Notas de Versión</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+            {tr('Notas de Versión', 'Release Notes')}
+          </h2>
           <span className="rounded-full border border-[color:var(--app-accent)]/30 bg-[var(--app-accent-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--app-accent)]">
             {updates[0]?.version}
           </span>
         </div>
         <p className="mt-1 text-xs text-[var(--app-muted)]">
-          Historial de novedades, mejoras y correcciones de Mango Launcher.
+          {tr(
+            'Historial de novedades, mejoras y correcciones de Mango Launcher.',
+            'History of new features, improvements, and fixes in Mango Launcher.'
+          )}
         </p>
       </div>
 
@@ -378,7 +385,6 @@ function UpdatesView(): React.JSX.Element {
           const badge = getReleaseTypeBadge(update.type)
           return (
             <article key={update.version} className="relative">
-              {/* Timeline dot */}
               <span
                 className={`absolute -left-6 top-5 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 ${
                   index === 0
@@ -404,7 +410,7 @@ function UpdatesView(): React.JSX.Element {
                     </span>
                     {index === 0 && (
                       <span className="rounded-md bg-[var(--app-accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--app-accent-contrast)]">
-                        Actual
+                        {tr('Actual', 'Latest')}
                       </span>
                     )}
                   </div>
@@ -431,7 +437,7 @@ function UpdatesView(): React.JSX.Element {
       </div>
 
       <p className="mt-10 text-center text-xs text-[var(--app-subtle)]">
-        Desarrollado por yisusmango 🥭
+        {tr('Desarrollado por yisusmango 🥭', 'Built by yisusmango 🥭')}
       </p>
     </div>
   )

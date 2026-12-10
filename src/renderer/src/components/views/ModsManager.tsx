@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react'
 import Toast from '../Toast'
+import { useI18n } from '../../i18n'
 
 interface ModrinthMod {
   project_id: string
@@ -39,37 +40,42 @@ interface ModsManagerProps {
 
 type ContentType = 'mod' | 'shader' | 'resourcepack'
 
-const CONTENT_LABELS: Record<
+function getContentLabels(isEn: boolean): Record<
   ContentType,
   { plural: string; singular: string; explore: string; installed: string; folder: string; placeholder: string }
-> = {
-  mod: {
-    plural: 'Mods',
-    singular: 'Mod',
-    explore: 'Explorar Mods',
-    installed: 'Instalados',
-    folder: 'Carpeta mods',
-    placeholder: 'Buscar mods'
-  },
-  shader: {
-    plural: 'Shaders',
-    singular: 'Shader',
-    explore: 'Explorar Shaders',
-    installed: 'Instalados',
-    folder: 'Carpeta shaderpacks',
-    placeholder: 'Buscar shaders (Iris/Oculus se instala automático si falta)'
-  },
-  resourcepack: {
-    plural: 'Resource Packs',
-    singular: 'Resource Pack',
-    explore: 'Explorar Packs',
-    installed: 'Instalados',
-    folder: 'Carpeta resourcepacks',
-    placeholder: 'Buscar resource packs'
+> {
+  return {
+    mod: {
+      plural: 'Mods',
+      singular: 'Mod',
+      explore: isEn ? 'Browse Mods' : 'Explorar Mods',
+      installed: isEn ? 'Installed' : 'Instalados',
+      folder: isEn ? 'Mods folder' : 'Carpeta mods',
+      placeholder: isEn ? 'Search mods' : 'Buscar mods'
+    },
+    shader: {
+      plural: 'Shaders',
+      singular: 'Shader',
+      explore: isEn ? 'Browse Shaders' : 'Explorar Shaders',
+      installed: isEn ? 'Installed' : 'Instalados',
+      folder: isEn ? 'Shaderpacks folder' : 'Carpeta shaderpacks',
+      placeholder: isEn
+        ? 'Search shaders (Iris/Oculus installs automatically if missing)'
+        : 'Buscar shaders (Iris/Oculus se instala automático si falta)'
+    },
+    resourcepack: {
+      plural: 'Resource Packs',
+      singular: 'Resource Pack',
+      explore: isEn ? 'Browse Packs' : 'Explorar Packs',
+      installed: isEn ? 'Installed' : 'Instalados',
+      folder: isEn ? 'Resourcepacks folder' : 'Carpeta resourcepacks',
+      placeholder: isEn ? 'Search resource packs' : 'Buscar resource packs'
+    }
   }
 }
 
 function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManagerProps): React.JSX.Element {
+  const { isEn, tr } = useI18n()
   const isVanilla = instanceLoader.toLowerCase() === 'vanilla'
   const [contentType, setContentType] = useState<ContentType>(isVanilla ? 'resourcepack' : 'mod')
   const [activeTab, setActiveTab] = useState<'search' | 'installed'>('search')
@@ -83,7 +89,8 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   const [isUpdatingAllMods, setIsUpdatingAllMods] = useState(false)
   const [notification, setNotification] = useState<{ msg: string; files?: string[] } | null>(null)
 
-  const labels = CONTENT_LABELS[contentType]
+  const contentLabelsMap = getContentLabels(isEn)
+  const labels = contentLabelsMap[contentType]
   const isModBlockedByVanilla = isVanilla && contentType === 'mod'
 
   const normalizeLoader = (loader: string) => {
@@ -145,7 +152,12 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
       setSelectedMod(null)
     } catch (err: any) {
       console.error(`Error al buscar ${labels.plural.toLowerCase()}:`, err)
-      setError(`Hubo un error al buscar ${labels.plural.toLowerCase()}. Revisa tu conexión e inténtalo de nuevo.`)
+      setError(
+        tr(
+          `Hubo un error al buscar ${labels.plural.toLowerCase()}. Revisa tu conexión e inténtalo de nuevo.`,
+          `There was an error searching ${labels.plural.toLowerCase()}. Check your connection and try again.`
+        )
+      )
       setSelectedMod(null)
     } finally {
       setIsSearching(false)
@@ -185,7 +197,9 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
           const hasDependencies = files.length > 1
 
           setNotification({
-            msg: hasDependencies ? 'Se descargaron el mod y sus dependencias.' : 'Mod instalado correctamente.',
+            msg: hasDependencies
+              ? tr('Se descargaron el mod y sus dependencias.', 'Mod and its dependencies downloaded.')
+              : tr('Mod instalado correctamente.', 'Mod installed successfully.'),
             files
           })
         } else {
@@ -211,7 +225,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
       }
     } catch (err: any) {
       console.error('Error al instalar:', err)
-      setError(`Falló la instalación: ${err.message}`)
+      setError(tr(`Falló la instalación: ${err.message}`, `Installation failed: ${err.message}`))
     } finally {
       setInstallingMods((prev) => {
         const next = new Set(prev)
@@ -236,7 +250,15 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
   }
 
   const handleDeleteMod = async (fileName: string) => {
-    if (!confirm(`¿Estás seguro de que deseas eliminar ${fileName}?`)) return
+    if (
+      !confirm(
+        tr(
+          `¿Estás seguro de que deseas eliminar ${fileName}?`,
+          `Are you sure you want to delete ${fileName}?`
+        )
+      )
+    )
+      return
 
     try {
       const result =
@@ -310,7 +332,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                       : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]'
                   } ${disabledForVanilla ? 'opacity-45' : ''}`}
                 >
-                  {CONTENT_LABELS[type].plural}
+                  {contentLabelsMap[type].plural}
                 </button>
               )
             })}
@@ -362,8 +384,10 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
 
         {isModBlockedByVanilla ? (
           <div className="mt-3 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-4 py-3 text-xs text-[var(--app-muted)]">
-            Esta instancia es <strong className="text-[var(--app-text)]">Vanilla</strong> y no admite mods. Usa{' '}
-            <strong className="text-[var(--app-text)]">Resource Packs</strong> o cambia el loader desde el Editor de Instancia.
+            {tr(
+              'Esta instancia es Vanilla y no admite mods. Usa Resource Packs o cambia el loader desde el Editor de Instancia.',
+              'This instance is Vanilla and does not support mods. Use Resource Packs or switch the loader in the Instance Editor.'
+            )}
           </div>
         ) : (
           activeTab === 'search' && (
@@ -371,7 +395,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--app-subtle)]" />
               <input
                 type="text"
-                placeholder={`${labels.placeholder} para Minecraft ${instanceVersion}...`}
+                placeholder={`${labels.placeholder} ${tr('para', 'for')} Minecraft ${instanceVersion}...`}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] py-2.5 pl-10 pr-4 text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none transition-colors focus:border-[var(--app-accent)]"
@@ -400,7 +424,9 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
             <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/40">
               <div className="flex items-center justify-between border-b border-[color:var(--app-border-soft)] px-4 py-3">
                 <span className="text-xs font-semibold text-[var(--app-text)]">
-                  {isSearching ? 'Buscando en Modrinth...' : `${compatibleResults.length} resultados`}
+                  {isSearching
+                    ? tr('Buscando en Modrinth...', 'Searching Modrinth...')
+                    : `${compatibleResults.length} ${tr('resultados', 'results')}`}
                 </span>
                 <span className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--app-muted)]">
                   {contentType === 'mod' ? normalizeLoader(instanceLoader) : labels.plural}
@@ -412,12 +438,17 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                   <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-[color:var(--app-border-soft)] px-6 text-center">
                     <Package className="mb-3 h-8 w-8 text-[var(--app-subtle)]" />
                     <p className="text-sm font-semibold text-[var(--app-text)]">
-                      {query.trim().length === 0 ? 'Cargando recomendaciones' : 'Sin resultados'}
+                      {query.trim().length === 0
+                        ? tr('Cargando recomendaciones', 'Loading recommendations')
+                        : tr('Sin resultados', 'No results')}
                     </p>
                     <p className="mt-1 max-w-xs text-xs text-[var(--app-muted)]">
                       {query.trim().length === 0
-                        ? 'Buscando contenido popular compatible con tu instancia.'
-                        : 'Prueba con otro término de búsqueda.'}
+                        ? tr(
+                            'Buscando contenido popular compatible con tu instancia.',
+                            'Finding popular content compatible with your instance.'
+                          )
+                        : tr('Prueba con otro término de búsqueda.', 'Try another search term.')}
                     </p>
                   </div>
                 ) : (
@@ -459,14 +490,14 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                                     {mod.title}
                                   </h4>
                                   <p className="truncate text-[11px] text-[var(--app-subtle)]">
-                                    por {mod.author}
+                                    {tr('por', 'by')} {mod.author}
                                   </p>
                                 </div>
 
                                 {isInstalled && (
                                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
                                     <Check className="h-3 w-3" />
-                                    Instalado
+                                    {tr('Instalado', 'Installed')}
                                   </span>
                                 )}
                               </div>
@@ -517,7 +548,8 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                           {selectedMod.title}
                         </h2>
                         <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-                          por <span className="font-medium text-[var(--app-text)]">{selectedMod.author}</span>
+                          {tr('por', 'by')}{' '}
+                          <span className="font-medium text-[var(--app-text)]">{selectedMod.author}</span>
                         </p>
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           <span className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--app-muted)]">
@@ -534,7 +566,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                   <div className="custom-scrollbar flex-1 space-y-3 overflow-y-auto p-4">
                     <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] p-3.5">
                       <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                        Descripción
+                        {tr('Descripción', 'Description')}
                       </p>
                       <p className="text-xs leading-relaxed text-[var(--app-muted)]">
                         {selectedMod.description}
@@ -544,7 +576,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                     <div className="grid grid-cols-3 gap-2.5">
                       <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] p-3">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                          Descargas
+                          {tr('Descargas', 'Downloads')}
                         </p>
                         <p className="mt-1 text-sm font-bold tabular-nums text-[var(--app-text)]">
                           {formatDownloads(selectedMod.downloads)}
@@ -552,7 +584,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                       </div>
                       <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] p-3">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                          Versión
+                          {tr('Versión', 'Version')}
                         </p>
                         <p className="mt-1 text-sm font-bold tabular-nums text-[var(--app-text)]">
                           {normalizeVersion(instanceVersion)}
@@ -595,17 +627,17 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                       {checkIfInstalled(selectedMod) ? (
                         <>
                           <Check className="h-4 w-4" />
-                          Ya instalado
+                          {tr('Ya instalado', 'Already installed')}
                         </>
                       ) : installingMods.has(selectedMod.project_id) ? (
                         <>
                           <RefreshCw className="h-4 w-4 animate-spin" />
-                          Instalando...
+                          {tr('Instalando...', 'Installing...')}
                         </>
                       ) : (
                         <>
                           <Download className="h-4 w-4" />
-                          Instalar {labels.singular}
+                          {tr('Instalar', 'Install')} {labels.singular}
                         </>
                       )}
                     </button>
@@ -616,9 +648,14 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                   <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
                     <Sparkles className="h-6 w-6" />
                   </div>
-                  <h3 className="text-sm font-bold text-[var(--app-text)]">Panel de detalle</h3>
+                  <h3 className="text-sm font-bold text-[var(--app-text)]">
+                    {tr('Panel de detalle', 'Details panel')}
+                  </h3>
                   <p className="mt-1 max-w-xs text-xs leading-relaxed text-[var(--app-muted)]">
-                    Selecciona un elemento de la lista para ver su descripción, descargas e instalarlo con sus dependencias.
+                    {tr(
+                      'Selecciona un elemento de la lista para ver su descripción, descargas e instalarlo con sus dependencias.',
+                      'Select an item from the list to view its description, downloads, and install it with its dependencies.'
+                    )}
                   </p>
                 </div>
               )}
@@ -630,19 +667,22 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
             <section className="flex flex-col justify-between rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/40 p-4">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                  Resumen local
+                  {tr('Resumen local', 'Local summary')}
                 </p>
                 <h3 className="mt-1 text-base font-bold text-[var(--app-text)]">
-                  Tus {labels.plural}
+                  {tr('Tus', 'Your')} {labels.plural}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--app-muted)]">
-                  Activa, desactiva o elimina archivos sin salir del launcher.
+                  {tr(
+                    'Activa, desactiva o elimina archivos sin salir del launcher.',
+                    'Enable, disable, or delete files without leaving the launcher.'
+                  )}
                 </p>
 
                 <div className="mt-4 grid gap-2.5">
                   <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-3.5 py-2.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                      Instalados
+                      {tr('Instalados', 'Installed')}
                     </p>
                     <p className="mt-0.5 text-xl font-bold tabular-nums text-[var(--app-text)]">
                       {installedCount}
@@ -651,7 +691,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-                        Activos
+                        {tr('Activos', 'Enabled')}
                       </p>
                       <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-400">
                         {enabledCount}
@@ -659,7 +699,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                     </div>
                     <div className="rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2.5">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-red-400">
-                        Inactivos
+                        {tr('Inactivos', 'Disabled')}
                       </p>
                       <p className="mt-0.5 text-lg font-bold tabular-nums text-red-400">
                         {installedCount - enabledCount}
@@ -685,7 +725,9 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                       })
                     } catch (err: any) {
                       setNotification({
-                        msg: err?.message || 'Error al buscar actualizaciones de mods.'
+                        msg:
+                          err?.message ||
+                          tr('Error al buscar actualizaciones de mods.', 'Error checking for mod updates.')
                       })
                     } finally {
                       setIsUpdatingAllMods(false)
@@ -694,16 +736,20 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                   className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--app-accent)] px-3.5 py-2.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_20px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${isUpdatingAllMods ? 'animate-spin' : ''}`} />
-                  {isUpdatingAllMods ? 'Actualizando...' : 'Actualizar mods (1 clic)'}
+                  {isUpdatingAllMods
+                    ? tr('Actualizando...', 'Updating...')
+                    : tr('Actualizar mods (1 clic)', 'Update mods (1-click)')}
                 </button>
               )}
             </section>
 
             <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/40">
               <div className="flex items-center justify-between border-b border-[color:var(--app-border-soft)] px-4 py-3">
-                <span className="text-xs font-semibold text-[var(--app-text)]">Archivos locales</span>
+                <span className="text-xs font-semibold text-[var(--app-text)]">
+                  {tr('Archivos locales', 'Local files')}
+                </span>
                 <span className="rounded-md bg-[var(--app-surface)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--app-muted)]">
-                  {installedCount} archivos
+                  {installedCount} {tr('archivos', 'files')}
                 </span>
               </div>
 
@@ -712,10 +758,16 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                   <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-[color:var(--app-border-soft)] px-6 text-center">
                     <Package className="mb-3 h-8 w-8 text-[var(--app-subtle)]" />
                     <h4 className="text-sm font-semibold text-[var(--app-text)]">
-                      Aún no hay {labels.plural.toLowerCase()} instalados
+                      {tr(
+                        `Aún no hay ${labels.plural.toLowerCase()} instalados`,
+                        `No ${labels.plural.toLowerCase()} installed yet`
+                      )}
                     </h4>
                     <p className="mt-1 max-w-xs text-xs text-[var(--app-muted)]">
-                      Usa la pestaña {labels.explore} para buscar contenido compatible.
+                      {tr(
+                        `Usa la pestaña ${labels.explore} para buscar contenido compatible.`,
+                        `Use the ${labels.explore} tab to browse compatible content.`
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -754,7 +806,7 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                                 mod.isEnabled ? 'text-emerald-400' : 'text-red-400'
                               }`}
                             >
-                              {mod.isEnabled ? 'Activo' : 'Desactivado'}
+                              {mod.isEnabled ? tr('Activo', 'Enabled') : tr('Desactivado', 'Disabled')}
                             </span>
                           </div>
                         </div>
@@ -770,14 +822,14 @@ function ModsManager({ instanceId, instanceVersion, instanceLoader }: ModsManage
                             }`}
                           >
                             <Power className="h-3 w-3" />
-                            {mod.isEnabled ? 'Desactivar' : 'Activar'}
+                            {mod.isEnabled ? tr('Desactivar', 'Disable') : tr('Activar', 'Enable')}
                           </button>
 
                           <button
                             type="button"
                             onClick={() => void handleDeleteMod(mod.fileName)}
                             className="flex h-7 w-7 items-center justify-center rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20"
-                            title="Eliminar archivo"
+                            title={tr('Eliminar archivo', 'Delete file')}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

@@ -10,6 +10,7 @@ import {
   Feather,
   Gamepad2,
   Globe,
+  Languages,
   Layers,
   Palette,
   Rocket,
@@ -20,6 +21,7 @@ import {
   Users,
   X
 } from 'lucide-react'
+import { useI18n, type AppLanguage } from '../../i18n'
 
 interface OnboardingModalProps {
   currentTheme: string
@@ -56,22 +58,14 @@ interface ActiveAccountSkin {
   capes?: MinecraftCape[]
 }
 
-const STEPS = [
-  { id: 0, label: 'Bienvenida' },
-  { id: 1, label: 'Tu Cuenta' },
-  { id: 2, label: 'Skin y Capas' },
-  { id: 3, label: 'Estilo y RAM' },
-  { id: 4, label: 'Explora Mango' }
-] as const
-
 const THEME_PREVIEWS = [
-  { value: 'warm', label: 'Mango', badge: 'Default', swatch: '#ff9a3c', bg: '#1e1611', surface: '#2b2019' },
-  { value: 'emerald', label: 'Esmeralda', swatch: '#10b981', bg: '#0e1c16', surface: '#152a21' },
-  { value: 'end', label: 'End', swatch: '#c084fc', bg: '#161023', surface: '#211834' },
-  { value: 'diamond', label: 'Diamante', swatch: '#38bdf8', bg: '#0d1a26', surface: '#142738' },
-  { value: 'nether', label: 'Nether', swatch: '#f43f5e', bg: '#211012', surface: '#31181c' },
-  { value: 'dark', label: 'Oscuro', swatch: '#7068ff', bg: '#12141b', surface: '#1c1f29' },
-  { value: 'light', label: 'Claro', swatch: '#c76d2d', bg: '#fffaf2', surface: '#f5eadb' }
+  { value: 'warm', labelEs: 'Mango', labelEn: 'Mango', badgeEs: 'Default', badgeEn: 'Default', swatch: '#ff9a3c', bg: '#1e1611', surface: '#2b2019' },
+  { value: 'emerald', labelEs: 'Esmeralda', labelEn: 'Emerald', swatch: '#10b981', bg: '#0e1c16', surface: '#152a21' },
+  { value: 'end', labelEs: 'End', labelEn: 'End', swatch: '#c084fc', bg: '#161023', surface: '#211834' },
+  { value: 'diamond', labelEs: 'Diamante', labelEn: 'Diamond', swatch: '#38bdf8', bg: '#0d1a26', surface: '#142738' },
+  { value: 'nether', labelEs: 'Nether', labelEn: 'Nether', swatch: '#f43f5e', bg: '#211012', surface: '#31181c' },
+  { value: 'dark', labelEs: 'Oscuro', labelEn: 'Dark', swatch: '#7068ff', bg: '#12141b', surface: '#1c1f29' },
+  { value: 'light', labelEs: 'Claro', labelEn: 'Light', swatch: '#c76d2d', bg: '#fffaf2', surface: '#f5eadb' }
 ]
 
 function CapeThumbnail({ src }: { src: string | null }): React.JSX.Element {
@@ -103,7 +97,17 @@ export default function OnboardingModal({
   onThemeChange,
   onComplete
 }: OnboardingModalProps): React.JSX.Element {
+  const { lang, setLang, tr } = useI18n()
   const [step, setStep] = useState<number>(0)
+
+  const STEPS = [
+    { id: 0, label: tr('Idioma', 'Language') },
+    { id: 1, label: tr('Bienvenida', 'Welcome') },
+    { id: 2, label: tr('Tu Cuenta', 'Account') },
+    { id: 3, label: tr('Skin y Capas', 'Skin & Capes') },
+    { id: 4, label: tr('Estilo y RAM', 'Style & RAM') },
+    { id: 5, label: tr('Explora Mango', 'Explore Mango') }
+  ]
 
   // Auth state
   const [authData, setAuthData] = useState<AuthData>({ selectedId: null, accounts: [] })
@@ -170,9 +174,9 @@ export default function OnboardingModal({
     void init()
   }, [])
 
-  // Initialize 3D Skin Viewer when Step 2 (Skin y Capas) is active
+  // Initialize 3D Skin Viewer when Step 3 (Skin & Capes) is active
   useEffect(() => {
-    if (step !== 2) {
+    if (step !== 3) {
       if (viewerRef.current) {
         viewerRef.current.dispose()
         viewerRef.current = null
@@ -210,7 +214,7 @@ export default function OnboardingModal({
   // Sync skin texture onto 3D viewer
   useEffect(() => {
     const viewer = viewerRef.current
-    if (!viewer || step !== 2 || !activeSkin?.skinUrl) return
+    if (!viewer || step !== 3 || !activeSkin?.skinUrl) return
     void viewer.loadSkin(activeSkin.skinUrl, {
       model: activeSkin.variant === 'slim' ? 'slim' : 'default'
     })
@@ -219,7 +223,7 @@ export default function OnboardingModal({
   // Sync cape & elytra onto 3D viewer
   useEffect(() => {
     const viewer = viewerRef.current
-    if (!viewer || step !== 2) return
+    if (!viewer || step !== 3) return
     const capeSource = selectedCape?.dataUrl || selectedCape?.url || null
     if (!capeSource) {
       viewer.loadCape(null)
@@ -231,11 +235,15 @@ export default function OnboardingModal({
   // Sync pose animation
   useEffect(() => {
     const viewer = viewerRef.current
-    if (!viewer || step !== 2) return
+    if (!viewer || step !== 3) return
     if (poseMode === 'walk') viewer.animation = new WalkingAnimation()
     else if (poseMode === 'run') viewer.animation = new RunningAnimation()
     else viewer.animation = new IdleAnimation()
   }, [poseMode, step])
+
+  const handleLanguagePick = async (nextLang: AppLanguage) => {
+    await setLang(nextLang)
+  }
 
   const handleMicrosoftLogin = async () => {
     if (isLoggingIn) return
@@ -246,13 +254,28 @@ export default function OnboardingModal({
       if (newData) {
         setAuthData(newData)
         window.dispatchEvent(new CustomEvent('mango-auth-changed'))
-        setAuthFeedback({ kind: 'success', text: '¡Sesión de Microsoft iniciada! Cargando tu skin y capas...' })
+        setAuthFeedback({
+          kind: 'success',
+          text: tr(
+            '¡Sesión de Microsoft iniciada! Cargando tu skin y capas...',
+            'Microsoft sign-in complete! Loading your skin and capes...'
+          )
+        })
         void refreshSkinAndCapes()
       } else {
-        setAuthFeedback({ kind: 'error', text: 'No se completó el inicio de sesión con Microsoft.' })
+        setAuthFeedback({
+          kind: 'error',
+          text: tr(
+            'No se completó el inicio de sesión con Microsoft.',
+            'Microsoft sign-in was not completed.'
+          )
+        })
       }
     } catch {
-      setAuthFeedback({ kind: 'error', text: 'Ocurrió un error al conectar con Xbox Live.' })
+      setAuthFeedback({
+        kind: 'error',
+        text: tr('Ocurrió un error al conectar con Xbox Live.', 'Error connecting to Xbox Live.')
+      })
     } finally {
       setIsLoggingIn(false)
     }
@@ -268,10 +291,16 @@ export default function OnboardingModal({
       setAuthData(newData)
       setOfflineName('')
       window.dispatchEvent(new CustomEvent('mango-auth-changed'))
-      setAuthFeedback({ kind: 'success', text: 'Perfil Offline creado correctamente.' })
+      setAuthFeedback({
+        kind: 'success',
+        text: tr('Perfil Offline creado correctamente.', 'Offline profile created successfully.')
+      })
       void refreshSkinAndCapes()
     } catch {
-      setAuthFeedback({ kind: 'error', text: 'No se pudo crear el perfil Offline.' })
+      setAuthFeedback({
+        kind: 'error',
+        text: tr('No se pudo crear el perfil Offline.', 'Could not create offline profile.')
+      })
     } finally {
       setIsLoggingIn(false)
     }
@@ -280,7 +309,7 @@ export default function OnboardingModal({
   const handleThemePick = async (themeVal: string) => {
     setSelectedTheme(themeVal)
     onThemeChange(themeVal)
-    await window.api.saveSettings({ theme: themeVal } as any)
+    await window.api.saveSettings({ theme: themeVal })
   }
 
   const handleRamChange = async (value: number) => {
@@ -289,11 +318,11 @@ export default function OnboardingModal({
     await window.api.saveSettings({
       javaMinMemory: String(minVal),
       javaMaxMemory: String(value)
-    } as any)
+    })
   }
 
   const handleFinish = async () => {
-    await window.api.saveSettings({ onboardingCompleted: true } as any)
+    await window.api.saveSettings({ onboardingCompleted: true })
     onComplete()
   }
 
@@ -306,7 +335,6 @@ export default function OnboardingModal({
 
   return createPortal(
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
-      {/* Ambient theme glow behind modal */}
       <div
         className="pointer-events-none fixed inset-0 opacity-45"
         style={{
@@ -315,7 +343,7 @@ export default function OnboardingModal({
       />
 
       <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-[0_32px_90px_rgba(0,0,0,0.55)]">
-        {/* Top Header + Discord-style Step Progress */}
+        {/* Top Header + Step Progress */}
         <div className="border-b border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/50 px-6 py-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
@@ -325,7 +353,8 @@ export default function OnboardingModal({
               <div>
                 <p className="text-xs font-bold tracking-tight text-[var(--app-text)]">Mango Launcher</p>
                 <p className="text-[11px] text-[var(--app-subtle)]">
-                  Paso {step + 1} de {STEPS.length} · {STEPS[step].label}
+                  {tr(`Paso ${step + 1} de ${STEPS.length}`, `Step ${step + 1} of ${STEPS.length}`)} ·{' '}
+                  {STEPS[step].label}
                 </p>
               </div>
             </div>
@@ -335,13 +364,13 @@ export default function OnboardingModal({
               onClick={() => void handleFinish()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-border)] hover:text-[var(--app-text)]"
             >
-              Saltar
+              {tr('Saltar', 'Skip')}
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {/* Segmented progress bar */}
-          <div className="mt-3.5 grid grid-cols-5 gap-1.5">
+          <div className="mt-3.5 grid grid-cols-6 gap-1.5">
             {STEPS.map((item) => {
               const isDone = item.id < step
               const isCurrent = item.id === step
@@ -367,20 +396,81 @@ export default function OnboardingModal({
 
         {/* Body Content */}
         <div className="custom-scrollbar flex-1 overflow-y-auto px-6 py-6 sm:px-8">
-          {/* STEP 0: WELCOME */}
+          {/* STEP 0: LANGUAGE PICKER */}
           {step === 0 && (
+            <div className="mx-auto flex max-w-lg flex-col items-center py-4 text-center">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[color:var(--app-accent)]/35 bg-[var(--app-accent-soft)] text-[var(--app-accent)] shadow-[0_12px_28px_var(--app-glow)]">
+                <Languages className="h-7 w-7" />
+              </div>
+              <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+                Elige tu idioma / Choose your language
+              </h2>
+              <p className="mt-1.5 text-xs text-[var(--app-muted)]">
+                {tr(
+                  'Puedes cambiar el idioma en cualquier momento desde Ajustes.',
+                  'You can change the language anytime in Settings.'
+                )}
+              </p>
+
+              <div className="mt-7 grid w-full gap-3.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => void handleLanguagePick('es')}
+                  className={`flex flex-col items-center gap-2 rounded-2xl border p-5 transition-all ${
+                    lang === 'es'
+                      ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] ring-1 ring-[var(--app-accent)]'
+                      : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 hover:border-[color:var(--app-border)]'
+                  }`}
+                >
+                  <span className="text-3xl">🇲🇽</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-base font-bold text-[var(--app-text)]">Español</span>
+                    {lang === 'es' && <Check className="h-4 w-4 text-[var(--app-accent)]" />}
+                  </div>
+                  <span className="text-[11px] text-[var(--app-muted)]">
+                    Interfaz completa en español
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleLanguagePick('en')}
+                  className={`flex flex-col items-center gap-2 rounded-2xl border p-5 transition-all ${
+                    lang === 'en'
+                      ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] ring-1 ring-[var(--app-accent)]'
+                      : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 hover:border-[color:var(--app-border)]'
+                  }`}
+                >
+                  <span className="text-3xl">🇺🇸</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-base font-bold text-[var(--app-text)]">English</span>
+                    {lang === 'en' && <Check className="h-4 w-4 text-[var(--app-accent)]" />}
+                  </div>
+                  <span className="text-[11px] text-[var(--app-muted)]">
+                    Full launcher interface in English
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 1: WELCOME */}
+          {step === 1 && (
             <div className="flex flex-col items-center text-center">
               <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl border border-[color:var(--app-accent)]/35 bg-[var(--app-accent-soft)] text-3xl shadow-[0_14px_34px_var(--app-glow)]">
                 🥭
               </div>
               <span className="rounded-full border border-[color:var(--app-accent)]/30 bg-[var(--app-accent-soft)] px-3 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[var(--app-accent)]">
-                Bienvenido a Mango Launcher
+                {tr('Bienvenido a Mango Launcher', 'Welcome to Mango Launcher')}
               </span>
               <h2 className="mt-3 text-2xl font-bold tracking-tight text-[var(--app-text)] sm:text-3xl">
-                Tu nueva casa para Minecraft
+                {tr('Tu nueva casa para Minecraft', 'Your new home for Minecraft')}
               </h2>
               <p className="mt-2 max-w-lg text-xs leading-relaxed text-[var(--app-muted)] sm:text-sm">
-                En menos de un minuto dejaremos todo listo: inicia sesión, mira tu skin y capas en 3D, elige tu tema favorito y descubre todo lo que puedes hacer aquí.
+                {tr(
+                  'En menos de un minuto dejaremos todo listo: inicia sesión, mira tu skin y capas en 3D, elige tu tema favorito y descubre todo lo que puedes hacer aquí.',
+                  'In less than a minute we will set everything up: sign in, preview your 3D skin and official capes, pick your favorite theme, and explore what Mango can do.'
+                )}
               </p>
 
               <div className="mt-6 grid w-full gap-3 text-left sm:grid-cols-2">
@@ -389,9 +479,14 @@ export default function OnboardingModal({
                     <Layers className="h-4.5 w-4.5" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[var(--app-text)]">Instancias, Mods y .mrpack</h4>
+                    <h4 className="text-xs font-bold text-[var(--app-text)]">
+                      {tr('Instancias, Mods y .mrpack', 'Instances, Mods & .mrpack')}
+                    </h4>
                     <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                      Vanilla, Fabric, Forge, Quilt y NeoForge con Modrinth integrado en 1 clic.
+                      {tr(
+                        'Vanilla, Fabric, Forge, Quilt y NeoForge con Modrinth integrado en 1 clic.',
+                        'Vanilla, Fabric, Forge, Quilt, and NeoForge with 1-click Modrinth integration.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -401,9 +496,14 @@ export default function OnboardingModal({
                     <Shirt className="h-4.5 w-4.5" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[var(--app-text)]">Skins 3D y Capas Oficiales</h4>
+                    <h4 className="text-xs font-bold text-[var(--app-text)]">
+                      {tr('Skins 3D y Capas Oficiales', '3D Skins & Official Capes')}
+                    </h4>
                     <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                      Cambia de skin y equipa tus capas de Microsoft con vista previa de Elytra.
+                      {tr(
+                        'Cambia de skin y equipa tus capas de Microsoft con vista previa de Elytra.',
+                        'Swap skins and equip your Microsoft capes with live Elytra preview.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -413,9 +513,14 @@ export default function OnboardingModal({
                     <Globe className="h-4.5 w-4.5" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[var(--app-text)]">Servidores Quick Join</h4>
+                    <h4 className="text-xs font-bold text-[var(--app-text)]">
+                      {tr('Servidores Quick Join', 'Quick Join Servers')}
+                    </h4>
                     <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                      Ping en vivo con latencia ms y entrada directa al servidor en 1 clic.
+                      {tr(
+                        'Ping en vivo con latencia ms y entrada directa al servidor en 1 clic.',
+                        'Real-time ping with ms latency and 1-click direct server join.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -425,9 +530,14 @@ export default function OnboardingModal({
                     <Users className="h-4.5 w-4.5" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[var(--app-text)]">Mango Social y Mundos P2P</h4>
+                    <h4 className="text-xs font-bold text-[var(--app-text)]">
+                      {tr('Mango Social y Mundos P2P', 'Mango Social & P2P Worlds')}
+                    </h4>
                     <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
-                      Chat, parties, compartir modpacks y mundos singleplayer en LAN sin abrir puertos.
+                      {tr(
+                        'Chat, parties, compartir modpacks y mundos singleplayer en LAN sin abrir puertos.',
+                        'Chat, parties, modpack sharing, and P2P LAN worlds without port forwarding.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -435,16 +545,21 @@ export default function OnboardingModal({
             </div>
           )}
 
-          {/* STEP 1: ACCOUNT LOGIN */}
-          {step === 1 && (
+          {/* STEP 2: ACCOUNT LOGIN */}
+          {step === 2 && (
             <div className="mx-auto max-w-md">
               <div className="text-center">
                 <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
                   <UserCheck className="h-6 w-6" />
                 </div>
-                <h2 className="text-xl font-bold text-[var(--app-text)]">Conecta tu cuenta</h2>
+                <h2 className="text-xl font-bold text-[var(--app-text)]">
+                  {tr('Conecta tu cuenta', 'Connect your account')}
+                </h2>
                 <p className="mt-1 text-xs text-[var(--app-muted)]">
-                  Inicia sesión ahora para que en el siguiente paso veas tu skin 3D y tus capas oficiales en vivo.
+                  {tr(
+                    'Inicia sesión ahora para que en el siguiente paso veas tu skin 3D y tus capas oficiales en vivo.',
+                    'Sign in now so you can preview your live 3D skin and official capes in the next step.'
+                  )}
                 </p>
               </div>
 
@@ -462,14 +577,14 @@ export default function OnboardingModal({
                       </p>
                       <p className="text-[11px] font-medium text-emerald-400">
                         {activeAccount.type === 'microsoft'
-                          ? 'Cuenta Microsoft · Premium activa'
-                          : 'Cuenta Offline activa'}
+                          ? tr('Cuenta Microsoft · Premium activa', 'Microsoft · Premium active')
+                          : tr('Cuenta Offline activa', 'Offline account active')}
                       </p>
                     </div>
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
                     <Check className="h-3.5 w-3.5" />
-                    Lista
+                    {tr('Lista', 'Ready')}
                   </span>
                 </div>
               )}
@@ -495,16 +610,16 @@ export default function OnboardingModal({
                 >
                   <Gamepad2 className="h-4.5 w-4.5" />
                   {isLoggingIn
-                    ? 'Abriendo inicio de sesión de Xbox Live...'
+                    ? tr('Abriendo inicio de sesión de Xbox Live...', 'Opening Xbox Live sign-in...')
                     : activeAccount?.type === 'microsoft'
-                      ? 'Volver a iniciar / Cambiar cuenta Microsoft'
-                      : 'Iniciar sesión con Microsoft'}
+                      ? tr('Volver a iniciar / Cambiar cuenta Microsoft', 'Re-sign in / Switch Microsoft account')
+                      : tr('Iniciar sesión con Microsoft', 'Sign in with Microsoft')}
                 </button>
 
                 <div className="relative flex items-center">
                   <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
                   <span className="mx-3 shrink-0 text-[10px] font-semibold uppercase tracking-widest text-[var(--app-subtle)]">
-                    O crea un perfil offline
+                    {tr('O crea un perfil offline', 'Or create an offline profile')}
                   </span>
                   <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
                 </div>
@@ -514,7 +629,7 @@ export default function OnboardingModal({
                     type="text"
                     value={offlineName}
                     onChange={(e) => setOfflineName(e.target.value)}
-                    placeholder="Nombre de usuario..."
+                    placeholder={tr('Nombre de usuario...', 'Username...')}
                     disabled={isLoggingIn}
                     className="flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2.5 text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none focus:border-[var(--app-accent)]"
                   />
@@ -523,30 +638,37 @@ export default function OnboardingModal({
                     disabled={isLoggingIn || !offlineName.trim()}
                     className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-2.5 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-accent)] disabled:opacity-50"
                   >
-                    Entrar
+                    {tr('Entrar', 'Sign in')}
                   </button>
                 </form>
 
                 <p className="flex items-center justify-center gap-1.5 text-[11px] text-[var(--app-subtle)]">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                  Tus credenciales se cifran localmente y nunca se comparten.
+                  {tr(
+                    'Tus credenciales se cifran localmente y nunca se comparten.',
+                    'Your credentials are encrypted locally and never shared.'
+                  )}
                 </p>
               </div>
             </div>
           )}
 
-          {/* STEP 2: LIVE 3D SKIN & CAPES */}
-          {step === 2 && (
+          {/* STEP 3: LIVE 3D SKIN & CAPES */}
+          {step === 3 && (
             <div>
               <div className="mb-4 text-center sm:text-left">
-                <h2 className="text-xl font-bold text-[var(--app-text)]">Tu Skin 3D y Capas Oficiales</h2>
+                <h2 className="text-xl font-bold text-[var(--app-text)]">
+                  {tr('Tu Skin 3D y Capas Oficiales', 'Your 3D Skin & Official Capes')}
+                </h2>
                 <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-                  Previsualiza tu personaje en 3D, prueba tus capas de Microsoft y activa el modo Elytra al instante.
+                  {tr(
+                    'Previsualiza tu personaje en 3D, prueba tus capas de Microsoft y activa el modo Elytra al instante.',
+                    'Preview your character in 3D, try on your Microsoft capes, and toggle Elytra mode live.'
+                  )}
                 </p>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-[240px_minmax(0,1fr)]">
-                {/* 3D Canvas */}
                 <div className="flex flex-col items-center rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/60 p-3">
                   <div
                     className="relative flex items-center justify-center overflow-hidden rounded-xl border border-[color:var(--app-border-soft)]"
@@ -558,7 +680,7 @@ export default function OnboardingModal({
                     <canvas ref={canvasRef} className="cursor-grab active:cursor-grabbing" />
                     {isLoadingSkin && (
                       <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs font-medium text-white backdrop-blur-xs">
-                        Cargando skin...
+                        {tr('Cargando skin...', 'Loading skin...')}
                       </div>
                     )}
                   </div>
@@ -575,7 +697,11 @@ export default function OnboardingModal({
                             : 'bg-[var(--app-surface)] text-[var(--app-muted)] hover:text-[var(--app-text)]'
                         }`}
                       >
-                        {mode === 'walk' ? 'Caminar' : mode === 'run' ? 'Correr' : 'Quieto'}
+                        {mode === 'walk'
+                          ? tr('Caminar', 'Walk')
+                          : mode === 'run'
+                            ? tr('Correr', 'Run')
+                            : tr('Quieto', 'Idle')}
                       </button>
                     ))}
                     <button
@@ -589,21 +715,20 @@ export default function OnboardingModal({
                       }`}
                     >
                       <Feather className="h-3 w-3" />
-                      {capeEquipment === 'elytra' ? 'Elytra' : 'Capa'}
+                      {capeEquipment === 'elytra' ? 'Elytra' : tr('Capa', 'Cape')}
                     </button>
                   </div>
                 </div>
 
-                {/* Right: Account & Capes */}
                 <div className="flex flex-col justify-between gap-4">
                   <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/60 p-4">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
-                          Jugador activo
+                          {tr('Jugador activo', 'Active player')}
                         </p>
                         <p className="mt-0.5 text-base font-bold text-[var(--app-text)]">
-                          {activeSkin?.username || activeAccount?.username || 'Invitado'}
+                          {activeSkin?.username || activeAccount?.username || tr('Invitado', 'Guest')}
                         </p>
                       </div>
                       {activeSkin?.isMicrosoft ? (
@@ -613,10 +738,10 @@ export default function OnboardingModal({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setStep(1)}
+                          onClick={() => setStep(2)}
                           className="rounded-lg border border-[color:var(--app-accent)]/40 bg-[var(--app-accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-accent)]"
                         >
-                          Iniciar sesión
+                          {tr('Iniciar sesión', 'Sign in')}
                         </button>
                       )}
                     </div>
@@ -625,7 +750,7 @@ export default function OnboardingModal({
                       <div className="mb-2.5 flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
                           <Sparkles className="h-3.5 w-3.5 text-[var(--app-accent)]" />
-                          Tus Capas Oficiales ({availableCapes.length})
+                          {tr(`Tus Capas Oficiales (${availableCapes.length})`, `Official Capes (${availableCapes.length})`)}
                         </span>
                         {selectedCape && (
                           <button
@@ -633,31 +758,42 @@ export default function OnboardingModal({
                             onClick={() => setCapeEquipment((prev) => (prev === 'cape' ? 'elytra' : 'cape'))}
                             className="text-[11px] font-semibold text-[var(--app-accent)] hover:underline"
                           >
-                            Ver como {capeEquipment === 'cape' ? 'Elytra' : 'Capa'}
+                            {capeEquipment === 'cape'
+                              ? tr('Ver como Elytra', 'Preview as Elytra')
+                              : tr('Ver como Capa', 'Preview as Cape')}
                           </button>
                         )}
                       </div>
 
                       {!activeSkin?.isMicrosoft ? (
                         <p className="text-xs leading-relaxed text-[var(--app-muted)]">
-                          Inicia sesión con una cuenta de Microsoft en el paso anterior para ver y probar todas tus capas oficiales aquí en 3D.
+                          {tr(
+                            'Inicia sesión con una cuenta de Microsoft en el paso anterior para ver y probar todas tus capas oficiales aquí en 3D.',
+                            'Sign in with a Microsoft account in the previous step to preview and try on all your official capes in 3D.'
+                          )}
                         </p>
                       ) : activeSkin.sessionExpired ? (
                         <div className="space-y-2">
                           <p className="text-xs text-amber-400">
-                            Tu sesión de Microsoft expiró. Vuelve al paso anterior e inicia sesión para cargar tus capas.
+                            {tr(
+                              'Tu sesión de Microsoft expiró. Vuelve al paso anterior e inicia sesión para cargar tus capas.',
+                              'Your Microsoft session expired. Go back to the previous step and sign in to load your capes.'
+                            )}
                           </p>
                           <button
                             type="button"
-                            onClick={() => setStep(1)}
+                            onClick={() => setStep(2)}
                             className="rounded-lg bg-[var(--app-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--app-accent-contrast)]"
                           >
-                            Ir a iniciar sesión
+                            {tr('Ir a iniciar sesión', 'Go to sign in')}
                           </button>
                         </div>
                       ) : availableCapes.length === 0 ? (
                         <p className="text-xs text-[var(--app-muted)]">
-                          Esta cuenta aún no tiene capas desbloqueadas, pero podrás cambiar de skin PNG o importar por username desde la pestaña Skins 3D.
+                          {tr(
+                            'Esta cuenta aún no tiene capas desbloqueadas, pero podrás cambiar de skin PNG o importar por username desde la pestaña Skins 3D.',
+                            'This account has no unlocked capes yet, but you can upload PNG skins or import by username from the 3D Skins tab.'
+                          )}
                         </p>
                       ) : (
                         <div className="custom-scrollbar grid max-h-40 grid-cols-2 gap-2 overflow-y-auto pr-1">
@@ -680,7 +816,9 @@ export default function OnboardingModal({
                                     {cape.alias}
                                   </p>
                                   {cape.state === 'ACTIVE' && (
-                                    <span className="text-[10px] font-medium text-emerald-400">Equipada</span>
+                                    <span className="text-[10px] font-medium text-emerald-400">
+                                      {tr('Equipada', 'Equipped')}
+                                    </span>
                                   )}
                                 </div>
                               </button>
@@ -692,28 +830,37 @@ export default function OnboardingModal({
                   </div>
 
                   <p className="text-[11px] text-[var(--app-subtle)]">
-                    Tip: En la pestaña <strong>Skins 3D</strong> podrás guardar tu biblioteca local, importar skins por username y aplicarlas directo a Mojang en 1 clic.
+                    {tr(
+                      'Tip: En la pestaña Skins 3D podrás guardar tu biblioteca local, importar skins por username y aplicarlas directo a Mojang en 1 clic.',
+                      'Tip: In the 3D Skins tab you can save a local library, import skins by username, and apply them to Mojang in 1 click.'
+                    )}
                   </p>
                 </div>
               </div>
             </div>
           )}
 
-          {/* STEP 3: THEME & RAM */}
-          {step === 3 && (
+          {/* STEP 4: THEME & RAM */}
+          {step === 4 && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-xl font-bold text-[var(--app-text)]">Hazlo tuyo</h2>
+                <h2 className="text-xl font-bold text-[var(--app-text)]">
+                  {tr('Hazlo tuyo', 'Make it yours')}
+                </h2>
                 <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-                  Elige el tema visual del launcher (se aplica en vivo) y ajusta la memoria RAM para Minecraft.
+                  {tr(
+                    'Elige el tema visual del launcher (se aplica en vivo) y ajusta la memoria RAM para Minecraft.',
+                    'Choose your visual theme (applies live) and set how much RAM Minecraft can use.'
+                  )}
                 </p>
               </div>
 
-              {/* Live Theme Grid */}
               <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/60 p-4">
                 <div className="mb-3 flex items-center gap-2">
                   <Palette className="h-4 w-4 text-[var(--app-accent)]" />
-                  <span className="text-xs font-bold text-[var(--app-text)]">Tema Visual</span>
+                  <span className="text-xs font-bold text-[var(--app-text)]">
+                    {tr('Tema Visual', 'Visual Theme')}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {THEME_PREVIEWS.map((t) => {
@@ -750,12 +897,14 @@ export default function OnboardingModal({
                         </div>
                         <div className="flex items-center justify-between px-0.5">
                           <span className="truncate text-[11px] font-semibold text-[var(--app-text)]">
-                            {t.label}
+                            {tr(t.labelEs, t.labelEn)}
                           </span>
                           {isPicked ? (
                             <Check className="h-3 w-3 text-[var(--app-accent)]" />
-                          ) : t.badge ? (
-                            <span className="text-[9px] font-semibold text-[var(--app-subtle)]">{t.badge}</span>
+                          ) : t.badgeEs ? (
+                            <span className="text-[9px] font-semibold text-[var(--app-subtle)]">
+                              {tr(t.badgeEs, t.badgeEn || t.badgeEs)}
+                            </span>
                           ) : null}
                         </div>
                       </button>
@@ -764,15 +913,16 @@ export default function OnboardingModal({
                 </div>
               </div>
 
-              {/* RAM Slider */}
               <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/60 p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Cpu className="h-4 w-4 text-[var(--app-accent)]" />
-                    <span className="text-xs font-bold text-[var(--app-text)]">Memoria RAM para Minecraft</span>
+                    <span className="text-xs font-bold text-[var(--app-text)]">
+                      {tr('Memoria RAM para Minecraft', 'Minecraft RAM Allocation')}
+                    </span>
                   </div>
                   <span className="rounded-md bg-[var(--app-surface)] px-2.5 py-0.5 text-xs font-bold tabular-nums text-[var(--app-accent)]">
-                    {ramMaxGb} GB / {totalRamGb} GB en tu PC
+                    {ramMaxGb} GB / {totalRamGb} GB {tr('en tu PC', 'total')}
                   </span>
                 </div>
 
@@ -792,61 +942,81 @@ export default function OnboardingModal({
                   className="h-2 w-full cursor-pointer appearance-none rounded-full bg-[var(--app-surface-3)] accent-[var(--app-accent)]"
                 />
                 <p className="mt-2 text-[11px] text-[var(--app-subtle)]">
-                  Recomendado: 4 GB para Vanilla/Fabric ligero, 6–8 GB para modpacks grandes. Puedes cambiarlo por instancia después.
+                  {tr(
+                    'Recomendado: 4 GB para Vanilla/Fabric ligero, 6–8 GB para modpacks grandes. Puedes cambiarlo por instancia después.',
+                    'Recommended: 4 GB for Vanilla/light Fabric, 6–8 GB for heavy modpacks. You can customize RAM per instance later.'
+                  )}
                 </p>
               </div>
             </div>
           )}
 
-          {/* STEP 4: READY / FULL SHOWCASE */}
-          {step === 4 && (
+          {/* STEP 5: READY / FULL SHOWCASE */}
+          {step === 5 && (
             <div className="flex flex-col items-center text-center">
               <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)] shadow-[0_12px_28px_var(--app-glow)]">
                 <Rocket className="h-7 w-7" />
               </div>
-              <h2 className="text-2xl font-bold text-[var(--app-text)]">¡Todo listo para jugar!</h2>
+              <h2 className="text-2xl font-bold text-[var(--app-text)]">
+                {tr('¡Todo listo para jugar!', 'All set to play!')}
+              </h2>
               <p className="mt-1 max-w-md text-xs text-[var(--app-muted)]">
-                Aquí tienes un resumen rápido de todas las herramientas que ya tienes disponibles en Mango Launcher:
+                {tr(
+                  'Aquí tienes un resumen rápido de todas las herramientas que ya tienes disponibles en Mango Launcher:',
+                  'Here is a quick overview of everything ready for you in Mango Launcher:'
+                )}
               </p>
 
               <div className="mt-5 grid w-full gap-3 text-left sm:grid-cols-2">
                 <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 p-4">
                   <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-[var(--app-text)]">
                     <Layers className="h-4 w-4 text-[var(--app-accent)]" />
-                    Instancias + Detector de Crashes
+                    {tr('Instancias + Detector de Crashes', 'Instances + Crash Detector')}
                   </div>
                   <p className="text-[11px] leading-relaxed text-[var(--app-muted)]">
-                    Arrastra archivos <span className="font-mono text-[var(--app-text)]">.mrpack</span>, cambia de loader sin perder mundos y actualiza tus mods de Modrinth en 1 clic.
+                    {tr(
+                      'Arrastra archivos .mrpack, cambia de loader sin perder mundos y actualiza tus mods de Modrinth en 1 clic.',
+                      'Drag & drop .mrpack files, switch loaders without losing worlds, and update Modrinth mods in 1 click.'
+                    )}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 p-4">
                   <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-[var(--app-text)]">
                     <Globe className="h-4 w-4 text-[var(--app-accent)]" />
-                    Servidores Quick Join
+                    {tr('Servidores Quick Join', 'Quick Join Servers')}
                   </div>
                   <p className="text-[11px] leading-relaxed text-[var(--app-muted)]">
-                    Guarda tus servidores favoritos, revisa jugadores en vivo y latencia real, y entra directo sin pasar por el menú principal.
+                    {tr(
+                      'Guarda tus servidores favoritos, revisa jugadores en vivo y latencia real, y entra directo sin pasar por el menú principal.',
+                      'Save favorite servers, check live player counts and real ping, and jump straight in without the main menu.'
+                    )}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 p-4">
                   <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-[var(--app-text)]">
                     <Users className="h-4 w-4 text-[var(--app-accent)]" />
-                    Mango Social & World Share P2P
+                    {tr('Mango Social & World Share P2P', 'Mango Social & P2P World Share')}
                   </div>
                   <p className="text-[11px] leading-relaxed text-[var(--app-muted)]">
-                    Agrega amigos, arma parties, manda tus modpacks por chat y abre tus mundos Singleplayer en LAN P2P sin contratar servidor.
+                    {tr(
+                      'Agrega amigos, arma parties, manda tus modpacks por chat y abre tus mundos Singleplayer en LAN P2P sin contratar servidor.',
+                      'Add friends, form parties, share modpacks in chat, and host singleplayer worlds over P2P LAN with no server needed.'
+                    )}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 p-4">
                   <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-[var(--app-text)]">
                     <Camera className="h-4 w-4 text-[var(--app-accent)]" />
-                    Galería Pro y Limpiador
+                    {tr('Galería Pro y Estadísticas', 'Pro Gallery & Stats')}
                   </div>
                   <p className="text-[11px] leading-relaxed text-[var(--app-muted)]">
-                    Copia capturas F2 al portapapeles en 1 clic, compártelas en el chat y libera espacio de logs antiguos desde Ajustes.
+                    {tr(
+                      'Copia capturas F2 al portapapeles en 1 clic, revisa tu racha diaria y libera espacio de logs desde Ajustes.',
+                      'Copy F2 screenshots in 1 click, track your daily streak, and clean old logs from Settings.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -863,7 +1033,7 @@ export default function OnboardingModal({
             className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] disabled:pointer-events-none disabled:opacity-35"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Anterior
+            {tr('Anterior', 'Back')}
           </button>
 
           <div className="flex items-center gap-1.5">
@@ -883,7 +1053,7 @@ export default function OnboardingModal({
               onClick={() => setStep((prev) => Math.min(STEPS.length - 1, prev + 1))}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-5 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90"
             >
-              Siguiente
+              {tr('Siguiente', 'Next')}
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           ) : (
@@ -892,7 +1062,7 @@ export default function OnboardingModal({
               onClick={() => void handleFinish()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-5 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90"
             >
-              ¡Empezar a jugar!
+              {tr('¡Empezar a jugar!', 'Start playing!')}
               <Rocket className="h-3.5 w-3.5" />
             </button>
           )}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Clock, Eraser, Pencil, Play, Puzzle, Star, Trash2 } from 'lucide-react'
 import { getInstanceIconText, resolveInstanceIconSource } from '../../utils/instanceIcons'
+import { useI18n } from '../../i18n'
 
 export interface MinecraftInstanceItem {
   id: string
@@ -68,6 +69,7 @@ function InstanceCard({
   onEdit,
   onTogglePin
 }: InstanceCardProps): React.JSX.Element {
+  const { tr } = useI18n()
   const [isCleaning, setIsCleaning] = useState<boolean>(false)
   const loaderColorClass = getLoaderColor(instance.loader)
   const iconSource = resolveInstanceIconSource(instance.icon)
@@ -99,12 +101,11 @@ function InstanceCard({
   return (
     <div
       onDoubleClick={handleLaunch}
-      title="Doble clic para jugar"
+      title={tr('Doble clic para jugar', 'Double click to play')}
       className={`group relative flex flex-col justify-between rounded-2xl border bg-[var(--app-surface)] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-2)] hover:shadow-[0_14px_30px_var(--app-glow)] ${
         instance.pinned ? 'border-amber-400/40' : 'border-[color:var(--app-border)]'
       }`}
     >
-      {/* Top section: icon, title, favorite */}
       <div className="flex items-start gap-3">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)] p-1.5">
           {iconSource ? (
@@ -115,10 +116,7 @@ function InstanceCard({
         </div>
 
         <div className="min-w-0 flex-1 pr-6">
-          <h3
-            className="truncate text-sm font-semibold text-[var(--app-text)]"
-            title={instance.name}
-          >
+          <h3 className="truncate text-sm font-semibold text-[var(--app-text)]" title={instance.name}>
             {instance.name}
           </h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -133,7 +131,7 @@ function InstanceCard({
             {instance.javaMaxMemory && (
               <span
                 className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[var(--app-subtle)]"
-                title="RAM personalizada para esta instancia"
+                title={tr('RAM personalizada para esta instancia', 'Custom RAM for this instance')}
               >
                 {instance.javaMaxMemory}G
               </span>
@@ -141,7 +139,6 @@ function InstanceCard({
           </div>
         </div>
 
-        {/* Favorite Star */}
         <button
           type="button"
           onClick={(e) => {
@@ -153,19 +150,19 @@ function InstanceCard({
               ? 'bg-amber-500/15 text-amber-400 opacity-100'
               : 'text-[var(--app-subtle)] opacity-0 hover:bg-[var(--app-surface-3)] hover:text-amber-400 group-hover:opacity-100'
           }`}
-          title={instance.pinned ? 'Quitar de favoritas' : 'Fijar como favorita'}
+          title={instance.pinned ? tr('Quitar de favoritas', 'Unpin favorite') : tr('Fijar como favorita', 'Pin as favorite')}
         >
           <Star className={`h-3.5 w-3.5 ${instance.pinned ? 'fill-amber-400' : ''}`} />
         </button>
       </div>
 
-      {/* Meta: Playtime */}
       <div className="mt-3.5 flex items-center gap-1.5 text-[11px] text-[var(--app-subtle)]">
         <Clock className="h-3 w-3" />
-        <span className="tabular-nums">{formattedPlaytime} jugados</span>
+        <span className="tabular-nums">
+          {formattedPlaytime} {tr('jugados', 'played')}
+        </span>
       </div>
 
-      {/* Bottom Action Bar */}
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[color:var(--app-border-soft)] pt-3">
         <button
           type="button"
@@ -173,7 +170,7 @@ function InstanceCard({
           className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
         >
           <Play className="h-3.5 w-3.5 fill-current" />
-          Jugar
+          {tr('Jugar', 'Play')}
         </button>
 
         <div className="flex items-center gap-1">
@@ -184,7 +181,7 @@ function InstanceCard({
               onConfigure()
             }}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-3)] hover:text-[var(--app-accent)]"
-            title="Mods, shaders y resource packs"
+            title={tr('Mods, shaders y resource packs', 'Mods, shaders & resource packs')}
           >
             <Puzzle className="h-3.5 w-3.5" />
           </button>
@@ -196,7 +193,7 @@ function InstanceCard({
               onEdit()
             }}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]"
-            title="Editar instancia"
+            title={tr('Editar instancia', 'Edit instance')}
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -208,7 +205,7 @@ function InstanceCard({
             className={`flex h-7 w-7 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-emerald-500/15 hover:text-emerald-400 ${
               isCleaning ? 'cursor-not-allowed opacity-50' : ''
             }`}
-            title="Limpiar logs (.gz)"
+            title={tr('Limpiar logs (.gz)', 'Clean logs (.gz)')}
           >
             <Eraser className={`h-3.5 w-3.5 ${isCleaning ? 'animate-spin' : ''}`} />
           </button>
@@ -220,7 +217,7 @@ function InstanceCard({
               onDelete(instance.id)
             }}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-red-500/15 hover:text-red-400"
-            title="Eliminar instancia"
+            title={tr('Eliminar instancia', 'Delete instance')}
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>

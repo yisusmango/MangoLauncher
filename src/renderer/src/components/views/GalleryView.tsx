@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Trash2, FolderOpen, Camera, X, Send, Copy, Check, ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react'
+import { useI18n } from '../../i18n'
 
 interface MinecraftInstance {
   id: string
@@ -51,6 +52,7 @@ async function compressScreenshotToDataUrl(imageUrl: string): Promise<string> {
 }
 
 export default function GalleryView(): React.JSX.Element {
+  const { tr, isEn } = useI18n()
   const [instances, setInstances] = useState<MinecraftInstance[]>([])
   const [selectedInstance, setSelectedInstance] = useState<string>('ALL')
   const [screenshots, setScreenshots] = useState<ScreenshotData[]>([])
@@ -188,7 +190,7 @@ export default function GalleryView(): React.JSX.Element {
 
   const formatDate = (timestamp: number): string => {
     const date = new Date(timestamp)
-    return date.toLocaleDateString('es-ES', {
+    return date.toLocaleDateString(isEn ? 'en-US' : 'es-ES', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -202,17 +204,21 @@ export default function GalleryView(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col pb-8">
-      {/* Unified Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Galería</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+              {tr('Galería', 'Gallery')}
+            </h2>
             <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-muted)]">
               {screenshots.length}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-            Copia al portapapeles en 1 clic, comparte en Mango Social o navega con ← / →
+            {tr(
+              'Copia al portapapeles en 1 clic, comparte en Mango Social o navega con ← / →',
+              'Copy to clipboard in 1 click, share in Mango Social, or browse with ← / →'
+            )}
           </p>
         </div>
 
@@ -223,7 +229,9 @@ export default function GalleryView(): React.JSX.Element {
             onChange={(e) => setSelectedInstance(e.target.value)}
             className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs font-medium text-[var(--app-text)] outline-none transition-colors hover:border-[color:var(--app-accent)] focus:border-[var(--app-accent)]"
           >
-            <option value="ALL">Todas las instancias ({instances.length})</option>
+            <option value="ALL">
+              {tr(`Todas las instancias (${instances.length})`, `All instances (${instances.length})`)}
+            </option>
             {instances.map((instance) => (
               <option key={instance.id} value={instance.id}>
                 {instance.name} ({instance.version})
@@ -236,16 +244,15 @@ export default function GalleryView(): React.JSX.Element {
               type="button"
               onClick={handleOpenFolder}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-accent)]"
-              title="Abrir carpeta de capturas"
+              title={tr('Abrir carpeta de capturas', 'Open screenshots folder')}
             >
               <FolderOpen className="h-3.5 w-3.5" />
-              Abrir carpeta
+              {tr('Abrir carpeta', 'Open folder')}
             </button>
           )}
         </div>
       </div>
 
-      {/* Content */}
       <div className="flex-1">
         {isLoading ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -261,9 +268,16 @@ export default function GalleryView(): React.JSX.Element {
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
               <Camera className="h-7 w-7" />
             </div>
-            <h3 className="text-base font-semibold text-[var(--app-text)]">Sin capturas todavía</h3>
+            <h3 className="text-base font-semibold text-[var(--app-text)]">
+              {tr('Sin capturas todavía', 'No screenshots yet')}
+            </h3>
             <p className="mt-1 max-w-sm text-xs text-[var(--app-muted)]">
-              Presiona <span className="font-mono font-semibold text-[var(--app-text)]">F2</span> dentro de Minecraft para guardar capturas y verlas aquí automáticamente.
+              {tr('Presiona', 'Press')}{' '}
+              <span className="font-mono font-semibold text-[var(--app-text)]">F2</span>{' '}
+              {tr(
+                'dentro de Minecraft para guardar capturas y verlas aquí automáticamente.',
+                'in Minecraft to take screenshots and see them here automatically.'
+              )}
             </p>
           </div>
         ) : (
@@ -319,7 +333,7 @@ export default function GalleryView(): React.JSX.Element {
                             ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
                             : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]'
                         }`}
-                        title={isCopied ? 'Copiada' : 'Copiar imagen al portapapeles'}
+                        title={isCopied ? tr('Copiada', 'Copied') : tr('Copiar imagen al portapapeles', 'Copy image to clipboard')}
                       >
                         {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
@@ -329,7 +343,7 @@ export default function GalleryView(): React.JSX.Element {
                         onClick={() => void handleShareScreenshot(screenshot)}
                         disabled={sharingKey === key}
                         className="flex h-7 w-7 items-center justify-center rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-accent)] disabled:opacity-50"
-                        title="Enviar al chat social"
+                        title={tr('Enviar al chat social', 'Share to social chat')}
                       >
                         <Send className="h-3.5 w-3.5" />
                       </button>
@@ -339,7 +353,7 @@ export default function GalleryView(): React.JSX.Element {
                         onClick={() => void handleDeleteScreenshot(screenshot, index)}
                         disabled={isDeletingKey === key}
                         className="flex h-7 w-7 items-center justify-center rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50"
-                        title="Eliminar captura"
+                        title={tr('Eliminar captura', 'Delete screenshot')}
                       >
                         {isDeletingKey === key ? (
                           <div className="h-3 w-3 animate-spin rounded-full border-2 border-red-400 border-t-transparent" />
@@ -356,7 +370,6 @@ export default function GalleryView(): React.JSX.Element {
         )}
       </div>
 
-      {/* Lightbox */}
       {activeLightbox && selectedIndex !== null && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
@@ -370,7 +383,8 @@ export default function GalleryView(): React.JSX.Element {
               <div className="min-w-0">
                 <h2 className="truncate text-sm font-semibold text-[var(--app-text)]">{activeLightbox.name}</h2>
                 <p className="text-[11px] text-[var(--app-subtle)]">
-                  {activeLightbox.instanceName} · {selectedIndex + 1} / {screenshots.length} · Usa ← / → para navegar
+                  {activeLightbox.instanceName} · {selectedIndex + 1} / {screenshots.length} ·{' '}
+                  {tr('Usa ← / → para navegar', 'Use ← / → to navigate')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -384,13 +398,13 @@ export default function GalleryView(): React.JSX.Element {
                   }`}
                 >
                   {copiedKey === activeLightboxKey ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedKey === activeLightboxKey ? 'Copiada' : 'Copiar imagen'}
+                  {copiedKey === activeLightboxKey ? tr('Copiada', 'Copied') : tr('Copiar imagen', 'Copy image')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedIndex(null)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
-                  title="Cerrar (Esc)"
+                  title={tr('Cerrar (Esc)', 'Close (Esc)')}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -403,7 +417,7 @@ export default function GalleryView(): React.JSX.Element {
                   type="button"
                   onClick={() => setSelectedIndex((selectedIndex - 1 + screenshots.length) % screenshots.length)}
                   className="absolute left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white transition-colors hover:bg-black/85"
-                  title="Anterior (←)"
+                  title={tr('Anterior (←)', 'Previous (←)')}
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -420,7 +434,7 @@ export default function GalleryView(): React.JSX.Element {
                   type="button"
                   onClick={() => setSelectedIndex((selectedIndex + 1) % screenshots.length)}
                   className="absolute right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white transition-colors hover:bg-black/85"
-                  title="Siguiente (→)"
+                  title={tr('Siguiente (→)', 'Next (→)')}
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>

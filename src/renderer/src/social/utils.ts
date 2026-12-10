@@ -119,31 +119,37 @@ export function parseUtcTimestamp(value: string): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+function isEnglishUi(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.lang === 'en'
+}
+
 export function formatRelativeTime(value: string | null): string {
-  if (!value) return 'Sin registro'
+  const en = isEnglishUi()
+  if (!value) return en ? 'No record' : 'Sin registro'
 
   const parsed = parseUtcTimestamp(value)
-  if (!parsed) return 'Sin registro'
+  if (!parsed) return en ? 'No record' : 'Sin registro'
 
   const diffMs = Date.now() - parsed.getTime()
   const diffMinutes = Math.max(0, Math.floor(diffMs / 60000))
 
-  if (diffMinutes < 1) return 'Hace unos segundos'
-  if (diffMinutes < 60) return `Hace ${diffMinutes} min`
+  if (diffMinutes < 1) return en ? 'Just now' : 'Hace unos segundos'
+  if (diffMinutes < 60) return en ? `${diffMinutes} min ago` : `Hace ${diffMinutes} min`
 
   const diffHours = Math.floor(diffMinutes / 60)
-  if (diffHours < 24) return `Hace ${diffHours} h`
+  if (diffHours < 24) return en ? `${diffHours} h ago` : `Hace ${diffHours} h`
 
   const diffDays = Math.floor(diffHours / 24)
-  return `Hace ${diffDays} d`
+  return en ? `${diffDays} d ago` : `Hace ${diffDays} d`
 }
 
 export function formatShortDate(value: string | null | undefined): string {
-  if (!value) return 'Sin registro'
+  const en = isEnglishUi()
+  if (!value) return en ? 'No record' : 'Sin registro'
   const parsed = parseUtcTimestamp(value)
-  if (!parsed) return 'Sin registro'
+  if (!parsed) return en ? 'No record' : 'Sin registro'
 
-  return parsed.toLocaleDateString('es-ES', {
+  return parsed.toLocaleDateString(en ? 'en-US' : 'es-ES', {
     day: 'numeric',
     month: 'short',
     year: 'numeric'
@@ -151,19 +157,20 @@ export function formatShortDate(value: string | null | undefined): string {
 }
 
 export function formatActivityElapsed(createdAt: number, now: number): string {
+  const en = isEnglishUi()
   const diffMs = Math.max(0, now - createdAt)
   const diffSeconds = Math.floor(diffMs / 1000)
 
-  if (diffSeconds < 60) return `Hace ${diffSeconds}s`
+  if (diffSeconds < 60) return en ? `${diffSeconds}s ago` : `Hace ${diffSeconds}s`
 
   const diffMinutes = Math.floor(diffSeconds / 60)
-  if (diffMinutes < 60) return `Hace ${diffMinutes}m`
+  if (diffMinutes < 60) return en ? `${diffMinutes}m ago` : `Hace ${diffMinutes}m`
 
   const diffHours = Math.floor(diffMinutes / 60)
-  if (diffHours < 24) return `Hace ${diffHours}h`
+  if (diffHours < 24) return en ? `${diffHours}h ago` : `Hace ${diffHours}h`
 
   const diffDays = Math.floor(diffHours / 24)
-  return `Hace ${diffDays}d`
+  return en ? `${diffDays}d ago` : `Hace ${diffDays}d`
 }
 
 export function getStatusStyles(status: FriendPresence['status'], mode?: PresenceMode): string {
@@ -195,8 +202,11 @@ export function getNoticeStyles(kind: InlineNotice['kind']): string {
 }
 
 export function describePresence(presence: FriendPresence): { badge: string; subtitle: string; detail: string } {
+  const en = isEnglishUi()
   const isDnd = presence.status !== 'offline' && presence.presence_mode === 'dnd'
   const customNote = presence.status !== 'offline' ? presence.custom_status : null
+  const dndBadge = en ? 'DND' : 'No molestar'
+  const onlineBadge = en ? 'Online' : 'En línea'
 
   if (presence.status === 'in_game') {
     const versionLine = [presence.mc_version, presence.loader].filter(Boolean).join(' ')
@@ -211,14 +221,20 @@ export function describePresence(presence: FriendPresence): { badge: string; sub
     const detail = customNote
       ? `"${customNote}"`
       : currentInstance && !repeatsVersion
-        ? `Instancia: ${currentInstance}`
+        ? `${en ? 'Instance' : 'Instancia'}: ${currentInstance}`
         : presence.server_address
-          ? `Servidor: ${presence.server_address}`
-          : 'Dentro del juego.'
+          ? `${en ? 'Server' : 'Servidor'}: ${presence.server_address}`
+          : en
+            ? 'In game.'
+            : 'Dentro del juego.'
 
     return {
-      badge: isDnd ? 'No molestar' : 'Jugando',
-      subtitle: versionLine ? `Jugando ${versionLine}` : 'Jugando Minecraft',
+      badge: isDnd ? dndBadge : en ? 'Playing' : 'Jugando',
+      subtitle: versionLine
+        ? `${en ? 'Playing' : 'Jugando'} ${versionLine}`
+        : en
+          ? 'Playing Minecraft'
+          : 'Jugando Minecraft',
       detail
     }
   }
@@ -228,39 +244,51 @@ export function describePresence(presence: FriendPresence): { badge: string; sub
 
     const launcherLabels: Record<string, { badge: string; subtitle: string; detail: string }> = {
       idle: {
-        badge: isDnd ? 'No molestar' : 'Idle',
-        subtitle: 'Idle en Mango Launcher',
-        detail: customNote ? `"${customNote}"` : 'Sin actividad desde hace 5 minutos.'
+        badge: isDnd ? dndBadge : 'Idle',
+        subtitle: en ? 'Idle in Mango Launcher' : 'Idle en Mango Launcher',
+        detail: customNote
+          ? `"${customNote}"`
+          : en
+            ? 'Inactive for 5 minutes.'
+            : 'Sin actividad desde hace 5 minutos.'
       },
       instances: {
-        badge: isDnd ? 'No molestar' : 'En linea',
-        subtitle: 'Viendo Instancias',
-        detail: customNote ? `"${customNote}"` : 'Gestionando sus perfiles y versiones de juego.'
+        badge: isDnd ? dndBadge : onlineBadge,
+        subtitle: en ? 'Viewing Instances' : 'Viendo Instancias',
+        detail: customNote
+          ? `"${customNote}"`
+          : en
+            ? 'Managing game profiles and versions.'
+            : 'Gestionando sus perfiles y versiones de juego.'
       },
       settings: {
-        badge: isDnd ? 'No molestar' : 'En linea',
-        subtitle: 'Viendo Ajustes',
-        detail: customNote ? `"${customNote}"` : 'Configurando el launcher.'
+        badge: isDnd ? dndBadge : onlineBadge,
+        subtitle: en ? 'Viewing Settings' : 'Viendo Ajustes',
+        detail: customNote ? `"${customNote}"` : en ? 'Configuring the launcher.' : 'Configurando el launcher.'
       },
       updates: {
-        badge: isDnd ? 'No molestar' : 'En linea',
-        subtitle: 'Viendo Notas de version',
-        detail: customNote ? `"${customNote}"` : 'Revisando cambios y novedades.'
+        badge: isDnd ? dndBadge : onlineBadge,
+        subtitle: en ? 'Viewing Release Notes' : 'Viendo Notas de versión',
+        detail: customNote ? `"${customNote}"` : en ? 'Checking changes and updates.' : 'Revisando cambios y novedades.'
       },
       gallery: {
-        badge: isDnd ? 'No molestar' : 'En linea',
-        subtitle: 'Viendo Galeria',
-        detail: customNote ? `"${customNote}"` : 'Revisando capturas de pantalla.'
+        badge: isDnd ? dndBadge : onlineBadge,
+        subtitle: en ? 'Viewing Gallery' : 'Viendo Galería',
+        detail: customNote ? `"${customNote}"` : en ? 'Browsing screenshots.' : 'Revisando capturas de pantalla.'
       },
       friends: {
-        badge: isDnd ? 'No molestar' : 'En linea',
-        subtitle: 'Viendo Amigos',
-        detail: customNote ? `"${customNote}"` : 'Revisando solicitudes y presencia social.'
+        badge: isDnd ? dndBadge : onlineBadge,
+        subtitle: en ? 'Viewing Friends' : 'Viendo Amigos',
+        detail: customNote
+          ? `"${customNote}"`
+          : en
+            ? 'Checking friend requests and presence.'
+            : 'Revisando solicitudes y presencia social.'
       },
       console: {
-        badge: isDnd ? 'No molestar' : 'En linea',
-        subtitle: 'Viendo Consola',
-        detail: customNote ? `"${customNote}"` : 'Revisando logs del launcher.'
+        badge: isDnd ? dndBadge : onlineBadge,
+        subtitle: en ? 'Viewing Console' : 'Viendo Consola',
+        detail: customNote ? `"${customNote}"` : en ? 'Checking launcher logs.' : 'Revisando logs del launcher.'
       }
     }
 
@@ -270,16 +298,16 @@ export function describePresence(presence: FriendPresence): { badge: string; sub
     }
 
     return {
-      badge: isDnd ? 'No molestar' : 'En linea',
-      subtitle: 'En Mango Launcher',
-      detail: customNote ? `"${customNote}"` : 'Activo dentro del launcher.'
+      badge: isDnd ? dndBadge : onlineBadge,
+      subtitle: en ? 'In Mango Launcher' : 'En Mango Launcher',
+      detail: customNote ? `"${customNote}"` : en ? 'Active in the launcher.' : 'Activo dentro del launcher.'
     }
   }
 
   return {
-    badge: 'Desconectado',
-    subtitle: 'Sin conexion activa',
-    detail: `Ultima vez visto: ${formatRelativeTime(presence.last_seen)}`
+    badge: en ? 'Offline' : 'Desconectado',
+    subtitle: en ? 'Not connected' : 'Sin conexión activa',
+    detail: `${en ? 'Last seen' : 'Última vez visto'}: ${formatRelativeTime(presence.last_seen)}`
   }
 }
 

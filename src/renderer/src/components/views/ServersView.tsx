@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Globe, Pencil, Play, Plus, RefreshCw, Trash2, Users, Wifi, X } from 'lucide-react'
+import { useI18n } from '../../i18n'
 
 interface FavoriteServer {
   id: string
@@ -46,6 +47,7 @@ function getLatencyBadgeClasses(latencyMs?: number | null): string {
 }
 
 export default function ServersView(): React.JSX.Element {
+  const { tr } = useI18n()
   const [servers, setServers] = useState<FavoriteServer[]>([])
   const [instances, setInstances] = useState<MinecraftInstanceSummary[]>([])
   const [pings, setPings] = useState<Record<string, ServerPingState>>({})
@@ -212,17 +214,21 @@ export default function ServersView(): React.JSX.Element {
 
   return (
     <div className="flex h-full w-full flex-col pb-8">
-      {/* Unified Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Servidores</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">
+              {tr('Servidores', 'Servers')}
+            </h2>
             <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-muted)]">
               {servers.length}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-[var(--app-muted)]">
-            Ping en tiempo real y entrada directa en 1 clic (Quick Join)
+            {tr(
+              'Ping en tiempo real y entrada directa en 1 clic (Quick Join)',
+              'Real-time ping and 1-click direct server join (Quick Join)'
+            )}
           </p>
         </div>
 
@@ -233,7 +239,7 @@ export default function ServersView(): React.JSX.Element {
           className="inline-flex items-center gap-2 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-2)] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 text-[var(--app-accent)] ${isRefreshingAll ? 'animate-spin' : ''}`} />
-          {isRefreshingAll ? 'Actualizando...' : 'Actualizar estado'}
+          {isRefreshingAll ? tr('Actualizando...', 'Refreshing...') : tr('Actualizar estado', 'Refresh status')}
         </button>
       </div>
 
@@ -252,7 +258,6 @@ export default function ServersView(): React.JSX.Element {
         </div>
       )}
 
-      {/* Add Server Bar */}
       <form
         onSubmit={(e) => void handleAddServer(e)}
         className="mb-6 grid gap-2.5 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-3.5 sm:grid-cols-[1fr_1.3fr_1fr_auto]"
@@ -262,7 +267,7 @@ export default function ServersView(): React.JSX.Element {
           value={newName}
           maxLength={50}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder="Nombre (ej. Hypixel)"
+          placeholder={tr('Nombre (ej. Hypixel)', 'Name (e.g. Hypixel)')}
           className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none transition-colors focus:border-[var(--app-accent)]"
         />
         <input
@@ -270,7 +275,7 @@ export default function ServersView(): React.JSX.Element {
           value={newAddress}
           maxLength={120}
           onChange={(e) => setNewAddress(e.target.value)}
-          placeholder="IP o Dominio (ej. mc.hypixel.net)"
+          placeholder={tr('IP o Dominio (ej. mc.hypixel.net)', 'IP or Domain (e.g. mc.hypixel.net)')}
           className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3.5 py-2 font-mono text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none transition-colors focus:border-[var(--app-accent)]"
         />
         <select
@@ -279,7 +284,7 @@ export default function ServersView(): React.JSX.Element {
           className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2 text-xs text-[var(--app-text)] outline-none transition-colors focus:border-[var(--app-accent)]"
         >
           {instances.length === 0 ? (
-            <option value="">Sin instancias</option>
+            <option value="">{tr('Sin instancias', 'No instances')}</option>
           ) : (
             instances.map((inst) => (
               <option key={inst.id} value={inst.id}>
@@ -294,7 +299,7 @@ export default function ServersView(): React.JSX.Element {
           className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_20px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           <Plus className="h-3.5 w-3.5" />
-          Agregar
+          {tr('Agregar', 'Add')}
         </button>
       </form>
 
@@ -303,9 +308,14 @@ export default function ServersView(): React.JSX.Element {
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
             <Globe className="h-7 w-7" />
           </div>
-          <h3 className="text-base font-semibold text-[var(--app-text)]">Aún no tienes servidores guardados</h3>
+          <h3 className="text-base font-semibold text-[var(--app-text)]">
+            {tr('Aún no tienes servidores guardados', 'No saved servers yet')}
+          </h3>
           <p className="mt-1 max-w-md text-xs text-[var(--app-muted)]">
-            Agrega tus servidores de Minecraft favoritos arriba para consultar jugadores en vivo, latencia y entrar directo en 1 clic.
+            {tr(
+              'Agrega tus servidores de Minecraft favoritos arriba para consultar jugadores en vivo, latencia y entrar directo en 1 clic.',
+              'Add your favorite Minecraft servers above to check live players, ping, and join in 1 click.'
+            )}
           </p>
         </div>
       ) : (
@@ -329,7 +339,7 @@ export default function ServersView(): React.JSX.Element {
                     className="space-y-3"
                   >
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-accent)]">
-                      Editar servidor
+                      {tr('Editar servidor', 'Edit server')}
                     </p>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <input
@@ -337,7 +347,7 @@ export default function ServersView(): React.JSX.Element {
                         value={editServerName}
                         maxLength={50}
                         onChange={(e) => setEditServerName(e.target.value)}
-                        placeholder="Nombre del servidor"
+                        placeholder={tr('Nombre del servidor', 'Server name')}
                         className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
                       />
                       <input
@@ -345,7 +355,7 @@ export default function ServersView(): React.JSX.Element {
                         value={editServerAddress}
                         maxLength={120}
                         onChange={(e) => setEditServerAddress(e.target.value)}
-                        placeholder="IP / Dominio"
+                        placeholder={tr('IP / Dominio', 'IP / Domain')}
                         className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 font-mono text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-accent)]"
                       />
                     </div>
@@ -355,14 +365,14 @@ export default function ServersView(): React.JSX.Element {
                         onClick={() => setEditingServerId(null)}
                         className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--app-muted)] hover:text-[var(--app-text)]"
                       >
-                        Cancelar
+                        {tr('Cancelar', 'Cancel')}
                       </button>
                       <button
                         type="submit"
                         disabled={!editServerName.trim() || !editServerAddress.trim()}
                         className="rounded-xl bg-[var(--app-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--app-accent-contrast)] disabled:opacity-50"
                       >
-                        Guardar
+                        {tr('Guardar', 'Save')}
                       </button>
                     </div>
                   </form>
@@ -389,9 +399,7 @@ export default function ServersView(): React.JSX.Element {
                                     : 'bg-red-400/80'
                               }`}
                             />
-                            <h3 className="truncate text-sm font-bold text-[var(--app-text)]">
-                              {server.name}
-                            </h3>
+                            <h3 className="truncate text-sm font-bold text-[var(--app-text)]">{server.name}</h3>
                           </div>
 
                           <div className="flex items-center gap-1.5">
@@ -434,7 +442,7 @@ export default function ServersView(): React.JSX.Element {
                         )}
                         {ping?.version && (
                           <p className="mt-1 text-[10px] text-[var(--app-subtle)]">
-                            Versión: {ping.version}
+                            {tr('Versión:', 'Version:')} {ping.version}
                           </p>
                         )}
                       </div>
@@ -460,14 +468,14 @@ export default function ServersView(): React.JSX.Element {
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
-                        Entrar
+                        {tr('Entrar', 'Join')}
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleStartEdit(server)}
                         className="flex h-8 w-8 items-center justify-center rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]"
-                        title="Editar nombre o IP"
+                        title={tr('Editar nombre o IP', 'Edit name or IP')}
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -476,7 +484,7 @@ export default function ServersView(): React.JSX.Element {
                         type="button"
                         onClick={() => void handleDeleteServer(server.id)}
                         className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20"
-                        title="Eliminar servidor"
+                        title={tr('Eliminar servidor', 'Delete server')}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
