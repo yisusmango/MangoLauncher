@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Puzzle, X } from 'lucide-react'
 import ModsManager from './ModsManager'
 
 interface ModsManagerParams {
@@ -21,15 +22,6 @@ function parseHashParams(): ModsManagerParams {
   }
 }
 
-function getLoaderAccent(loader: string): string {
-  const normalized = loader.toLowerCase()
-  if (normalized.includes('fabric')) return 'from-sky-400/30 via-cyan-400/20 to-transparent'
-  if (normalized.includes('quilt')) return 'from-amber-400/30 via-yellow-300/20 to-transparent'
-  if (normalized.includes('neoforge')) return 'from-teal-400/30 via-emerald-400/20 to-transparent'
-  if (normalized.includes('forge')) return 'from-orange-400/30 via-amber-300/20 to-transparent'
-  return 'from-zinc-400/20 via-zinc-300/10 to-transparent'
-}
-
 function ModsManagerWindow(): React.JSX.Element {
   const [instanceId, setInstanceId] = useState('')
   const [instanceName, setInstanceName] = useState('')
@@ -44,59 +36,60 @@ function ModsManagerWindow(): React.JSX.Element {
     setInstanceLoader(loader)
   }, [])
 
-  const loaderAccent = useMemo(() => getLoaderAccent(instanceLoader), [instanceLoader])
-
   const handleClose = () => {
     window.close()
   }
 
   return (
     <div className="relative flex h-full w-full select-none flex-col overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className={`absolute -left-24 top-[-120px] h-72 w-72 rounded-full bg-gradient-to-br ${loaderAccent} blur-3xl`} />
-        <div className="absolute bottom-[-140px] right-[-80px] h-80 w-80 rounded-full bg-gradient-to-br from-orange-500/12 via-amber-400/10 to-transparent blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.04),_transparent_48%)]" />
-      </div>
+      {/* Subtle top ambient glow */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-44 opacity-40"
+        style={{
+          background: 'radial-gradient(60% 100% at 50% 0%, var(--app-glow) 0%, transparent 100%)'
+        }}
+      />
 
-      <div className="drag-region relative border-b border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-5 py-4 backdrop-blur-xl sm:px-7 sm:py-5">
-        <div className="flex items-start justify-between gap-4 sm:gap-6">
+      {/* Window Header */}
+      <header className="drag-region relative flex items-center justify-between gap-4 border-b border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-5 py-3.5 backdrop-blur-xl">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+            <Puzzle className="h-4.5 w-4.5" />
+          </div>
           <div className="min-w-0">
-            <div className="mb-3 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[color:var(--app-border-soft)] bg-gradient-to-br from-orange-400/20 via-amber-300/10 to-transparent shadow-[0_0_30px_var(--app-glow)] sm:h-11 sm:w-11">
-                <div className="h-4 w-4 rounded-md border border-[color:var(--app-border)] bg-[var(--app-accent-soft)] sm:h-5 sm:w-5" />
-              </div>
-              <div>
-                <h3 className="text-[1.35rem] font-semibold tracking-tight text-[var(--app-text)] sm:text-[1.65rem]">Gestor de Mods</h3>
-                <p className="text-xs text-[var(--app-muted)] sm:text-sm">Explora, instala y organiza el contenido de tu instancia.</p>
-              </div>
-            </div>
-
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-1 text-xs font-medium text-[var(--app-text)]">
+              <h3 className="text-sm font-bold tracking-tight text-[var(--app-text)]">
+                Gestor de Contenido
+              </h3>
+              <span className="truncate rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--app-text)]">
                 {instanceName || instanceId || 'Instancia'}
               </span>
-              <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-1 text-xs text-[var(--app-muted)]">
-                Minecraft {instanceVersion || 'sin version'}
+              <span className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--app-muted)]">
+                MC {instanceVersion || '—'}
               </span>
-              <span className="rounded-full border border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-medium text-[var(--app-accent)]">
-                {instanceLoader || 'Sin loader'}
+              <span className="rounded-md border border-[color:var(--app-accent)]/35 bg-[var(--app-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--app-accent)]">
+                {instanceLoader || 'Vanilla'}
               </span>
             </div>
+            <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
+              Explora, instala y actualiza mods, shaders y resource packs desde Modrinth
+            </p>
           </div>
-
-          <button
-            onClick={handleClose}
-            className="no-drag flex h-9 w-9 items-center justify-center rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-subtle)] transition-all hover:border-red-400/30 hover:bg-red-500/10 hover:text-white sm:h-10 sm:w-10"
-            title="Cerrar gestor de mods"
-          >
-            <span className="text-lg leading-none">x</span>
-          </button>
         </div>
-      </div>
 
-      <div className="relative flex-1 overflow-hidden p-3 sm:p-5">
+        <button
+          type="button"
+          onClick={handleClose}
+          className="no-drag flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] transition-colors hover:border-red-500/30 hover:bg-red-500/15 hover:text-red-400"
+          title="Cerrar gestor"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </header>
+
+      <div className="relative flex-1 overflow-hidden p-3 sm:p-4">
         {instanceId && instanceVersion && instanceLoader ? (
-          <div className="h-full overflow-hidden rounded-[28px] border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-[0_24px_80px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+          <div className="h-full overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-xl">
             <ModsManager
               instanceId={instanceId}
               instanceVersion={instanceVersion}
@@ -105,11 +98,15 @@ function ModsManagerWindow(): React.JSX.Element {
           </div>
         ) : (
           <div className="flex h-full items-center justify-center px-6 text-center">
-            <div className="max-w-md rounded-[28px] border border-[color:var(--app-border)] bg-[var(--app-surface)] px-8 py-10 shadow-2xl">
-              <div className="mx-auto mb-5 h-14 w-14 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]" />
-              <p className="mb-3 text-lg font-semibold text-[var(--app-text)]">No se encontraron los datos de la instancia.</p>
-              <p className="text-sm leading-6 text-[var(--app-muted)]">
-                Cierra esta ventana y vuelve a abrir el gestor desde tu lista de instancias para reconstruir el contexto.
+            <div className="max-w-md rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-8 py-10 shadow-xl">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+                <Puzzle className="h-6 w-6" />
+              </div>
+              <p className="mb-2 text-base font-semibold text-[var(--app-text)]">
+                No se encontraron los datos de la instancia
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--app-muted)]">
+                Cierra esta ventana y vuelve a abrir el gestor desde tu lista de instancias.
               </p>
             </div>
           </div>

@@ -326,49 +326,100 @@ const updates: ChangelogEntry[] = [
   }
 ]
 
+function getReleaseTypeBadge(type: ChangelogEntry['type']): { label: string; className: string } {
+  if (type === 'major') {
+    return {
+      label: 'Major',
+      className: 'border-amber-500/30 bg-amber-500/15 text-amber-400'
+    }
+  }
+  if (type === 'minor') {
+    return {
+      label: 'Feature',
+      className: 'border-sky-500/30 bg-sky-500/15 text-sky-400'
+    }
+  }
+  return {
+    label: 'Patch',
+    className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
+  }
+}
+
 function UpdatesView(): React.JSX.Element {
   return (
-    <div className="w-full max-w-4xl mx-auto">
-      <div className="mb-10">
-        <h2 className="mb-2 flex items-center gap-3 text-4xl font-bold text-[var(--app-text)]">
-          Notas de Versión <span className="text-2xl">🥭</span>
-        </h2>
-        <p className="text-lg text-[var(--app-muted)]">
-          Sigue el desarrollo de Mango Launcher y descubre las últimas mejoras.
+    <div className="mx-auto w-full max-w-3xl pb-12">
+      <div className="mb-7">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Notas de Versión</h2>
+          <span className="rounded-full border border-[color:var(--app-accent)]/30 bg-[var(--app-accent-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--app-accent)]">
+            {updates[0]?.version}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-[var(--app-muted)]">
+          Historial de novedades, mejoras y correcciones de Mango Launcher.
         </p>
       </div>
 
-      <div className="relative space-y-8 before:absolute before:inset-0 before:ml-5 before:h-full before:w-0.5 before:-translate-x-px before:bg-gradient-to-b before:from-transparent before:via-[var(--app-border)] before:to-transparent md:before:mx-auto md:before:translate-x-0">
-        {updates.map((update, index) => (
-          <div key={update.version} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
-            {/* El punto en la línea de tiempo */}
-            <div className="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--app-border)] bg-[var(--app-surface)] text-[var(--app-muted)] shadow md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2">
-              <span className="text-xs font-bold">{index === 0 ? '✨' : '📦'}</span>
-            </div>
-            
-            {/* Contenido de la tarjeta */}
-            <div className="w-[calc(100%-4rem)] rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-6 transition-colors hover:border-[color:var(--app-accent)] md:w-[45%]">
-              <div className="flex items-center justify-between mb-2">
-                <div className="font-mono font-bold text-[var(--app-accent)]">{update.version}</div>
-                <time className="text-xs font-medium text-[var(--app-subtle)]">{update.date}</time>
+      <div className="relative space-y-5 pl-6 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-[var(--app-border)]">
+        {updates.map((update, index) => {
+          const badge = getReleaseTypeBadge(update.type)
+          return (
+            <article key={update.version} className="relative">
+              {/* Timeline dot */}
+              <span
+                className={`absolute -left-6 top-5 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 ${
+                  index === 0
+                    ? 'border-[var(--app-accent)] bg-[var(--app-accent)] shadow-[0_0_12px_var(--app-glow)]'
+                    : 'border-[var(--app-border)] bg-[var(--app-surface)]'
+                }`}
+              />
+
+              <div
+                className={`rounded-2xl border bg-[var(--app-surface)] p-5 transition-colors hover:border-[color:var(--app-accent)] ${
+                  index === 0 ? 'border-[color:var(--app-accent)]/50' : 'border-[color:var(--app-border)]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold text-[var(--app-accent)]">
+                      {update.version}
+                    </span>
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badge.className}`}
+                    >
+                      {badge.label}
+                    </span>
+                    {index === 0 && (
+                      <span className="rounded-md bg-[var(--app-accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--app-accent-contrast)]">
+                        Actual
+                      </span>
+                    )}
+                  </div>
+                  <time className="text-[11px] font-medium text-[var(--app-subtle)]">{update.date}</time>
+                </div>
+
+                <h3 className="mt-2 text-sm font-bold text-[var(--app-text)]">{update.title}</h3>
+
+                <ul className="mt-3 space-y-1.5">
+                  {update.changes.map((change, i) => (
+                    <li
+                      key={i}
+                      className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--app-muted)]"
+                    >
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--app-accent)]/70" />
+                      <span>{change}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="mb-3 text-lg font-bold text-[var(--app-text)]">{update.title}</div>
-              <ul className="space-y-2">
-                {update.changes.map((change, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm text-[var(--app-muted)]">
-                    <span className="mt-1 text-[var(--app-accent)]">•</span>
-                    {change}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        ))}
+            </article>
+          )
+        })}
       </div>
 
-      <div className="mt-16 text-center text-sm italic text-[var(--app-subtle)]">
-        Desarrollado por yisusmango.
-      </div>
+      <p className="mt-10 text-center text-xs text-[var(--app-subtle)]">
+        Desarrollado por yisusmango 🥭
+      </p>
     </div>
   )
 }

@@ -166,6 +166,9 @@
 @layer base {
   html {
     font-size: clamp(12.5px, 0.55vw + 7.5px, 15px);
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   html,
@@ -178,40 +181,61 @@
     color: var(--app-text);
   }
 
-  button {
-    @apply focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-zinc-950;
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+
+  button:focus:not(:focus-visible) {
+    outline: none;
   }
 }
 
 @layer components {
-  .sidebar-icon-button {
-    @apply w-12 h-12 rounded-lg flex items-center justify-center transition-all duration-200;
+  .mango-surface {
+    background: var(--app-surface);
+    border: 1px solid var(--app-border-soft);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
-  .sidebar-icon-button-active {
-    @apply bg-indigo-500 text-white;
+  .mango-card {
+    background: var(--app-surface);
+    border: 1px solid var(--app-border-soft);
+    transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
   }
 
-  .sidebar-icon-button-inactive {
-    @apply bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-50;
+  .mango-card:hover {
+    border-color: var(--app-border);
+    background: var(--app-surface-2);
   }
 
-  .card {
-    @apply bg-zinc-900 border border-zinc-800 rounded-lg transition-colors duration-200;
+  .mango-input {
+    background: var(--app-surface-2);
+    border: 1px solid var(--app-border-soft);
+    color: var(--app-text);
+    transition: border-color 160ms ease, background-color 160ms ease;
   }
 
-  .card-hover {
-    @apply hover:border-indigo-500 hover:bg-zinc-800;
+  .mango-input:hover {
+    border-color: var(--app-border);
+  }
+
+  .mango-input:focus {
+    border-color: var(--app-accent);
+    outline: none;
   }
 
   .custom-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+    scrollbar-color: var(--app-border) transparent;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 7px;
+    height: 7px;
   }
 
   .custom-scrollbar::-webkit-scrollbar-track {
@@ -219,13 +243,11 @@
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.35);
+    background: var(--app-border);
     border-radius: 9999px;
-    border: 2px solid transparent;
-    background-clip: content-box;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: rgba(148, 163, 184, 0.6);
+    background: var(--app-subtle);
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Trash2, FolderOpen, Camera, X, Send, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Trash2, FolderOpen, Camera, X, Send, Copy, Check, ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react'
 
 interface MinecraftInstance {
   id: string
@@ -70,7 +70,6 @@ export default function GalleryView(): React.JSX.Element {
     }
   }, [selectedInstance, instances])
 
-  // Navegacion con flechas del teclado y Escape en vista ampliada
   useEffect(() => {
     if (selectedIndex === null) return
 
@@ -202,74 +201,83 @@ export default function GalleryView(): React.JSX.Element {
   const activeLightboxKey = activeLightbox ? `${activeLightbox.instanceId}:${activeLightbox.name}` : null
 
   return (
-    <div className="flex h-full flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Camera className="h-8 w-8 text-[var(--app-accent)]" />
+    <div className="flex h-full flex-col pb-8">
+      {/* Unified Header */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-[var(--app-text)]">Galería de Capturas</h1>
-          <p className="text-xs text-[var(--app-muted)]">
-            Copia imágenes al portapapeles en 1 clic, compártelas en Mango Social o navega con ← / →
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Galería</h2>
+            <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-muted)]">
+              {screenshots.length}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-[var(--app-muted)]">
+            Copia al portapapeles en 1 clic, comparte en Mango Social o navega con ← / →
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            id="instance-select"
+            value={selectedInstance}
+            onChange={(e) => setSelectedInstance(e.target.value)}
+            className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs font-medium text-[var(--app-text)] outline-none transition-colors hover:border-[color:var(--app-accent)] focus:border-[var(--app-accent)]"
+          >
+            <option value="ALL">Todas las instancias ({instances.length})</option>
+            {instances.map((instance) => (
+              <option key={instance.id} value={instance.id}>
+                {instance.name} ({instance.version})
+              </option>
+            ))}
+          </select>
+
+          {selectedInstance !== 'ALL' && (
+            <button
+              type="button"
+              onClick={handleOpenFolder}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-accent)]"
+              title="Abrir carpeta de capturas"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              Abrir carpeta
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-4">
-        <label htmlFor="instance-select" className="text-sm font-medium text-[var(--app-muted)]">
-          Filtrar por instancia:
-        </label>
-        <select
-          id="instance-select"
-          value={selectedInstance}
-          onChange={(e) => setSelectedInstance(e.target.value)}
-          className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 py-2 text-sm text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] focus:border-[var(--app-accent)] focus:outline-none"
-        >
-          <option value="ALL">Todas las instancias ({instances.length})</option>
-          {instances.map((instance) => (
-            <option key={instance.id} value={instance.id}>
-              {instance.name} ({instance.version})
-            </option>
-          ))}
-        </select>
-
-        {selectedInstance !== 'ALL' && (
-          <button
-            type="button"
-            onClick={handleOpenFolder}
-            className="group flex items-center gap-2 rounded-lg border border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] px-4 py-2 text-[var(--app-accent)] transition-all duration-200 hover:brightness-105"
-            title="Abrir carpeta de capturas"
-          >
-            <FolderOpen className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-            <span className="text-sm font-medium">Abrir Carpeta</span>
-          </button>
-        )}
-      </div>
-
-      <div className="flex-1 overflow-y-auto pr-1 pb-6">
+      {/* Content */}
+      <div className="flex-1">
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-16">
-            <div className="h-12 w-12 animate-spin rounded-full border-4 border-[color:var(--app-border)] border-t-[var(--app-accent)]" />
-            <p className="text-[var(--app-muted)]">Cargando capturas...</p>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+              <div
+                key={i}
+                className="aspect-video animate-pulse rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)]"
+              />
+            ))}
           </div>
         ) : screenshots.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-16">
-            <Camera className="h-16 w-16 text-[var(--app-subtle)]" />
-            <p className="text-lg text-[var(--app-muted)]">Sin capturas</p>
-            <p className="text-sm text-[var(--app-subtle)]">
-              Aún no hay capturas F2 {selectedInstance === 'ALL' ? 'en tus instancias' : 'en esta instancia'}
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface)]/70 px-6 py-20 text-center">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+              <Camera className="h-7 w-7" />
+            </div>
+            <h3 className="text-base font-semibold text-[var(--app-text)]">Sin capturas todavía</h3>
+            <p className="mt-1 max-w-sm text-xs text-[var(--app-muted)]">
+              Presiona <span className="font-mono font-semibold text-[var(--app-text)]">F2</span> dentro de Minecraft para guardar capturas y verlas aquí automáticamente.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {screenshots.map((screenshot, index) => {
               const key = `${screenshot.instanceId}:${screenshot.name}`
               const isCopied = copiedKey === key
               return (
                 <div
                   key={key}
-                  className="group relative cursor-pointer overflow-hidden rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] transition-all duration-200 hover:border-[color:var(--app-accent)]"
+                  className="group overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[color:var(--app-accent)] hover:shadow-[0_12px_26px_var(--app-glow)]"
                 >
                   <div
-                    className="relative aspect-video w-full overflow-hidden bg-[var(--app-surface-3)]"
+                    className="relative aspect-video w-full cursor-pointer overflow-hidden bg-[var(--app-surface-3)]"
                     onClick={() => setSelectedIndex(index)}
                   >
                     <img
@@ -283,41 +291,44 @@ export default function GalleryView(): React.JSX.Element {
                       }}
                     />
                     {selectedInstance === 'ALL' && (
-                      <span className="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+                      <span className="absolute left-2.5 top-2.5 rounded-lg bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md">
                         {screenshot.instanceName}
                       </span>
                     )}
-                    <div className="absolute inset-0 bg-black/25 opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm">
+                        <Maximize2 className="h-4 w-4" />
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex flex-col gap-2 p-3">
+                  <div className="flex items-center justify-between gap-2 p-3">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-[var(--app-text)]" title={screenshot.name}>
+                      <p className="truncate text-xs font-semibold text-[var(--app-text)]" title={screenshot.name}>
                         {screenshot.name}
                       </p>
                       <p className="text-[11px] text-[var(--app-subtle)]">{formatDate(screenshot.date)}</p>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => void handleCopyScreenshot(screenshot)}
-                        className={`flex flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-all ${
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
                           isCopied
-                            ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
-                            : 'border-[color:var(--app-border)] bg-[var(--app-surface-2)] text-[var(--app-text)] hover:border-[var(--app-accent)]'
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                            : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]'
                         }`}
-                        title="Copiar imagen al portapapeles"
+                        title={isCopied ? 'Copiada' : 'Copiar imagen al portapapeles'}
                       >
                         {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{isCopied ? 'Copiada' : 'Copiar'}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => void handleShareScreenshot(screenshot)}
                         disabled={sharingKey === key}
-                        className="flex items-center justify-center gap-1 rounded-lg border border-[color:var(--app-accent)]/40 bg-[var(--app-accent)]/15 px-2.5 py-1.5 text-xs font-medium text-[var(--app-accent)] transition-all duration-200 hover:brightness-110 disabled:opacity-50"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-accent)] disabled:opacity-50"
                         title="Enviar al chat social"
                       >
                         <Send className="h-3.5 w-3.5" />
@@ -327,7 +338,7 @@ export default function GalleryView(): React.JSX.Element {
                         type="button"
                         onClick={() => void handleDeleteScreenshot(screenshot, index)}
                         disabled={isDeletingKey === key}
-                        className="flex items-center justify-center gap-1 rounded-lg border border-red-500/40 bg-red-600/20 px-2 py-1.5 text-xs font-medium text-red-400 transition-all duration-200 hover:border-red-500/60 hover:bg-red-600/30 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50"
                         title="Eliminar captura"
                       >
                         {isDeletingKey === key ? (
@@ -345,19 +356,20 @@ export default function GalleryView(): React.JSX.Element {
         )}
       </div>
 
+      {/* Lightbox */}
       {activeLightbox && selectedIndex !== null && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
           onClick={() => setSelectedIndex(null)}
         >
           <div
             className="w-full max-w-5xl overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--app-border)] px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--app-border-soft)] px-5 py-3.5">
               <div className="min-w-0">
-                <h2 className="truncate font-semibold text-[var(--app-text)]">{activeLightbox.name}</h2>
-                <p className="text-xs text-[var(--app-subtle)]">
+                <h2 className="truncate text-sm font-semibold text-[var(--app-text)]">{activeLightbox.name}</h2>
+                <p className="text-[11px] text-[var(--app-subtle)]">
                   {activeLightbox.instanceName} · {selectedIndex + 1} / {screenshots.length} · Usa ← / → para navegar
                 </p>
               </div>
@@ -365,52 +377,52 @@ export default function GalleryView(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => void handleCopyScreenshot(activeLightbox)}
-                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     copiedKey === activeLightboxKey
-                      ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
                       : 'border-[color:var(--app-border)] bg-[var(--app-surface-2)] text-[var(--app-text)] hover:border-[var(--app-accent)]'
                   }`}
                 >
                   {copiedKey === activeLightboxKey ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedKey === activeLightboxKey ? 'Imagen copiada' : 'Copiar imagen'}
+                  {copiedKey === activeLightboxKey ? 'Copiada' : 'Copiar imagen'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedIndex(null)}
-                  className="rounded-xl p-1.5 transition-colors hover:bg-[var(--app-surface-3)]"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
                   title="Cerrar (Esc)"
                 >
-                  <X className="h-5 w-5 text-[var(--app-muted)]" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            <div className="relative flex items-center justify-center bg-black/60 p-4">
+            <div className="relative flex items-center justify-center bg-black/70 p-4">
               {screenshots.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setSelectedIndex((selectedIndex - 1 + screenshots.length) % screenshots.length)}
-                  className="absolute left-4 z-10 rounded-full border border-white/15 bg-black/60 p-2.5 text-white transition-colors hover:bg-black/85"
+                  className="absolute left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white transition-colors hover:bg-black/85"
                   title="Anterior (←)"
                 >
-                  <ChevronLeft className="h-6 w-6" />
+                  <ChevronLeft className="h-5 w-5" />
                 </button>
               )}
 
               <img
                 src={activeLightbox.url}
                 alt={activeLightbox.name}
-                className="max-h-[72vh] max-w-full rounded-lg"
+                className="max-h-[74vh] max-w-full rounded-xl"
               />
 
               {screenshots.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setSelectedIndex((selectedIndex + 1) % screenshots.length)}
-                  className="absolute right-4 z-10 rounded-full border border-white/15 bg-black/60 p-2.5 text-white transition-colors hover:bg-black/85"
+                  className="absolute right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white transition-colors hover:bg-black/85"
                   title="Siguiente (→)"
                 >
-                  <ChevronRight className="h-6 w-6" />
+                  <ChevronRight className="h-5 w-5" />
                 </button>
               )}
             </div>
