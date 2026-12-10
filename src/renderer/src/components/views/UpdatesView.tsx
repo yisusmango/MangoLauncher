@@ -19,6 +19,29 @@ interface ChangelogEntry {
 
 const updates: ChangelogEntry[] = [
   {
+    version: 'v1.7.1',
+    date: { es: '9 de Diciembre, 2026', en: 'December 9, 2026' },
+    title: {
+      es: 'Soporte Bilingüe (ES/EN), Estadísticas, System Tray y Acento Personalizado',
+      en: 'Full English/Spanish Support, Playtime Stats, System Tray & Custom Accent'
+    },
+    type: 'minor',
+    changes: {
+      es: [
+        'Soporte bilingüe completo Español / English en toda la interfaz, ventanas secundarias, panel social, notificaciones, menú de bandeja y notas de versión, con selector de idioma como primer paso del Onboarding y en Ajustes.',
+        'Nueva pestaña Estadísticas con horas totales jugadas, racha diaria de juego, gráfica de actividad de los últimos 7 días, instancia favorita y resumen compacto en la barra lateral y perfil social.',
+        'System Tray (bandeja del sistema): al activar la opción en Ajustes, cerrar con X mantiene Mango en el icono de la barra de tareas con menú rápido para abrir el launcher o lanzar instancias y servidores con clic derecho.',
+        'Color de acento personalizado en Ajustes: elige presets de color o cualquier tono con el selector libre para personalizar botones y brillos sobre cualquiera de los 7 temas.'
+      ],
+      en: [
+        'Full Spanish / English bilingual support across every view, secondary window, social panel, notifications, system tray menu, and release notes, with a Language Picker as the first step of Onboarding and in Settings.',
+        'New Statistics tab featuring total playtime, daily play streak, 7-day activity chart, favorite instance, and compact playtime summaries in the sidebar and social profile.',
+        'System Tray quick menu: when enabled in Settings, closing with X keeps Mango in your taskbar tray with right-click quick actions to restore the window or launch instances and servers.',
+        'Custom Accent Color picker in Settings: choose from preset colors or pick any custom shade to personalize buttons and highlights over any of the 7 themes.'
+      ]
+    }
+  },
+  {
     version: 'v1.7.0',
     date: { es: '9 de Diciembre, 2026', en: 'December 9, 2026' },
     title: {
