@@ -14,7 +14,8 @@ import {
   X,
   ArrowLeft,
   Gamepad2,
-  Check
+  Check,
+  BarChart3
 } from 'lucide-react'
 
 interface SidebarItem {
@@ -61,6 +62,7 @@ const sidebarItems: SidebarItem[] = [
   { id: 'servers', label: 'Servidores', icon: Globe, tooltip: 'Servidores favoritos (Quick Join)' },
   { id: 'skins', label: 'Skins 3D', icon: Shirt, tooltip: 'Gestor de Skins 3D y Capas' },
   { id: 'gallery', label: 'Galería', icon: ImageIcon, tooltip: 'Capturas de pantalla' },
+  { id: 'stats', label: 'Estadísticas', icon: BarChart3, tooltip: 'Tiempo jugado, racha y ranking' },
   { id: 'friends', label: 'Amigos', icon: Users, tooltip: 'Mango Social y Parties' },
   { id: 'settings', label: 'Ajustes', icon: Settings, tooltip: 'Configuración del launcher' }
 ]

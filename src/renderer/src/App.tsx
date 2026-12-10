@@ -17,8 +17,10 @@ import ModsManagerWindow from './components/views/ModsManagerWindow'
 import { playSocialSound, primeSocialSounds, setSocialSoundConfig } from './utils/socialSounds'
 import { AlertTriangle, Download, Package, Terminal, X } from 'lucide-react'
 import OnboardingModal from './components/onboarding/OnboardingModal'
+import StatsView from './components/views/StatsView'
+import { applyCustomAccentColor } from './utils/customAccent'
 
-type ViewType = 'instances' | 'servers' | 'skins' | 'settings' | 'updates' | 'gallery'
+type ViewType = 'instances' | 'servers' | 'skins' | 'stats' | 'settings' | 'updates' | 'gallery'
 type ThemePreference = 'warm' | 'dark' | 'light' | 'emerald' | 'end' | 'diamond' | 'nether' | 'auto'
 type ResolvedTheme = Exclude<ThemePreference, 'auto'>
 
@@ -152,6 +154,7 @@ function App(): React.JSX.Element {
       instances: 'Gestionando Instancias',
       servers: 'Explorando Servidores',
       skins: 'Editando Skins 3D',
+      stats: 'Viendo sus Estadísticas',
       friends: 'Viendo a sus Amigos',
       settings: 'Configurando el Motor',
       updates: 'Viendo Notas de Versión',
@@ -176,6 +179,7 @@ function App(): React.JSX.Element {
     const loadThemePreference = async () => {
       const savedSettings = await window.api.getSettings()
       setThemePreference(normalizeThemePreference(savedSettings?.theme))
+      applyCustomAccentColor(savedSettings?.customAccentColor ?? null)
       setSocialSoundConfig({
         enabled: savedSettings?.socialSoundEnabled !== false,
         volume: typeof savedSettings?.socialSoundVolume === 'number' ? savedSettings.socialSoundVolume : 100
@@ -190,6 +194,18 @@ function App(): React.JSX.Element {
     void loadThemePreference()
     primeSocialSounds()
   }, [])
+
+  useEffect(() => {
+    if (secondaryRoute) return
+    const unsubscribe = window.api?.onTrayLaunchInstance?.((inst) => {
+      if (inst && inst.id) {
+        window.api.launchInstance(inst)
+      }
+    })
+    return () => {
+      unsubscribe?.()
+    }
+  }, [secondaryRoute])
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -226,6 +242,7 @@ function App(): React.JSX.Element {
       route === 'instances' ||
       route === 'servers' ||
       route === 'skins' ||
+      route === 'stats' ||
       route === 'settings' ||
       route === 'updates' ||
       route === 'gallery'
@@ -411,6 +428,8 @@ function App(): React.JSX.Element {
         return <ServersView />
       case 'skins':
         return <SkinsView />
+      case 'stats':
+        return <StatsView />
       case 'settings':
         return (
           <SettingsView

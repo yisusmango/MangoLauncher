@@ -119,6 +119,33 @@ interface AppSettings {
   socialSoundEnabled?: boolean
   socialSoundVolume?: number
   onboardingCompleted?: boolean
+  customAccentColor?: string | null
+  closeToTray?: boolean
+}
+
+interface PlaytimeStatsSummary {
+  totalSeconds: number
+  sessionsCount: number
+  lastPlayedAt: number | null
+  currentStreakDays: number
+  longestStreakDays: number
+  last7Days: Array<{ date: string; label: string; seconds: number }>
+  favoriteInstance: {
+    id: string
+    name: string
+    icon: string
+    version: string
+    loader: string
+    playtime: number
+  } | null
+  topInstances: Array<{
+    id: string
+    name: string
+    icon: string
+    version: string
+    loader: string
+    playtime: number
+  }>
 }
 
 interface SystemInfoData {
@@ -262,6 +289,7 @@ declare global {
       onDownloadProgress: (callback: (data: DownloadProgressData) => void) => void
       getSettings: () => Promise<AppSettings>
       saveSettings: (settings: Partial<AppSettings>) => Promise<boolean>
+      getPlaytimeStats: () => Promise<PlaytimeStatsSummary>
       getSystemInfo: () => Promise<SystemInfoData>
       getStorageBreakdown: () => Promise<StorageBreakdownData>
       cleanStorage: () => Promise<CleanStorageResult>
@@ -313,6 +341,7 @@ declare global {
 
       onMinecraftLog: (callback: (log: string) => void) => void
       onMinecraftCrashReport: (callback: (report: CrashReportAnalysis) => void) => void
+      onTrayLaunchInstance: (callback: (instance: MinecraftInstance) => void) => () => void
       onSocialGameActivity: (
         callback: (data: {
           state: 'playing' | 'launcher'
