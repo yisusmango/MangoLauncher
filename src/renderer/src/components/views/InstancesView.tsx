@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, type DragEvent } from 'react'
+import { FolderDown, Layers, Plus, Search, Star, Upload, X } from 'lucide-react'
 import InstanceCard, { type MinecraftInstanceItem } from './InstanceCard'
 import { getInstanceIconText, resolveInstanceIconSource } from '../../utils/instanceIcons'
 
@@ -15,11 +16,9 @@ function InstancesView(): React.JSX.Element {
   const [isImportingMrpack, setIsImportingMrpack] = useState<boolean>(false)
   const [importNotice, setImportNotice] = useState<{ kind: 'success' | 'error'; message: string } | null>(null)
 
-  // Organizacion: busqueda y filtro
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [loaderFilter, setLoaderFilter] = useState<LoaderFilter>('Todos')
 
-  // Editor de instancia
   const [editingInstance, setEditingInstance] = useState<MinecraftInstanceItem | null>(null)
   const [editName, setEditName] = useState<string>('')
   const [editIcon, setEditIcon] = useState<string>('📦')
@@ -58,7 +57,6 @@ function InstancesView(): React.JSX.Element {
     return () => clearInterval(interval)
   }, [])
 
-  // Cargar versiones del loader cuando cambia en el modal de edicion
   useEffect(() => {
     if (!editingInstance) return
     const normalized = editLoader.toLowerCase()
@@ -282,11 +280,16 @@ function InstancesView(): React.JSX.Element {
     return (
       <div className="w-full">
         <div className="mb-6">
-          <h2 className="mb-2 text-2xl font-bold text-[var(--app-text)]">Instancias</h2>
-          <p className="text-[var(--app-muted)]">Gestiona y lanza tus instancias de Minecraft</p>
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Instancias</h2>
+          <p className="mt-1 text-sm text-[var(--app-muted)]">Gestiona y lanza tus perfiles de Minecraft</p>
         </div>
-        <div className="flex items-center justify-center py-12">
-          <p className="text-[var(--app-muted)]">Cargando instancias...</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="h-44 animate-pulse rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)]"
+            />
+          ))}
         </div>
       </div>
     )
@@ -297,51 +300,77 @@ function InstancesView(): React.JSX.Element {
 
   return (
     <div
-      className="relative w-full h-full flex flex-col"
+      className="relative flex h-full w-full flex-col pb-12"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={(event) => void handleDrop(event)}
     >
       {isDraggingMrpack && (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--app-accent)] bg-black/70 backdrop-blur-sm">
-          <div className="text-center">
-            <p className="text-lg font-bold text-[var(--app-text)]">Suelta tu archivo .mrpack aquí</p>
-            <p className="mt-1 text-sm text-[var(--app-muted)]">
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+          <div className="rounded-3xl border-2 border-dashed border-[var(--app-accent)] bg-[var(--app-surface)] px-10 py-8 text-center shadow-2xl">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+              <FolderDown className="h-6 w-6" />
+            </div>
+            <p className="text-base font-bold text-[var(--app-text)]">Suelta tu archivo .mrpack aquí</p>
+            <p className="mt-1 text-xs text-[var(--app-muted)]">
               Se creará la instancia automáticamente con su versión, loader y mods
             </p>
           </div>
         </div>
       )}
 
+      {/* Unified Page Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="mb-1 text-2xl font-bold text-[var(--app-text)]">Instancias</h2>
-          <p className="text-sm text-[var(--app-muted)]">
-            Doble clic para jugar · Arrastra un archivo <span className="font-mono text-xs">.mrpack</span> para importarlo
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-2xl font-bold tracking-tight text-[var(--app-text)]">Instancias</h2>
+            <span className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--app-muted)]">
+              {instances.length}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-[var(--app-muted)]">
+            Haz clic en Jugar o doble clic en cualquier tarjeta · Arrastra un{' '}
+            <span className="font-mono text-[11px] text-[var(--app-text)]">.mrpack</span> para importar
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={isImportingMrpack}
-          onClick={() => void handleImportMrpackButton()}
-          className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-4 py-2 text-xs font-semibold text-[var(--app-text)] transition-all hover:border-[var(--app-accent)] hover:bg-[var(--app-surface-2)] disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isImportingMrpack ? 'Importando .mrpack...' : 'Importar .mrpack'}
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={isImportingMrpack}
+            onClick={() => void handleImportMrpackButton()}
+            className="inline-flex items-center gap-2 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-all hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-2)] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <FolderDown className="h-3.5 w-3.5 text-[var(--app-accent)]" />
+            {isImportingMrpack ? 'Importando...' : 'Importar .mrpack'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenCreator}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-all hover:opacity-90 active:scale-[0.98]"
+          >
+            <Plus className="h-4 w-4" />
+            Nueva Instancia
+          </button>
+        </div>
       </div>
 
+      {/* Search & Loader Filters */}
       {instances.length > 0 && (
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar instancia por nombre o versión..."
-            className="w-full sm:max-w-xs rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] px-3.5 py-2 text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none transition-colors focus:border-[var(--app-accent)]"
-          />
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--app-subtle)]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar por nombre, versión o loader..."
+              className="w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface)] py-2 pl-9 pr-3 text-xs text-[var(--app-text)] placeholder:text-[var(--app-subtle)] outline-none transition-colors focus:border-[var(--app-accent)]"
+            />
+          </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] p-1">
             {LOADER_FILTERS.map((filter) => {
               const active = loaderFilter === filter
               return (
@@ -349,13 +378,14 @@ function InstancesView(): React.JSX.Element {
                   key={filter}
                   type="button"
                   onClick={() => setLoaderFilter(filter)}
-                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-all ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
                     active
-                      ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
-                      : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-[var(--app-muted)] hover:border-[color:var(--app-border)] hover:text-[var(--app-text)]'
+                      ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-sm'
+                      : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]'
                   }`}
                 >
-                  {filter === 'Favoritas' ? '★ Favoritas' : filter}
+                  {filter === 'Favoritas' && <Star className="h-3 w-3 fill-current" />}
+                  {filter}
                 </button>
               )
             })}
@@ -365,30 +395,63 @@ function InstancesView(): React.JSX.Element {
 
       {importNotice && (
         <div
-          className={`mb-4 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+          className={`mb-4 flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs font-medium ${
             importNotice.kind === 'success'
-              ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-100'
-              : 'border-red-400/30 bg-red-500/15 text-red-100'
+              ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+              : 'border-red-500/30 bg-red-500/15 text-red-300'
           }`}
         >
-          {importNotice.message}
+          <span>{importNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setImportNotice(null)}
+            className="ml-3 opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto pr-2 pb-4">
+      {/* Grid / Empty State */}
+      <div className="flex-1">
         {instances.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface)]/60 py-20">
-            <span className="text-6xl mb-4">📦</span>
-            <p className="mb-6 text-lg text-[var(--app-muted)]">No tienes ninguna instancia instalada</p>
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface)]/70 px-6 py-20 text-center">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+              <Layers className="h-7 w-7" />
+            </div>
+            <h3 className="text-base font-semibold text-[var(--app-text)]">
+              Aún no tienes instancias
+            </h3>
+            <p className="mt-1 max-w-sm text-xs text-[var(--app-muted)]">
+              Crea tu primera instancia con Vanilla, Fabric, Forge, Quilt o NeoForge, o arrastra un archivo .mrpack.
+            </p>
             <button
+              type="button"
               onClick={handleOpenCreator}
-              className="rounded-lg bg-[var(--app-accent)] px-6 py-2.5 font-semibold text-[var(--app-accent-contrast)] shadow-[0_14px_32px_var(--app-glow)] transition-transform duration-200 hover:-translate-y-0.5"
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[var(--app-accent)] px-5 py-2.5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_12px_28px_var(--app-glow)] transition-transform hover:-translate-y-0.5"
             >
-              Crear Nueva Instancia
+              <Plus className="h-4 w-4" />
+              Crear Primera Instancia
+            </button>
+          </div>
+        ) : filteredInstances.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] py-14 text-center">
+            <p className="text-sm font-medium text-[var(--app-text)]">
+              No se encontraron instancias con ese filtro
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('')
+                setLoaderFilter('Todos')
+              }}
+              className="mt-3 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--app-accent)]"
+            >
+              Limpiar filtros
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredInstances.map((instance) => (
               <InstanceCard
                 key={instance.id}
@@ -403,44 +466,34 @@ function InstancesView(): React.JSX.Element {
                 }}
               />
             ))}
-
-            <button
-              onClick={handleOpenCreator}
-              className="group flex h-48 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[color:var(--app-border)] bg-[var(--app-surface)]/60 transition-colors duration-200 hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-2)]"
-            >
-              <span className="text-3xl text-[var(--app-subtle)] transition-colors group-hover:text-[var(--app-accent)]">+</span>
-              <span className="text-sm font-medium text-[var(--app-muted)] group-hover:text-[var(--app-accent)]">
-                Añadir Instancia
-              </span>
-            </button>
           </div>
         )}
       </div>
 
-      {/* Modal Editor de Instancia */}
+      {/* Edit Instance Modal */}
       {editingInstance && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-[28px] border border-[color:var(--app-border)] bg-[var(--app-surface)] p-6 shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-[color:var(--app-border-soft)] pb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-[color:var(--app-border-soft)] px-6 py-4">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.26em] text-[var(--app-subtle)]">
-                  Editor de instancia
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-accent)]">
+                  Editar instancia
                 </p>
-                <h3 className="mt-1 text-xl font-semibold text-[var(--app-text)]">
+                <h3 className="mt-0.5 text-base font-bold text-[var(--app-text)]">
                   {editingInstance.name} · {editingInstance.version}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingInstance(null)}
-                className="rounded-xl p-2 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
               >
-                ✕
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-5 space-y-5 max-h-[70vh] overflow-y-auto pr-1">
-              {/* Nombre e Icono */}
+            <div className="custom-scrollbar max-h-[68vh] space-y-4 overflow-y-auto p-6">
+              {/* Name & Icon */}
               <div className="flex items-center gap-4">
                 <button
                   type="button"
@@ -486,22 +539,23 @@ function InstancesView(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => void handlePickEditIcon()}
-                  className="ml-auto rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-1 text-xs font-medium text-[var(--app-text)] hover:border-[var(--app-accent)]"
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
                 >
-                  Subir imagen...
+                  <Upload className="h-3.5 w-3.5" />
+                  Subir imagen
                 </button>
               </div>
 
-              {/* Cambio de Loader */}
-              <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
+              {/* Loader Switcher */}
+              <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
                 <label className="block text-xs font-semibold text-[var(--app-text)]">
                   Loader de Minecraft ({editingInstance.version})
                 </label>
-                <p className="mt-1 text-xs text-[var(--app-muted)]">
-                  Cambia entre Vanilla, Fabric, Forge, Quilt o NeoForge manteniendo tus mundos y capturas.
+                <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
+                  Cambia de loader conservando tus mundos, capturas y configuraciones.
                 </p>
 
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap gap-1.5">
                   {EDITABLE_LOADERS.map((loaderName) => {
                     const active = editLoader.toLowerCase() === loaderName.toLowerCase()
                     return (
@@ -509,7 +563,7 @@ function InstancesView(): React.JSX.Element {
                         key={loaderName}
                         type="button"
                         onClick={() => setEditLoader(loaderName)}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
                           active
                             ? 'border-[color:var(--app-accent)] bg-[var(--app-accent)] text-[var(--app-accent-contrast)]'
                             : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)] text-[var(--app-muted)] hover:text-[var(--app-text)]'
@@ -541,7 +595,7 @@ function InstancesView(): React.JSX.Element {
                         ))}
                       </select>
                     ) : (
-                      <p className="mt-1.5 text-xs text-amber-300">
+                      <p className="mt-1.5 text-xs text-amber-400">
                         No se encontraron builds de {editLoader} para Minecraft {editingInstance.version}.
                       </p>
                     )}
@@ -549,27 +603,27 @@ function InstancesView(): React.JSX.Element {
                 )}
               </div>
 
-              {/* RAM personalizada por instancia */}
-              <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
+              {/* Per-instance RAM */}
+              <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--app-text)]">
                       RAM exclusiva para esta instancia
                     </label>
-                    <p className="mt-0.5 text-xs text-[var(--app-muted)]">
+                    <p className="mt-0.5 text-[11px] text-[var(--app-muted)]">
                       Si está desactivado, usa la memoria RAM global de Ajustes.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setUseCustomRam((prev) => !prev)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-all ${
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                       useCustomRam ? 'bg-[var(--app-accent)]' : 'bg-[var(--app-surface-3)]'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                        useCustomRam ? 'translate-x-6' : 'translate-x-1.5'
+                      className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                        useCustomRam ? 'translate-x-6' : 'translate-x-1'
                       }`}
                     />
                   </button>
@@ -580,7 +634,7 @@ function InstancesView(): React.JSX.Element {
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
                         <span className="text-[var(--app-muted)]">Memoria mínima</span>
-                        <span className="font-semibold text-[var(--app-text)]">{editMinRam} GB</span>
+                        <span className="font-semibold tabular-nums text-[var(--app-text)]">{editMinRam} GB</span>
                       </div>
                       <input
                         type="range"
@@ -598,7 +652,7 @@ function InstancesView(): React.JSX.Element {
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
                         <span className="text-[var(--app-muted)]">Memoria máxima</span>
-                        <span className="font-semibold text-[var(--app-text)]">{editMaxRam} GB</span>
+                        <span className="font-semibold tabular-nums text-[var(--app-text)]">{editMaxRam} GB</span>
                       </div>
                       <input
                         type="range"
@@ -618,11 +672,11 @@ function InstancesView(): React.JSX.Element {
               </div>
             </div>
 
-            <div className="mt-6 flex items-center justify-end gap-3 border-t border-[color:var(--app-border-soft)] pt-4">
+            <div className="flex items-center justify-end gap-2.5 border-t border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/50 px-6 py-4">
               <button
                 type="button"
                 onClick={() => setEditingInstance(null)}
-                className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--app-text)] hover:bg-[var(--app-surface-3)]"
+                className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:bg-[var(--app-surface-3)]"
               >
                 Cancelar
               </button>
@@ -630,7 +684,7 @@ function InstancesView(): React.JSX.Element {
                 type="button"
                 disabled={isSavingEdit || !editName.trim()}
                 onClick={() => void handleSaveEdit()}
-                className="rounded-xl bg-[var(--app-accent)] px-5 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_10px_28px_var(--app-glow)] disabled:opacity-50"
+                className="rounded-xl bg-[var(--app-accent)] px-5 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {isSavingEdit ? 'Guardando...' : 'Guardar cambios'}
               </button>

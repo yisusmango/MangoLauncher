@@ -1,4 +1,5 @@
 import React from 'react'
+import { Download, RefreshCw, X } from 'lucide-react'
 
 interface UpdateToastProps {
   version: string
@@ -9,32 +10,45 @@ interface UpdateToastProps {
 
 export default function UpdateToast({ version, isReady, onAction, onDismiss }: UpdateToastProps): React.JSX.Element {
   return (
-    <div className="fixed top-6 right-6 bg-zinc-900 border border-indigo-500/50 p-4 rounded-xl shadow-2xl z-[100] animate-in fade-in slide-in-from-top-4 duration-300 w-80">
-      <div className="flex items-center gap-3 mb-3">
-        <span className="text-2xl">🥭</span>
-        <div>
-          <h4 className="text-sm font-bold text-zinc-50">
-            {isReady ? '¡Actualización Lista!' : 'Nueva Actualización'}
-          </h4>
-          <p className="text-xs text-zinc-400">
-            {isReady 
-              ? `La versión ${version} está lista para instalarse.` 
-              : `La versión ${version} ya está disponible.`}
-          </p>
+    <div className="fixed right-6 top-6 z-[100] w-80 rounded-2xl border border-[color:var(--app-accent)]/40 bg-[var(--app-surface-overlay)] p-4 shadow-[0_20px_50px_rgba(0,0,0,0.4)] backdrop-blur-xl">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--app-accent)]/30 bg-[var(--app-accent-soft)] text-xl">
+            🥭
+          </div>
+          <div>
+            <h4 className="text-sm font-bold text-[var(--app-text)]">
+              {isReady ? 'Actualización lista' : 'Nueva actualización'}
+            </h4>
+            <p className="text-xs text-[var(--app-muted)]">
+              {isReady ? `Versión ${version} lista para instalar.` : `Mango ${version} ya disponible.`}
+            </p>
+          </div>
         </div>
-      </div>
-      <div className="flex gap-2">
-        <button 
-          onClick={onAction}
-          className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2 rounded-lg transition-colors"
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="rounded-lg p-1 text-[var(--app-subtle)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
         >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onAction}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--app-accent)] py-2 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_20px_var(--app-glow)] transition-all hover:brightness-105"
+        >
+          {isReady ? <RefreshCw className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
           {isReady ? 'Reiniciar ahora' : 'Descargar ahora'}
         </button>
-        <button 
+        <button
+          type="button"
           onClick={onDismiss}
-          className="px-3 py-2 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+          className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-2 text-xs font-medium text-[var(--app-muted)] transition-colors hover:text-[var(--app-text)]"
         >
-          {isReady ? 'Más tarde' : 'Ignorar'}
+          {isReady ? 'Luego' : 'Ignorar'}
         </button>
       </div>
     </div>

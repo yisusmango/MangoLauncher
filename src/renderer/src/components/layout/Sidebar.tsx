@@ -1,23 +1,40 @@
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  LayoutGrid,
+  Globe,
+  Shirt,
+  Image as ImageIcon,
+  Settings,
+  Users,
+  Terminal,
+  Clock,
+  Lock,
+  Plus,
+  X,
+  ArrowLeft,
+  Gamepad2,
+  Check
+} from 'lucide-react'
 
 interface SidebarItem {
   id: string
   label: string
-  icon: string
+  icon: React.ComponentType<{ className?: string }>
   tooltip: string
 }
 
 interface SidebarProps {
   activeView: string
   onNavigate: (route: string) => void
-  onToggleConsole: () => void 
+  onToggleConsole: () => void
   isConsoleOpen: boolean
   isFriendsOpen: boolean
   socialBadgeCount?: number
 }
 
 interface UserAccount {
-  type: 'microsoft' | 'offline' | 'premium' 
+  type: 'microsoft' | 'offline' | 'premium'
   username: string
   uuid: string
   access_token?: string
@@ -34,22 +51,20 @@ function emitLauncherAuthChanged(): void {
   window.dispatchEvent(new CustomEvent('mango-auth-changed'))
 }
 
-// NUEVO: Interfaz para leer el playtime de las instancias
 interface MinecraftInstance {
   id: string
   playtime: number
 }
 
 const sidebarItems: SidebarItem[] = [
-  { id: 'friends', label: 'Amigos', icon: '🤝', tooltip: 'Presencia social y solicitudes' },
-  { id: 'instances', label: 'Instancias', icon: '📦', tooltip: 'Gestionar instancias de juego' },
-  { id: 'servers', label: 'Servidores', icon: '🌐', tooltip: 'Servidores favoritos (Quick Join)' },
-  { id: 'skins', label: 'Skins 3D', icon: '👕', tooltip: 'Gestor de Skins 3D y Capas' },
-  { id: 'gallery', label: 'Galería', icon: '📸', tooltip: 'Ver capturas de pantalla' },
-  { id: 'settings', label: 'Ajustes', icon: '⚙️', tooltip: 'Ajustes de la aplicación' }
+  { id: 'instances', label: 'Instancias', icon: LayoutGrid, tooltip: 'Tus instancias de Minecraft' },
+  { id: 'servers', label: 'Servidores', icon: Globe, tooltip: 'Servidores favoritos (Quick Join)' },
+  { id: 'skins', label: 'Skins 3D', icon: Shirt, tooltip: 'Gestor de Skins 3D y Capas' },
+  { id: 'gallery', label: 'Galería', icon: ImageIcon, tooltip: 'Capturas de pantalla' },
+  { id: 'friends', label: 'Amigos', icon: Users, tooltip: 'Mango Social y Parties' },
+  { id: 'settings', label: 'Ajustes', icon: Settings, tooltip: 'Configuración del launcher' }
 ]
 
-// HELPER: Formato ultra corto para el cuadrito (ej: 45m, 12h, +99h)
 function formatPlaytimeMini(totalSeconds: number): string {
   if (!totalSeconds || totalSeconds === 0) return '0m'
   const hours = Math.floor(totalSeconds / 3600)
@@ -59,50 +74,47 @@ function formatPlaytimeMini(totalSeconds: number): string {
   return `${minutes}m`
 }
 
-// HELPER: Formato detallado para el Tooltip (ej: 12d 5h 30m)
 function formatPlaytimeDetailed(totalSeconds: number): string {
   if (!totalSeconds || totalSeconds === 0) return '0 minutos'
   const days = Math.floor(totalSeconds / 86400)
   const hours = Math.floor((totalSeconds % 86400) / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)
 
-  // SOLUCIÓN: Agregamos ": string[]" para definir el tipo explícitamente
   const parts: string[] = []
-  
   if (days > 0) parts.push(`${days}d`)
   if (hours > 0) parts.push(`${hours}h`)
   if (minutes > 0 || parts.length === 0) parts.push(`${minutes}m`)
-  
   return parts.join(' ')
 }
 
-function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFriendsOpen, socialBadgeCount = 0 }: SidebarProps): React.JSX.Element {
+function Sidebar({
+  activeView,
+  onNavigate,
+  onToggleConsole,
+  isConsoleOpen,
+  isFriendsOpen,
+  socialBadgeCount = 0
+}: SidebarProps): React.JSX.Element {
   const [authData, setAuthData] = useState<AuthData>({ selectedId: null, accounts: [] })
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
   const [offlineName, setOfflineName] = useState('')
   const [isLoggingIn, setIsLoggingIn] = useState(false)
-  
-  // NUEVO: Estado para almacenar la suma total de segundos jugados
   const [totalPlaytime, setTotalPlaytime] = useState<number>(0)
 
-  const activeAccount = authData.accounts.find(a => a.uuid === authData.selectedId)
+  const activeAccount = authData.accounts.find((a) => a.uuid === authData.selectedId)
 
-  // Efecto para Autenticación
   useEffect(() => {
     const fetchAuth = async () => {
-      // @ts-ignore
       const data = await window.api.getAuthData()
       if (data) setAuthData(data)
     }
-    fetchAuth()
+    void fetchAuth()
   }, [])
 
-  // NUEVO: Efecto para calcular el Playtime Total con actualización automática
   useEffect(() => {
     const fetchPlaytime = async () => {
       try {
-        // @ts-ignore
         const instances: MinecraftInstance[] = await window.api.getInstances()
         const total = instances.reduce((acc, curr) => acc + (curr.playtime || 0), 0)
         setTotalPlaytime(total)
@@ -110,11 +122,8 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFri
         console.error('Error fetching playtime:', error)
       }
     }
-    
-    // Cargar al inicio
-    fetchPlaytime()
-    
-    // Revisar cada 10 segundos para actualizar si acabas de cerrar un juego
+
+    void fetchPlaytime()
     const interval = setInterval(fetchPlaytime, 10000)
     return () => clearInterval(interval)
   }, [])
@@ -128,7 +137,6 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFri
   const handleMicrosoftLogin = async () => {
     setIsLoggingIn(true)
     try {
-      // @ts-ignore
       const newData = await window.api.loginMicrosoft()
       if (newData) {
         setAuthData(newData)
@@ -147,10 +155,9 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFri
   const handleOfflineLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!offlineName.trim()) return
-    
+
     setIsLoggingIn(true)
     try {
-      // @ts-ignore
       const newData = await window.api.loginOffline(offlineName)
       setAuthData(newData)
       emitLauncherAuthChanged()
@@ -164,14 +171,12 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFri
   }
 
   const handleSwitchAccount = async (uuid: string) => {
-    // @ts-ignore
     const newData = await window.api.switchAccount(uuid)
     setAuthData(newData)
     emitLauncherAuthChanged()
   }
 
   const handleRemoveAccount = async (uuid: string) => {
-    // @ts-ignore
     const newData = await window.api.removeAccount(uuid)
     setAuthData(newData)
     emitLauncherAuthChanged()
@@ -184,181 +189,280 @@ function Sidebar({ activeView, onNavigate, onToggleConsole, isConsoleOpen, isFri
   }
 
   return (
-    <aside className="relative z-40 flex w-16 flex-col items-center gap-2 border-r border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] py-4">
+    <aside className="relative z-40 flex w-[72px] shrink-0 flex-col items-center border-r border-[color:var(--app-border-soft)] bg-[var(--app-surface)] py-4">
+      {/* Brand / Notas de version */}
       <button
+        type="button"
         onClick={() => onNavigate('updates')}
-        className={`group relative mb-2 flex h-12 w-12 items-center justify-center rounded-lg text-lg font-bold transition-all duration-200 ${
+        className={`group relative mb-3 flex h-11 w-11 items-center justify-center rounded-2xl text-xl transition-all duration-200 ${
           activeView === 'updates'
-            ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-[0_16px_34px_var(--app-glow)]'
-            : 'bg-[var(--app-surface-3)] text-[var(--app-accent)] hover:bg-[var(--app-surface)]'
+            ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-[0_10px_28px_var(--app-glow)]'
+            : 'border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] hover:border-[color:var(--app-accent)]/50 hover:bg-[var(--app-surface-3)]'
         }`}
       >
-        🥭
-        <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
+        <span>🥭</span>
+        <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-text)] opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
           Notas de Versión
         </span>
       </button>
 
-      <div className="my-2 h-px w-8 bg-[color:var(--app-border-soft)]"></div>
+      <div className="mb-3 h-px w-8 bg-[var(--app-border-soft)]" />
 
-      {sidebarItems.map((item) => (
-        (() => {
+      {/* Navegacion principal */}
+      <nav className="flex flex-col items-center gap-1.5" aria-label="Navegación principal">
+        {sidebarItems.map((item) => {
+          const Icon = item.icon
           const isActive = item.id === 'friends' ? isFriendsOpen : activeView === item.id
 
           return (
-        <button
-          key={item.id}
-          onClick={() => onNavigate(item.id)}
-          className={`group relative flex h-12 w-12 items-center justify-center rounded-lg transition-all duration-200 ${
-            isActive
-              ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-[0_16px_34px_var(--app-glow)]'
-              : 'bg-[var(--app-surface-3)] text-[var(--app-subtle)] hover:bg-[var(--app-surface)] hover:text-[var(--app-text)]'
-          }`}
-        >
-          <span className="text-xl">{item.icon}</span>
-          {item.id === 'friends' && socialBadgeCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-[0_0_12px_rgba(244,63,94,0.65)]">
-              {socialBadgeCount > 99 ? '99+' : socialBadgeCount}
-            </span>
-          )}
-          <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
-            {item.label}
-          </span>
-        </button>
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate(item.id)}
+              className={`group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-200 ${
+                isActive
+                  ? 'bg-[var(--app-accent)] text-[var(--app-accent-contrast)] shadow-[0_10px_24px_var(--app-glow)]'
+                  : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]'
+              }`}
+            >
+              {isActive && (
+                <span className="absolute -left-[14px] h-5 w-1 rounded-r-full bg-[var(--app-accent)]" />
+              )}
+              <Icon className="h-[19px] w-[19px]" />
+              {item.id === 'friends' && socialBadgeCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-[0_0_12px_rgba(244,63,94,0.65)]">
+                  {socialBadgeCount > 99 ? '99+' : socialBadgeCount}
+                </span>
+              )}
+              <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-text)] opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+                {item.label}
+              </span>
+            </button>
           )
-        })()
-      ))}
+        })}
+      </nav>
 
-      <div className="flex-1"></div>
+      <div className="flex-1" />
 
+      {/* Consola */}
       <button
+        type="button"
         onClick={onToggleConsole}
-        className={`group relative flex h-12 w-12 items-center justify-center rounded-lg transition-all duration-200 ${
+        className={`group relative mb-2 flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-200 ${
           isConsoleOpen
-            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/50'
-            : 'bg-[var(--app-surface-3)] text-[var(--app-subtle)] hover:bg-[var(--app-surface)] hover:text-[var(--app-text)]'
+            ? 'border border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+            : 'text-[var(--app-subtle)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]'
         }`}
       >
-        <span className="text-xl font-mono">{'>_'}</span>
-        <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
-          Consola de Logs
+        <Terminal className="h-[18px] w-[18px]" />
+        <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-text)] opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+          Consola de Minecraft
         </span>
       </button>
 
-      <div className="my-2 h-px w-8 bg-[color:var(--app-border-soft)]"></div>
-
-      {/* --- NUEVO: WIDGET DE TIEMPO TOTAL --- */}
-      <div className="group relative flex h-12 w-12 cursor-default flex-col items-center justify-center rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-[var(--app-subtle)] shadow-sm transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-accent)]">
-        <span className="text-xs mb-0.5">⏱️</span>
-        <span className="text-[10px] font-bold leading-none tracking-wider">
+      {/* Widget Playtime */}
+      <div className="group relative mb-3 flex h-11 w-11 cursor-default flex-col items-center justify-center rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-subtle)] transition-colors hover:border-[color:var(--app-border)] hover:text-[var(--app-accent)]">
+        <Clock className="mb-0.5 h-3.5 w-3.5" />
+        <span className="text-[10px] font-bold leading-none tracking-tight">
           {formatPlaytimeMini(totalPlaytime)}
         </span>
-        
-        {/* Tooltip detallado del Playtime */}
-        <span className="pointer-events-none absolute left-full z-50 ml-2 flex flex-col gap-1 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] p-2 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-accent)]">Tiempo de Juego Total</span>
-          <span className="text-sm font-medium text-[var(--app-text)]">{formatPlaytimeDetailed(totalPlaytime)}</span>
+        <span className="pointer-events-none absolute left-full z-50 ml-3 flex flex-col gap-0.5 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-3 py-2 opacity-0 shadow-xl backdrop-blur-md transition-opacity group-hover:opacity-100">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--app-accent)]">
+            Tiempo total jugado
+          </span>
+          <span className="text-xs font-semibold text-[var(--app-text)]">
+            {formatPlaytimeDetailed(totalPlaytime)}
+          </span>
         </span>
       </div>
 
-      <div className="my-2 h-px w-8 bg-[color:var(--app-border-soft)]"></div>
-
-      {/* WIDGET DE AVATAR */}
+      {/* Avatar / Cuentas */}
       <button
+        type="button"
         onClick={() => setIsModalOpen(true)}
-        className={`group relative flex h-12 w-12 items-center justify-center rounded-lg transition-all duration-200 ${
-          activeAccount 
-            ? 'ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface-2)]' 
-            : 'bg-[var(--app-surface-3)] text-[var(--app-subtle)] hover:bg-[var(--app-surface)] hover:text-[var(--app-text)]'
+        className={`group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-200 ${
+          activeAccount
+            ? 'ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
+            : 'border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] text-[var(--app-muted)] hover:border-[var(--app-accent)] hover:text-[var(--app-text)]'
         }`}
       >
         {activeAccount ? (
-          <img 
-            src={getAvatarUrl(activeAccount, 48)} 
+          <img
+            src={getAvatarUrl(activeAccount, 48)}
             alt={activeAccount.username}
-            className="h-full w-full rounded-lg bg-[var(--app-surface-3)] object-cover"
+            className="h-full w-full rounded-2xl bg-[var(--app-surface-3)] object-cover [image-rendering:pixelated]"
             onError={(e) => {
-              (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="%2327272a"/></svg>'
+              ;(e.target as HTMLImageElement).src =
+                'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="%2327272a"/></svg>'
             }}
           />
         ) : (
-          <span className="text-xl">🔒</span>
+          <Lock className="h-[18px] w-[18px]" />
         )}
-        <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-lg border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] px-2 py-1 text-xs text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100">
-          {activeAccount ? activeAccount.username : 'Iniciar Sesión'}
+        <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] px-2.5 py-1.5 text-xs font-medium text-[var(--app-text)] opacity-0 shadow-xl backdrop-blur-md transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+          {activeAccount ? activeAccount.username : 'Iniciar sesión'}
         </span>
       </button>
 
-      {/* MODAL DE AUTENTICACIÓN */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50" onClick={handleCloseModal}>
-          <div className="w-full max-w-sm rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            {authData.accounts.length > 0 && !showAddForm ? (
-              <div>
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="text-xl font-bold text-zinc-50">Tus Cuentas</h3>
-                </div>
-                <div className="space-y-3 mb-6 max-h-64 overflow-y-auto pr-1">
-                  {authData.accounts.map((acc) => (
-                    <div 
-                      key={acc.uuid} 
-                      className={`flex items-center justify-between p-3 rounded-lg border transition-colors ${
-                        acc.uuid === authData.selectedId 
-                          ? 'border-indigo-500 bg-indigo-500/10' 
-                          : 'border-zinc-700 bg-zinc-800 hover:border-zinc-600'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <img src={getAvatarUrl(acc, 40)} className="w-10 h-10 rounded bg-zinc-900" alt="avatar" />
-                        <div>
-                          <p className="font-bold text-zinc-50 leading-tight">{acc.username}</p>
-                          <p className="text-[10px] text-zinc-400 uppercase tracking-wider">{acc.type}</p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        {acc.uuid !== authData.selectedId && (
-                          <button onClick={() => handleSwitchAccount(acc.uuid)} className="px-3 py-1.5 bg-zinc-700 hover:bg-zinc-600 text-zinc-50 rounded text-xs font-medium transition-colors">Usar</button>
-                        )}
-                        <button onClick={() => handleRemoveAccount(acc.uuid)} className="px-2.5 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded text-xs transition-colors">✕</button>
-                      </div>
+      {/* Modal de Cuentas 100% temático (renderizado en portal sobre todo el viewport) */}
+      {isModalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={handleCloseModal}
+          >
+            <div
+              className="w-full max-w-sm rounded-3xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {authData.accounts.length > 0 && !showAddForm ? (
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--app-subtle)]">
+                        Perfiles
+                      </p>
+                      <h3 className="mt-0.5 text-lg font-bold text-[var(--app-text)]">Tus Cuentas</h3>
                     </div>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="rounded-xl p-1.5 text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="custom-scrollbar mb-5 max-h-64 space-y-2.5 overflow-y-auto pr-1">
+                    {authData.accounts.map((acc) => {
+                      const isSelected = acc.uuid === authData.selectedId
+                      return (
+                        <div
+                          key={acc.uuid}
+                          className={`flex items-center justify-between rounded-2xl border p-3 transition-all ${
+                            isSelected
+                              ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)]'
+                              : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] hover:border-[color:var(--app-border)]'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <img
+                              src={getAvatarUrl(acc, 40)}
+                              className="h-10 w-10 shrink-0 rounded-xl bg-[var(--app-surface-3)] [image-rendering:pixelated]"
+                              alt={acc.username}
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-[var(--app-text)]">
+                                {acc.username}
+                              </p>
+                              <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--app-subtle)]">
+                                {acc.type === 'microsoft' ? 'Microsoft · Premium' : 'Offline'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {isSelected ? (
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--app-accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-accent-contrast)]">
+                                <Check className="h-3 w-3" /> Activa
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleSwitchAccount(acc.uuid)}
+                                className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 py-1 text-xs font-medium text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
+                              >
+                                Usar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveAccount(acc.uuid)}
+                              className="rounded-lg border border-red-400/20 bg-red-500/10 p-1.5 text-red-300 transition-colors hover:bg-red-500/20"
+                              title="Eliminar cuenta"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(true)}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] py-2.5 text-xs font-semibold text-[var(--app-muted)] transition-all hover:border-[var(--app-accent)] hover:text-[var(--app-accent)]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Añadir otra cuenta
+                  </button>
                 </div>
-                <button onClick={() => setShowAddForm(true)} className="w-full py-2.5 border-2 border-dashed border-zinc-700 hover:border-indigo-500 text-zinc-400 hover:text-indigo-400 rounded-lg font-medium transition-colors text-sm">+ Añadir otra cuenta</button>
-              </div>
-            ) : (
-              <div>
-                <div className="flex items-center mb-6">
-                  {authData.accounts.length > 0 && (
-                    <button onClick={() => setShowAddForm(false)} className="text-zinc-400 hover:text-zinc-50 mr-3">←</button>
-                  )}
-                  <h3 className="text-xl font-bold text-zinc-50">Añadir Cuenta</h3>
-                </div>
-                <button onClick={handleMicrosoftLogin} disabled={isLoggingIn} className="w-full flex items-center justify-center gap-3 px-4 py-3 bg-[#00a4ef] hover:bg-[#008bc8] text-white font-medium rounded transition-colors mb-6 disabled:opacity-50">
-                  <span className="text-xl">🎮</span>
-                  {isLoggingIn ? 'Abriendo Xbox...' : 'Login con Microsoft'}
-                </button>
-                <div className="relative flex items-center py-2 mb-6">
-                  <div className="flex-grow border-t border-zinc-800"></div>
-                  <span className="flex-shrink-0 mx-4 text-zinc-500 text-xs uppercase tracking-wider">O juega offline</span>
-                  <div className="flex-grow border-t border-zinc-800"></div>
-                </div>
-                <form onSubmit={handleOfflineLogin}>
-                  <input
-                    type="text"
-                    value={offlineName}
-                    onChange={(e) => setOfflineName(e.target.value)}
-                    placeholder="Nombre de Usuario (Offline)"
+              ) : (
+                <div>
+                  <div className="mb-5 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      {authData.accounts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddForm(false)}
+                          className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                        >
+                          <ArrowLeft className="h-4 w-4" />
+                        </button>
+                      )}
+                      <h3 className="text-lg font-bold text-[var(--app-text)]">Añadir Cuenta</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleMicrosoftLogin()}
                     disabled={isLoggingIn}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded px-3 py-2.5 text-sm text-zinc-50 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors mb-4"
-                  />
-                  <button type="submit" disabled={isLoggingIn || !offlineName.trim()} className="w-full px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-50 text-sm font-medium rounded transition-colors">Entrar Offline</button>
-                </form>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+                    className="mb-5 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#00a4ef] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:brightness-110 disabled:opacity-50"
+                  >
+                    <Gamepad2 className="h-4 w-4" />
+                    {isLoggingIn ? 'Abriendo Xbox Live...' : 'Iniciar sesión con Microsoft'}
+                  </button>
+
+                  <div className="relative mb-5 flex items-center">
+                    <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
+                    <span className="mx-3 shrink-0 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--app-subtle)]">
+                      O juega offline
+                    </span>
+                    <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
+                  </div>
+
+                  <form onSubmit={(e) => void handleOfflineLogin(e)} className="space-y-3">
+                    <input
+                      type="text"
+                      value={offlineName}
+                      onChange={(e) => setOfflineName(e.target.value)}
+                      placeholder="Nombre de usuario (Offline)"
+                      disabled={isLoggingIn}
+                      className="mango-input w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[var(--app-subtle)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isLoggingIn || !offlineName.trim()}
+                      className="w-full rounded-xl bg-[var(--app-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--app-accent-contrast)] shadow-[0_10px_24px_var(--app-glow)] transition-all hover:brightness-105 disabled:opacity-50"
+                    >
+                      Entrar Offline
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </aside>
   )
 }

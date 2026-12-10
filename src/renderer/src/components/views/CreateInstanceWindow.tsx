@@ -933,25 +933,29 @@ function CreateInstanceWindow(): React.JSX.Element {
             value={modpackQuery}
             onChange={(e) => setModpackQuery(e.target.value)}
             placeholder="Buscar modpacks"
-            className="flex-1 h-10 px-3 bg-[#101216] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 rounded-xl"
+            className="h-10 flex-1 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3 text-sm text-[var(--app-text)] placeholder:text-[var(--app-subtle)] focus:border-[var(--app-accent)] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void performModpackSearch(modpackQuery)}
-            className="h-10 px-4 bg-[#1f2937] border border-white/10 text-sm text-zinc-100 hover:bg-[#273244] rounded-xl transition-colors"
+            className="h-10 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-sm font-medium text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)] hover:bg-[var(--app-surface-3)]"
           >
-            Refresh
+            Actualizar
           </button>
         </div>
 
-        <div className="mt-4 flex-1 min-h-0 border border-white/6 rounded-2xl bg-[#101216]/85 overflow-y-auto custom-scrollbar">
+        <div className="custom-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70">
           {isLoadingModpacks ? (
-            <div className="h-full flex items-center justify-center text-sm text-zinc-500">Cargando modpacks...</div>
+            <div className="flex h-full items-center justify-center text-sm text-[var(--app-subtle)]">
+              Cargando modpacks...
+            </div>
           ) : modpackError ? (
-            <div className="h-full flex items-center justify-center text-sm text-red-200 px-6 text-center">{modpackError}</div>
+            <div className="flex h-full items-center justify-center px-6 text-center text-sm text-red-400">
+              {modpackError}
+            </div>
           ) : modpackResults.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-sm text-zinc-500 px-6 text-center">
-              No se encontraron modpacks con esa busqueda.
+            <div className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--app-subtle)]">
+              No se encontraron modpacks con esa búsqueda.
             </div>
           ) : (
             modpackResults.map((pack) => {
@@ -961,24 +965,30 @@ function CreateInstanceWindow(): React.JSX.Element {
                   key={pack.project_id}
                   type="button"
                   onClick={() => setSelectedModpack(pack)}
-                  className={`w-full px-4 py-3 text-left border-b border-white/5 transition-colors ${
-                    isSelected ? 'bg-amber-500/10' : 'hover:bg-white/5'
+                  className={`w-full border-b border-[color:var(--app-border-soft)] px-4 py-3 text-left transition-colors ${
+                    isSelected ? 'bg-[var(--app-accent-soft)]' : 'hover:bg-[var(--app-surface-3)]/60'
                   }`}
                 >
                   <div className="flex items-start gap-3">
-                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#1b1f27] shrink-0 border border-white/5">
+                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)]">
                       {pack.icon_url ? (
-                        <img src={pack.icon_url} alt={pack.title} className="w-full h-full object-cover" />
+                        <img src={pack.icon_url} alt={pack.title} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="w-full h-full bg-[radial-gradient(circle_at_top_left,#f59e0b_0%,#fb923c_40%,#5b2a11_100%)]" />
+                        <div className="h-full w-full bg-[var(--app-accent-soft)]" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className={`text-sm font-semibold ${isSelected ? 'text-amber-100' : 'text-zinc-100'}`}>
+                      <div
+                        className={`text-sm font-semibold ${
+                          isSelected ? 'text-[var(--app-accent)]' : 'text-[var(--app-text)]'
+                        }`}
+                      >
                         {pack.title}
                       </div>
-                      <div className="text-xs text-zinc-500 mt-1 line-clamp-2">{pack.description}</div>
-                      <div className="flex items-center gap-3 text-[11px] text-zinc-500 mt-2">
+                      <div className="mt-1 line-clamp-2 text-xs text-[var(--app-muted)]">
+                        {pack.description}
+                      </div>
+                      <div className="mt-2 flex items-center gap-3 text-[11px] text-[var(--app-subtle)]">
                         <span>{pack.author}</span>
                         <span>{formatDownloads(pack.downloads)} descargas</span>
                       </div>
@@ -991,30 +1001,40 @@ function CreateInstanceWindow(): React.JSX.Element {
         </div>
       </div>
 
-      <div className="flex-1 min-w-0 min-h-0 p-5 flex flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-5">
         {selectedModpack ? (
           <>
             <div className="flex items-start gap-4">
-              <div className="w-20 h-20 rounded-2xl overflow-hidden bg-[#1b1f27] border border-white/5 shrink-0">
+              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)]">
                 {selectedModpack.icon_url ? (
-                  <img src={selectedModpack.icon_url} alt={selectedModpack.title} className="w-full h-full object-cover" />
+                  <img
+                    src={selectedModpack.icon_url}
+                    alt={selectedModpack.title}
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
-                  <div className="w-full h-full bg-[radial-gradient(circle_at_top_left,#f59e0b_0%,#fb923c_40%,#5b2a11_100%)]" />
+                  <div className="h-full w-full bg-[var(--app-accent-soft)]" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-2xl font-semibold text-zinc-100">{selectedModpack.title}</div>
-                <div className="text-sm text-zinc-400 mt-1">por {selectedModpack.author}</div>
-                <div className="flex flex-wrap gap-2 mt-3">
+                <div className="text-2xl font-bold text-[var(--app-text)]">{selectedModpack.title}</div>
+                <div className="mt-1 text-sm text-[var(--app-muted)]">por {selectedModpack.author}</div>
+                <div className="mt-3 flex flex-wrap gap-2">
                   {(selectedModpack.categories ?? [])
                     .filter((entry) => ['fabric', 'quilt', 'forge', 'neoforge'].includes(entry))
                     .map((entry) => (
-                      <span key={entry} className="px-3 py-1 rounded-full bg-white/5 text-xs text-zinc-200">
+                      <span
+                        key={entry}
+                        className="rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-3 py-1 text-xs font-medium text-[var(--app-text)]"
+                      >
                         {entry}
                       </span>
                     ))}
                   {(selectedModpack.versions ?? []).slice(0, 4).map((entry) => (
-                    <span key={entry} className="px-3 py-1 rounded-full bg-cyan-500/10 text-xs text-cyan-100">
+                    <span
+                      key={entry}
+                      className="rounded-full border border-[color:var(--app-accent)]/30 bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-medium text-[var(--app-accent)]"
+                    >
                       {entry}
                     </span>
                   ))}
@@ -1022,55 +1042,69 @@ function CreateInstanceWindow(): React.JSX.Element {
               </div>
             </div>
 
-            <div className="mt-6 grid grid-cols-3 gap-3">
-              <div className="rounded-2xl border border-white/6 bg-[#171a20] px-4 py-4">
-                <div className="text-xs uppercase tracking-wide text-zinc-500">Descargas</div>
-                <div className="text-xl font-semibold text-zinc-100 mt-2">{formatDownloads(selectedModpack.downloads)}</div>
+            <div className="mt-5 grid grid-cols-3 gap-3">
+              <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-3.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
+                  Descargas
+                </div>
+                <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--app-text)]">
+                  {formatDownloads(selectedModpack.downloads)}
+                </div>
               </div>
-              <div className="rounded-2xl border border-white/6 bg-[#171a20] px-4 py-4">
-                <div className="text-xs uppercase tracking-wide text-zinc-500">Versiones</div>
-                <div className="text-xl font-semibold text-zinc-100 mt-2">{selectedModpack.versions?.length ?? 0}</div>
+              <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-3.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
+                  Versiones
+                </div>
+                <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--app-text)]">
+                  {selectedModpack.versions?.length ?? 0}
+                </div>
               </div>
-              <div className="rounded-2xl border border-white/6 bg-[#171a20] px-4 py-4">
-                <div className="text-xs uppercase tracking-wide text-zinc-500">Loader sugerido</div>
-                <div className="text-xl font-semibold text-zinc-100 mt-2">
+              <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-4 py-3.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-subtle)]">
+                  Loader sugerido
+                </div>
+                <div className="mt-1.5 text-xl font-bold text-[var(--app-text)]">
                   {pickLoaderFromCategories(selectedModpack.categories)}
                 </div>
               </div>
             </div>
 
-            <div className="mt-6 rounded-2xl border border-white/6 bg-[#111319] p-5">
-              <div className="text-sm font-semibold text-zinc-100">Resumen</div>
-              <div className="text-sm text-zinc-400 leading-7 mt-3">
-                {selectedModpack.description || 'Este modpack no tiene descripcion corta disponible.'}
+            <div className="mt-5 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--app-subtle)]">
+                Resumen
               </div>
-              <div className="text-xs text-zinc-500 mt-4">
-                Puedes abrir su pagina, usarlo como base o instalar una version concreta directamente en Mango.
+              <div className="mt-2 text-sm leading-relaxed text-[var(--app-muted)]">
+                {selectedModpack.description || 'Este modpack no tiene descripción corta disponible.'}
+              </div>
+              <div className="mt-3 text-xs text-[var(--app-subtle)]">
+                Puedes abrir su página, usarlo como base o instalar una versión concreta directamente en Mango.
               </div>
             </div>
 
-            <div className="mt-6 rounded-2xl border border-white/6 bg-[#111319] p-5">
+            <div className="mt-5 rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-zinc-100">Version del pack</div>
-                  <div className="text-xs text-zinc-500 mt-1">
-                    Elige que release del modpack quieres instalar.
+                  <div className="text-sm font-bold text-[var(--app-text)]">Versión del pack</div>
+                  <div className="mt-0.5 text-xs text-[var(--app-subtle)]">
+                    Elige qué release del modpack quieres instalar.
                   </div>
                 </div>
-                {isLoadingModpackVersions && <div className="text-xs text-zinc-500">Cargando versiones...</div>}
+                {isLoadingModpackVersions && (
+                  <div className="text-xs text-[var(--app-subtle)]">Cargando versiones...</div>
+                )}
               </div>
 
-              <div className="mt-4">
+              <div className="mt-3.5">
                 {isLoadingModpackVersions ? (
-                  <div className="h-24 rounded-xl border border-white/6 bg-[#171a20] flex items-center justify-center text-sm text-zinc-500">
+                  <div className="flex h-24 items-center justify-center rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-sm text-[var(--app-subtle)]">
                     Buscando releases del modpack...
                   </div>
                 ) : modpackVersions.length === 0 ? (
-                  <div className="h-24 rounded-xl border border-white/6 bg-[#171a20] flex items-center justify-center text-sm text-zinc-500">
-                    Este modpack no devolvio versiones instalables.
+                  <div className="flex h-24 items-center justify-center rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface)] text-sm text-[var(--app-subtle)]">
+                    Este modpack no devolvió versiones instalables.
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-[220px] overflow-y-auto custom-scrollbar pr-1">
+                  <div className="custom-scrollbar max-h-[210px] space-y-2 overflow-y-auto pr-1">
                     {modpackVersions.map((version) => {
                       const isSelected = selectedModpackVersionId === version.id
                       return (
@@ -1078,31 +1112,43 @@ function CreateInstanceWindow(): React.JSX.Element {
                           key={version.id}
                           type="button"
                           onClick={() => setSelectedModpackVersionId(version.id)}
-                          className={`w-full rounded-xl border px-3 py-3 text-left transition-colors ${
+                          className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                             isSelected
-                              ? 'border-amber-400/50 bg-amber-500/10'
-                              : 'border-white/6 bg-[#171a20] hover:bg-white/5'
+                              ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)]'
+                              : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface)] hover:border-[color:var(--app-border)]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-3">
                             <div>
-                              <div className={`text-sm font-semibold ${isSelected ? 'text-amber-100' : 'text-zinc-100'}`}>
+                              <div
+                                className={`text-sm font-semibold ${
+                                  isSelected ? 'text-[var(--app-accent)]' : 'text-[var(--app-text)]'
+                                }`}
+                              >
                                 {version.version_number}
                               </div>
-                              <div className="text-xs text-zinc-500 mt-1">
+                              <div className="mt-0.5 text-xs text-[var(--app-muted)]">
                                 {version.name || 'Release del modpack'}
                               </div>
                             </div>
-                            <div className="text-xs text-zinc-500">{formatReleaseDate(version.date_published)}</div>
+                            <div className="text-xs text-[var(--app-subtle)]">
+                              {formatReleaseDate(version.date_published)}
+                            </div>
                           </div>
-                          <div className="flex flex-wrap gap-2 mt-3">
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
                             {version.game_versions.slice(0, 3).map((entry) => (
-                              <span key={entry} className="px-2.5 py-1 rounded-full bg-cyan-500/10 text-[11px] text-cyan-100">
+                              <span
+                                key={entry}
+                                className="rounded-md border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] px-2 py-0.5 text-[11px] text-[var(--app-text)]"
+                              >
                                 MC {entry}
                               </span>
                             ))}
                             {version.loaders.slice(0, 3).map((entry) => (
-                              <span key={entry} className="px-2.5 py-1 rounded-full bg-white/5 text-[11px] text-zinc-200">
+                              <span
+                                key={entry}
+                                className="rounded-md bg-[var(--app-accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--app-accent)]"
+                              >
                                 {entry}
                               </span>
                             ))}
@@ -1115,18 +1161,18 @@ function CreateInstanceWindow(): React.JSX.Element {
               </div>
             </div>
 
-            <div className="mt-auto pt-6 flex items-center gap-3">
+            <div className="mt-auto flex items-center gap-3 pt-5">
               <button
                 type="button"
                 onClick={() => void window.api.openExternalUrl(`https://modrinth.com/modpack/${selectedModpack.slug}`)}
-                className="h-10 px-4 bg-[#111318] border border-white/10 text-sm text-zinc-200 hover:bg-[#1b1f27] rounded-xl transition-colors"
+                className="h-10 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-4 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[color:var(--app-accent)]"
               >
                 Abrir en Modrinth
               </button>
               <button
                 type="button"
                 onClick={handleUseModpackPreset}
-                className="h-10 px-4 bg-[linear-gradient(135deg,#f59e0b_0%,#fb923c_100%)] border border-amber-300/20 text-sm font-semibold text-white hover:brightness-110 rounded-xl transition-all"
+                className="h-10 rounded-xl border border-[color:var(--app-accent)]/40 bg-[var(--app-accent-soft)] px-4 text-xs font-semibold text-[var(--app-accent)] transition-all hover:brightness-110"
               >
                 Usar como base
               </button>
@@ -1134,18 +1180,18 @@ function CreateInstanceWindow(): React.JSX.Element {
                 type="button"
                 disabled={!selectedModpackVersion || isInstallingModpack || isLoadingModpackVersions}
                 onClick={() => void handleInstallModpack()}
-                className="h-10 px-4 bg-[linear-gradient(135deg,#22c55e_0%,#14b8a6_100%)] border border-emerald-300/20 text-sm font-semibold text-white hover:brightness-110 rounded-xl transition-all disabled:opacity-50 disabled:hover:brightness-100"
+                className="h-10 rounded-xl bg-[var(--app-accent)] px-5 text-xs font-semibold text-[var(--app-accent-contrast)] shadow-[0_8px_22px_var(--app-glow)] transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {isInstallingModpack ? 'Instalando...' : 'Instalar ahora'}
               </button>
             </div>
           </>
         ) : (
-          <div className="h-full flex items-center justify-center text-center">
+          <div className="flex h-full items-center justify-center text-center">
             <div>
-              <div className="text-xl font-semibold text-zinc-100">Selecciona un modpack</div>
-              <div className="text-sm text-zinc-500 mt-2">
-                Veras sus datos aqui y podras instalarlo o usarlo como base para una instancia manual.
+              <div className="text-lg font-bold text-[var(--app-text)]">Selecciona un modpack</div>
+              <div className="mt-1.5 text-xs text-[var(--app-muted)]">
+                Verás sus datos aquí y podrás instalarlo o usarlo como base para una instancia manual.
               </div>
             </div>
           </div>

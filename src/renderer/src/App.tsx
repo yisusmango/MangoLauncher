@@ -15,6 +15,7 @@ import SocialNotificationToast, {
 import CreateInstanceWindow from './components/views/CreateInstanceWindow'
 import ModsManagerWindow from './components/views/ModsManagerWindow'
 import { playSocialSound, primeSocialSounds, setSocialSoundConfig } from './utils/socialSounds'
+import { AlertTriangle, Download, Package, Terminal, X } from 'lucide-react'
 
 type ViewType = 'instances' | 'servers' | 'skins' | 'settings' | 'updates' | 'gallery'
 type ThemePreference = 'warm' | 'dark' | 'light' | 'emerald' | 'end' | 'diamond' | 'nether' | 'auto'
@@ -442,46 +443,51 @@ function App(): React.JSX.Element {
         socialBadgeCount={socialBadgeCount}
       />
 
-      <main className="custom-scrollbar flex-1 overflow-auto bg-[var(--app-bg)]">
+      <main className="custom-scrollbar relative flex-1 overflow-auto bg-[var(--app-bg)]">
+        {/* Subtle ambient theme glow */}
+        <div
+          className="pointer-events-none fixed inset-x-0 top-0 left-[72px] z-0 h-64 opacity-45"
+          style={{
+            background:
+              'radial-gradient(60% 100% at 50% 0%, var(--app-glow) 0%, transparent 100%)'
+          }}
+        />
+
+        <div className="relative z-10 mx-auto max-w-[1440px] p-6 lg:p-7">{renderView()}</div>
+
         {currentView === 'instances' && socialStats && (
-          <div className="fixed right-8 top-10 z-30 flex items-center gap-2.5">
+          <div className="fixed bottom-4 left-[88px] z-30 flex items-center gap-2">
+            <div className="pointer-events-none flex items-center gap-2.5 rounded-full border border-[color:var(--app-border)] bg-[color:var(--app-surface-overlay)] px-3.5 py-1.5 shadow-lg backdrop-blur-xl">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+              </span>
+              <span className="text-xs font-semibold tabular-nums text-[var(--app-text)]">
+                {socialStats.onlineUsers}
+              </span>
+              <span className="text-[11px] text-[var(--app-muted)]">en línea</span>
+            </div>
+
             {adminDailyStats && (
               <button
                 type="button"
                 onClick={() => void window.api?.openExternalUrl?.(adminDailyStats.adminUrl)}
-                title="Estadísticas privadas (solo visible para admin) — clic para abrir el panel web"
-                className="flex items-center gap-2.5 rounded-full border border-amber-300/25 bg-[color:var(--app-surface-overlay)] px-4 py-2 text-left shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-all hover:border-amber-300/60"
+                title="Estadísticas privadas (solo admin) — clic para abrir el panel web"
+                className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-[color:var(--app-surface-overlay)] px-3.5 py-1.5 text-left shadow-lg backdrop-blur-xl transition-all hover:border-amber-400/60"
               >
-                <div className="leading-none">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300/90">
-                    Hoy (Privado)
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-[var(--app-text)]">
-                    {adminDailyStats.uniqueUsers}{' '}
-                    <span className="text-[11px] font-normal text-[var(--app-muted)]">
-                      · pico {adminDailyStats.peakOnline}
-                    </span>
-                  </p>
-                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                  Admin
+                </span>
+                <span className="text-xs font-semibold tabular-nums text-[var(--app-text)]">
+                  {adminDailyStats.uniqueUsers} hoy
+                </span>
+                <span className="text-[11px] text-[var(--app-subtle)]">
+                  · pico {adminDailyStats.peakOnline}
+                </span>
               </button>
             )}
-            <div className="pointer-events-none flex items-center gap-3 rounded-full border border-[color:var(--app-border-soft)] bg-[color:var(--app-surface-overlay)] px-4 py-2 shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
-              <span className="relative flex h-3 w-3">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                <span className="relative inline-flex h-3 w-3 rounded-full border border-emerald-100/70 bg-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.65)]" />
-              </span>
-              <div className="leading-none">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--app-subtle)]">
-                  Usuarios online
-                </p>
-                <p className="mt-1 text-sm font-semibold text-[var(--app-text)]">
-                  {socialStats.onlineUsers}
-                </p>
-              </div>
-            </div>
           </div>
         )}
-        <div className="p-8">{renderView()}</div>
       </main>
 
       <LogConsole logs={logs} isOpen={isConsoleOpen} onClose={() => setIsConsoleOpen(false)} />
@@ -518,45 +524,49 @@ function App(): React.JSX.Element {
       ))}
 
       {appState.isDownloading && (
-        <div className="absolute bottom-6 right-6 z-50 w-80 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] p-5 shadow-2xl backdrop-blur">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="truncate pr-2 text-sm font-medium text-[var(--app-text)]">
-              {appState.downloadPhase}
-            </span>
-            <span className="whitespace-nowrap text-xs font-semibold text-[var(--app-accent)]">
+        <div className="fixed bottom-5 right-5 z-50 w-80 rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-surface-overlay)] p-4 shadow-2xl backdrop-blur-xl">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+                <Download className="h-3.5 w-3.5 animate-bounce" />
+              </div>
+              <span className="truncate text-xs font-semibold text-[var(--app-text)]">
+                {appState.downloadPhase}
+              </span>
+            </div>
+            <span className="shrink-0 rounded-md bg-[var(--app-surface-2)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--app-accent)]">
               {appState.downloadSpeed}
             </span>
           </div>
 
           {appState.downloadFile && (
-            <div className="mb-2 break-words text-sm text-[var(--app-muted)]">
-              Descargando archivo:{' '}
-              <span className="font-semibold text-[var(--app-text)]">{appState.downloadFile}</span>
-            </div>
+            <p className="mb-1.5 truncate text-[11px] text-[var(--app-muted)]">
+              Archivo: <span className="font-medium text-[var(--app-text)]">{appState.downloadFile}</span>
+            </p>
           )}
 
           {appState.assetsTotal > 0 && (
-            <div className="mb-3 text-xs text-[var(--app-subtle)]">
-              Faltan <span className="font-semibold text-[var(--app-text)]">{appState.assetsRemaining}</span>{' '}
-              de <span className="font-semibold text-[var(--app-text)]">{appState.assetsTotal}</span>{' '}
-              assets
-            </div>
+            <p className="mb-2 text-[11px] text-[var(--app-subtle)]">
+              Faltan{' '}
+              <span className="font-semibold text-[var(--app-text)]">{appState.assetsRemaining}</span> de{' '}
+              <span className="font-semibold text-[var(--app-text)]">{appState.assetsTotal}</span> assets
+            </p>
           )}
 
           {appState.downloadRemaining && appState.assetsTotal === 0 && (
-            <div className="mb-3 text-xs text-[var(--app-subtle)]">{appState.downloadRemaining}</div>
+            <p className="mb-2 text-[11px] text-[var(--app-subtle)]">{appState.downloadRemaining}</p>
           )}
 
-          <div className="mb-2 h-2.5 w-full overflow-hidden rounded-full border border-[color:var(--app-border-soft)] bg-[var(--app-surface-3)]">
+          <div className="mb-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--app-surface-3)]">
             <div
               className="relative h-full overflow-hidden rounded-full bg-[var(--app-accent)] transition-all duration-300"
               style={{ width: `${appState.downloadProgress}%` }}
             >
-              <div className="absolute inset-0 animate-pulse bg-white/20"></div>
+              <div className="absolute inset-0 animate-pulse bg-white/20" />
             </div>
           </div>
-          <div className="text-right">
-            <span className="text-xs font-medium text-[var(--app-subtle)]">
+          <div className="flex justify-end">
+            <span className="text-[11px] font-semibold tabular-nums text-[var(--app-muted)]">
               {appState.downloadProgress}% completado
             </span>
           </div>
@@ -564,48 +574,53 @@ function App(): React.JSX.Element {
       )}
 
       {crashReport && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-[28px] border border-red-400/30 bg-[var(--app-surface)] p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[color:var(--app-border-soft)] pb-4">
-              <div>
-                <span className="inline-flex items-center rounded-full border border-red-400/30 bg-red-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-red-200">
-                  Detector de Crashes · Código {crashReport.exitCode}
-                </span>
-                <h3 className="mt-2 text-lg font-bold text-[var(--app-text)]">{crashReport.title}</h3>
-                <p className="mt-0.5 text-xs text-[var(--app-subtle)]">
-                  {crashReport.instanceName} · Minecraft {crashReport.version} ({crashReport.loader})
-                </p>
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-red-500/30 bg-[var(--app-surface)] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[color:var(--app-border-soft)] bg-red-500/5 px-6 py-4">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <span className="inline-flex items-center rounded-md border border-red-500/25 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-red-400">
+                    Detector de Crashes · Código {crashReport.exitCode}
+                  </span>
+                  <h3 className="mt-1.5 text-base font-bold text-[var(--app-text)]">{crashReport.title}</h3>
+                  <p className="mt-0.5 text-xs text-[var(--app-subtle)]">
+                    {crashReport.instanceName} · Minecraft {crashReport.version} ({crashReport.loader})
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCrashReport(null)}
-                className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
               >
-                ✕
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-3 text-sm">
-              <p className="leading-6 text-[var(--app-text)]">{crashReport.summary}</p>
-              <div className="rounded-2xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-3.5 text-xs leading-5 text-[var(--app-muted)]">
+            <div className="space-y-3 p-6 text-sm">
+              <p className="leading-relaxed text-[var(--app-text)]">{crashReport.summary}</p>
+              <div className="rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] p-3.5 text-xs leading-relaxed text-[var(--app-muted)]">
                 <strong className="text-[var(--app-accent)]">Solución recomendada: </strong>
                 {crashReport.suggestion}
               </div>
 
               {crashReport.excerpt && (
-                <div className="rounded-xl border border-red-400/20 bg-black/40 p-3 font-mono text-[11px] text-red-200/90 break-words">
+                <div className="max-h-32 overflow-y-auto rounded-xl border border-red-500/20 bg-black/35 p-3 font-mono text-[11px] text-red-300 break-words">
                   {crashReport.excerpt}
                 </div>
               )}
 
               {crashActionFeedback && (
-                <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-2 text-xs font-medium text-emerald-100">
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2 text-xs font-medium text-emerald-300">
                   {crashActionFeedback}
                 </div>
               )}
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[color:var(--app-border-soft)] pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/50 px-6 py-4">
               {crashReport.culpritFileName && (
                 <button
                   type="button"
@@ -619,7 +634,7 @@ function App(): React.JSX.Element {
                       setCrashActionFeedback(res.message || 'No se pudo desactivar el mod.')
                     }
                   }}
-                  className="rounded-xl border border-amber-400/35 bg-amber-500/20 px-3.5 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/30"
+                  className="rounded-xl border border-amber-500/35 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/25"
                 >
                   Desactivar {crashReport.culpritFileName}
                 </button>
@@ -637,9 +652,10 @@ function App(): React.JSX.Element {
                     )
                     setCrashReport(null)
                   }}
-                  className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] hover:border-[var(--app-accent)]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
                 >
-                  Abrir Gestor de Mods
+                  <Package className="h-3.5 w-3.5" />
+                  Gestor de Mods
                 </button>
               )}
 
@@ -649,15 +665,16 @@ function App(): React.JSX.Element {
                   setIsConsoleOpen(true)
                   setCrashReport(null)
                 }}
-                className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] hover:border-[var(--app-accent)]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
               >
+                <Terminal className="h-3.5 w-3.5" />
                 Ver consola
               </button>
 
               <button
                 type="button"
                 onClick={() => setCrashReport(null)}
-                className="rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)]"
+                className="rounded-xl bg-[var(--app-accent)] px-4 py-2 text-xs font-semibold text-[var(--app-accent-contrast)] transition-opacity hover:opacity-90"
               >
                 Entendido
               </button>
