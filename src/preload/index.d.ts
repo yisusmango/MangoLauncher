@@ -300,7 +300,7 @@ declare global {
       importSkinByUsername: (username: string) => Promise<{ skinId: string; skins: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
       updateSkinVariant: (skinId: string, variant: 'classic' | 'slim') => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
       deleteSavedSkin: (skinId: string) => Promise<Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }>>;
-      getActiveMinecraftSkin: () => Promise<{ hasAccount: boolean; isMicrosoft: boolean; username: string | null; skinUrl: string | null; variant: 'classic' | 'slim'; capes?: MinecraftCapeInfo[]; skins?: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
+      getActiveMinecraftSkin: () => Promise<{ hasAccount: boolean; isMicrosoft: boolean; username: string | null; skinUrl: string | null; variant: 'classic' | 'slim'; sessionExpired?: boolean; capes?: MinecraftCapeInfo[]; skins?: Array<{ id: string; name: string; variant: 'classic' | 'slim'; dataUrl: string; createdAt: number }> }>;
       applyMinecraftSkin: (skinId: string, variant?: 'classic' | 'slim') => Promise<{ success: boolean; message: string }>;
       setMinecraftCape: (capeId: string | null) => Promise<{ success: boolean; message: string }>;
       exportInstanceShareManifest: (instanceId: string) => Promise<{ name: string; version: string; loader: string; loaderVersion?: string; mods: Array<{ projectId: string; versionId?: string; fileName: string }>; unresolvedCount: number }>;

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import {
   LayoutGrid,
   Globe,
@@ -188,7 +189,7 @@ function Sidebar({
   }
 
   return (
-    <aside className="relative z-40 flex w-[72px] shrink-0 flex-col items-center border-r border-[color:var(--app-border-soft)] bg-[var(--app-surface)]/95 py-4 backdrop-blur-xl">
+    <aside className="relative z-40 flex w-[72px] shrink-0 flex-col items-center border-r border-[color:var(--app-border-soft)] bg-[var(--app-surface)] py-4">
       {/* Brand / Notas de version */}
       <button
         type="button"
@@ -303,163 +304,165 @@ function Sidebar({
         </span>
       </button>
 
-      {/* Modal de Cuentas 100% temático */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={handleCloseModal}
-        >
+      {/* Modal de Cuentas 100% temático (renderizado en portal sobre todo el viewport) */}
+      {isModalOpen &&
+        createPortal(
           <div
-            className="w-full max-w-sm rounded-3xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={handleCloseModal}
           >
-            {authData.accounts.length > 0 && !showAddForm ? (
-              <div>
-                <div className="mb-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--app-subtle)]">
-                      Perfiles
-                    </p>
-                    <h3 className="mt-0.5 text-lg font-bold text-[var(--app-text)]">Tus Cuentas</h3>
+            <div
+              className="w-full max-w-sm rounded-3xl border border-[color:var(--app-border)] bg-[var(--app-surface)] p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {authData.accounts.length > 0 && !showAddForm ? (
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--app-subtle)]">
+                        Perfiles
+                      </p>
+                      <h3 className="mt-0.5 text-lg font-bold text-[var(--app-text)]">Tus Cuentas</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="rounded-xl p-1.5 text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="rounded-xl p-1.5 text-[var(--app-muted)] transition-colors hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
 
-                <div className="custom-scrollbar mb-5 max-h-64 space-y-2.5 overflow-y-auto pr-1">
-                  {authData.accounts.map((acc) => {
-                    const isSelected = acc.uuid === authData.selectedId
-                    return (
-                      <div
-                        key={acc.uuid}
-                        className={`flex items-center justify-between rounded-2xl border p-3 transition-all ${
-                          isSelected
-                            ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)]'
-                            : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] hover:border-[color:var(--app-border)]'
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <img
-                            src={getAvatarUrl(acc, 40)}
-                            className="h-10 w-10 shrink-0 rounded-xl bg-[var(--app-surface-3)] [image-rendering:pixelated]"
-                            alt={acc.username}
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-[var(--app-text)]">
-                              {acc.username}
-                            </p>
-                            <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--app-subtle)]">
-                              {acc.type === 'microsoft' ? 'Microsoft · Premium' : 'Offline'}
-                            </p>
+                  <div className="custom-scrollbar mb-5 max-h-64 space-y-2.5 overflow-y-auto pr-1">
+                    {authData.accounts.map((acc) => {
+                      const isSelected = acc.uuid === authData.selectedId
+                      return (
+                        <div
+                          key={acc.uuid}
+                          className={`flex items-center justify-between rounded-2xl border p-3 transition-all ${
+                            isSelected
+                              ? 'border-[color:var(--app-accent)] bg-[var(--app-accent-soft)]'
+                              : 'border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)] hover:border-[color:var(--app-border)]'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <img
+                              src={getAvatarUrl(acc, 40)}
+                              className="h-10 w-10 shrink-0 rounded-xl bg-[var(--app-surface-3)] [image-rendering:pixelated]"
+                              alt={acc.username}
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-[var(--app-text)]">
+                                {acc.username}
+                              </p>
+                              <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--app-subtle)]">
+                                {acc.type === 'microsoft' ? 'Microsoft · Premium' : 'Offline'}
+                              </p>
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {isSelected ? (
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--app-accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-accent-contrast)]">
-                              <Check className="h-3 w-3" /> Activa
-                            </span>
-                          ) : (
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {isSelected ? (
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--app-accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-accent-contrast)]">
+                                <Check className="h-3 w-3" /> Activa
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleSwitchAccount(acc.uuid)}
+                                className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 py-1 text-xs font-medium text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
+                              >
+                                Usar
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => void handleSwitchAccount(acc.uuid)}
-                              className="rounded-lg border border-[color:var(--app-border)] bg-[var(--app-surface-3)] px-2.5 py-1 text-xs font-medium text-[var(--app-text)] transition-colors hover:border-[var(--app-accent)]"
+                              onClick={() => void handleRemoveAccount(acc.uuid)}
+                              className="rounded-lg border border-red-400/20 bg-red-500/10 p-1.5 text-red-300 transition-colors hover:bg-red-500/20"
+                              title="Eliminar cuenta"
                             >
-                              Usar
+                              <X className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void handleRemoveAccount(acc.uuid)}
-                            className="rounded-lg border border-red-400/20 bg-red-500/10 p-1.5 text-red-300 transition-colors hover:bg-red-500/20"
-                            title="Eliminar cuenta"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
+                          </div>
                         </div>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAddForm(true)}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] py-2.5 text-xs font-semibold text-[var(--app-muted)] transition-all hover:border-[var(--app-accent)] hover:text-[var(--app-accent)]"
-                >
-                  <Plus className="h-4 w-4" />
-                  Añadir otra cuenta
-                </button>
-              </div>
-            ) : (
-              <div>
-                <div className="mb-5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    {authData.accounts.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAddForm(false)}
-                        className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                    )}
-                    <h3 className="text-lg font-bold text-[var(--app-text)]">Añadir Cuenta</h3>
+                      )
+                    })}
                   </div>
+
                   <button
                     type="button"
-                    onClick={handleCloseModal}
-                    className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                    onClick={() => setShowAddForm(true)}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-surface-2)] py-2.5 text-xs font-semibold text-[var(--app-muted)] transition-all hover:border-[var(--app-accent)] hover:text-[var(--app-accent)]"
                   >
-                    <X className="h-4 w-4" />
+                    <Plus className="h-4 w-4" />
+                    Añadir otra cuenta
                   </button>
                 </div>
+              ) : (
+                <div>
+                  <div className="mb-5 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      {authData.accounts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddForm(false)}
+                          className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                        >
+                          <ArrowLeft className="h-4 w-4" />
+                        </button>
+                      )}
+                      <h3 className="text-lg font-bold text-[var(--app-text)]">Añadir Cuenta</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="rounded-xl p-1.5 text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-text)]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => void handleMicrosoftLogin()}
-                  disabled={isLoggingIn}
-                  className="mb-5 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#00a4ef] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:brightness-110 disabled:opacity-50"
-                >
-                  <Gamepad2 className="h-4 w-4" />
-                  {isLoggingIn ? 'Abriendo Xbox Live...' : 'Iniciar sesión con Microsoft'}
-                </button>
-
-                <div className="relative mb-5 flex items-center">
-                  <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
-                  <span className="mx-3 shrink-0 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--app-subtle)]">
-                    O juega offline
-                  </span>
-                  <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
-                </div>
-
-                <form onSubmit={(e) => void handleOfflineLogin(e)} className="space-y-3">
-                  <input
-                    type="text"
-                    value={offlineName}
-                    onChange={(e) => setOfflineName(e.target.value)}
-                    placeholder="Nombre de usuario (Offline)"
-                    disabled={isLoggingIn}
-                    className="mango-input w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[var(--app-subtle)]"
-                  />
                   <button
-                    type="submit"
-                    disabled={isLoggingIn || !offlineName.trim()}
-                    className="w-full rounded-xl bg-[var(--app-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--app-accent-contrast)] shadow-[0_10px_24px_var(--app-glow)] transition-all hover:brightness-105 disabled:opacity-50"
+                    type="button"
+                    onClick={() => void handleMicrosoftLogin()}
+                    disabled={isLoggingIn}
+                    className="mb-5 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#00a4ef] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:brightness-110 disabled:opacity-50"
                   >
-                    Entrar Offline
+                    <Gamepad2 className="h-4 w-4" />
+                    {isLoggingIn ? 'Abriendo Xbox Live...' : 'Iniciar sesión con Microsoft'}
                   </button>
-                </form>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+
+                  <div className="relative mb-5 flex items-center">
+                    <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
+                    <span className="mx-3 shrink-0 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--app-subtle)]">
+                      O juega offline
+                    </span>
+                    <div className="flex-grow border-t border-[color:var(--app-border-soft)]" />
+                  </div>
+
+                  <form onSubmit={(e) => void handleOfflineLogin(e)} className="space-y-3">
+                    <input
+                      type="text"
+                      value={offlineName}
+                      onChange={(e) => setOfflineName(e.target.value)}
+                      placeholder="Nombre de usuario (Offline)"
+                      disabled={isLoggingIn}
+                      className="mango-input w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[var(--app-subtle)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isLoggingIn || !offlineName.trim()}
+                      className="w-full rounded-xl bg-[var(--app-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--app-accent-contrast)] shadow-[0_10px_24px_var(--app-glow)] transition-all hover:brightness-105 disabled:opacity-50"
+                    >
+                      Entrar Offline
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </aside>
   )
 }

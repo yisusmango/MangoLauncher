@@ -4585,6 +4585,7 @@ app.whenReady().then(() => {
 
     let remoteSkinUrl: string | null = null
     let variant: 'classic' | 'slim' = 'classic'
+    let sessionExpired = false
     const capes: Array<{
       id: string
       alias: string
@@ -4598,7 +4599,9 @@ app.whenReady().then(() => {
         const profileRes = await fetch('https://api.minecraftservices.com/minecraft/profile', {
           headers: { Authorization: `Bearer ${account.access_token}` }
         })
-        if (profileRes.ok) {
+        if (profileRes.status === 401) {
+          sessionExpired = true
+        } else if (profileRes.ok) {
           const profile = (await profileRes.json()) as {
             skins?: Array<{ state?: string; url?: string; variant?: string }>
             capes?: Array<{ id?: string; state?: string; url?: string; alias?: string }>
@@ -4729,6 +4732,7 @@ app.whenReady().then(() => {
       skinUrl: skinDataUrl,
       variant,
       capes,
+      sessionExpired,
       skins: savedSkins
     }
   })

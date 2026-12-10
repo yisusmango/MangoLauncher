@@ -36,6 +36,7 @@ interface ActiveAccountSkin {
   username: string | null
   skinUrl: string | null
   variant: 'classic' | 'slim'
+  sessionExpired?: boolean
   capes?: MinecraftCape[]
 }
 
@@ -445,6 +446,10 @@ export default function SkinsView(): React.JSX.Element {
             {!activeSkin?.isMicrosoft ? (
               <p className="mt-2 text-xs text-[var(--app-muted)]">
                 Inicia sesión con una cuenta Microsoft para ver y cambiar tus capas oficiales.
+              </p>
+            ) : activeSkin.sessionExpired ? (
+              <p className="mt-2 text-xs text-amber-400">
+                Tu sesión de Microsoft expiró. Vuelve a iniciar sesión en Cuentas (abajo a la izquierda) para cargar y cambiar tus capas oficiales.
               </p>
             ) : availableCapes.length === 0 ? (
               <p className="mt-2 text-xs text-[var(--app-muted)]">
