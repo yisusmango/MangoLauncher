@@ -1752,9 +1752,19 @@ async function rebuildTrayMenu(): Promise<void> {
 function initSystemTray(): void {
   if (appTray && !appTray.isDestroyed()) return
   try {
-    const iconPath = path.join(__dirname, '../../resources/icon.png')
-    const rawIcon = nativeImage.createFromPath(iconPath)
-    const trayIcon = rawIcon.isEmpty() ? rawIcon : rawIcon.resize({ width: 16, height: 16 })
+    const candidatePaths = [
+      path.join(__dirname, '../../resources/icon.png'),
+      path.join(app.getAppPath(), 'resources', 'icon.png'),
+      path.join(process.resourcesPath, 'app.asar.unpacked', 'resources', 'icon.png'),
+      path.join(process.resourcesPath, 'resources', 'icon.png')
+    ]
+    const foundPath = candidatePaths.find((p) => fsSync.existsSync(p))
+    let trayIcon = nativeImage.createEmpty()
+    if (foundPath) {
+      const buf = fsSync.readFileSync(foundPath)
+      const rawIcon = nativeImage.createFromBuffer(buf)
+      trayIcon = rawIcon.isEmpty() ? rawIcon : rawIcon.resize({ width: 32, height: 32, quality: 'best' })
+    }
     appTray = new Tray(trayIcon)
     appTray.setToolTip(`Mango Launcher ${app.getVersion()}`)
     appTray.on('double-click', () => showAndFocusMainWindow())
@@ -2685,7 +2695,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.yisusmango.mangolauncher')
 
   // Inicializar cache de loaders Fabric (lectura de archivo local)
   initializeFabricCache()
