@@ -813,6 +813,14 @@ function SettingsView({
                 Actualizar
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('mango-open-onboarding'))}
+              className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[color:var(--app-border-soft)] bg-[var(--app-surface-2)]/70 px-3 py-2 text-xs font-medium text-[var(--app-muted)] transition-colors hover:border-[color:var(--app-accent)] hover:text-[var(--app-text)]"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--app-accent)]" />
+              Ver tour de bienvenida (Onboarding)
+            </button>
           </section>
         </div>
       </div>

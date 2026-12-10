@@ -118,6 +118,7 @@ interface AppSettings {
   minimizeOnLaunch?: boolean
   socialSoundEnabled?: boolean
   socialSoundVolume?: number
+  onboardingCompleted?: boolean
 }
 
 interface SystemInfoData {
@@ -260,7 +261,7 @@ declare global {
       deleteInstance: (id: string) => Promise<MinecraftInstance[]>
       onDownloadProgress: (callback: (data: DownloadProgressData) => void) => void
       getSettings: () => Promise<AppSettings>
-      saveSettings: (settings: AppSettings) => Promise<boolean>
+      saveSettings: (settings: Partial<AppSettings>) => Promise<boolean>
       getSystemInfo: () => Promise<SystemInfoData>
       getStorageBreakdown: () => Promise<StorageBreakdownData>
       cleanStorage: () => Promise<CleanStorageResult>

@@ -16,6 +16,7 @@ import CreateInstanceWindow from './components/views/CreateInstanceWindow'
 import ModsManagerWindow from './components/views/ModsManagerWindow'
 import { playSocialSound, primeSocialSounds, setSocialSoundConfig } from './utils/socialSounds'
 import { AlertTriangle, Download, Package, Terminal, X } from 'lucide-react'
+import OnboardingModal from './components/onboarding/OnboardingModal'
 
 type ViewType = 'instances' | 'servers' | 'skins' | 'settings' | 'updates' | 'gallery'
 type ThemePreference = 'warm' | 'dark' | 'light' | 'emerald' | 'end' | 'diamond' | 'nether' | 'auto'
@@ -121,6 +122,7 @@ function App(): React.JSX.Element {
   } | null>(null)
   const [socialBadgeCount, setSocialBadgeCount] = useState(0)
   const [isLauncherIdle, setIsLauncherIdle] = useState(false)
+  const [showOnboarding, setShowOnboarding] = useState(false)
   const [socialGameActivity, setSocialGameActivity] = useState<SocialGameActivity | null>(null)
   const [appState, setAppState] = useState<AppState>({
     downloadProgress: 0,
@@ -136,8 +138,13 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     const handleShareScreenshot = () => setIsFriendsOpen(true)
+    const handleOpenOnboarding = () => setShowOnboarding(true)
     window.addEventListener('mango-share-screenshot', handleShareScreenshot)
-    return () => window.removeEventListener('mango-share-screenshot', handleShareScreenshot)
+    window.addEventListener('mango-open-onboarding', handleOpenOnboarding)
+    return () => {
+      window.removeEventListener('mango-share-screenshot', handleShareScreenshot)
+      window.removeEventListener('mango-open-onboarding', handleOpenOnboarding)
+    }
   }, [])
 
   const updateDiscordForRoute = (route: ViewType | 'friends'): void => {
@@ -173,6 +180,11 @@ function App(): React.JSX.Element {
         enabled: savedSettings?.socialSoundEnabled !== false,
         volume: typeof savedSettings?.socialSoundVolume === 'number' ? savedSettings.socialSoundVolume : 100
       })
+      const hash = window.location.hash.toLowerCase()
+      const isSecondary = hash.includes('create-instance') || hash.includes('mods-manager')
+      if (!isSecondary && savedSettings?.onboardingCompleted !== true) {
+        setShowOnboarding(true)
+      }
     }
 
     void loadThemePreference()
@@ -681,6 +693,13 @@ function App(): React.JSX.Element {
             </div>
           </div>
         </div>
+      )}
+      {showOnboarding && !secondaryRoute && (
+        <OnboardingModal
+          currentTheme={themePreference}
+          onThemeChange={handleThemePreferenceChange}
+          onComplete={() => setShowOnboarding(false)}
+        />
       )}
     </div>
   )

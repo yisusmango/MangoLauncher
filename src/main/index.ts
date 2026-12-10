@@ -506,6 +506,7 @@ interface AppSettings {
   minimizeOnLaunch?: boolean
   socialSoundEnabled?: boolean
   socialSoundVolume?: number
+  onboardingCompleted?: boolean
   windowWidth?: number
   windowHeight?: number
 }
@@ -818,6 +819,7 @@ const defaultSettings: AppSettings = {
   minimizeOnLaunch: false,
   socialSoundEnabled: true,
   socialSoundVolume: 100,
+  onboardingCompleted: false,
   windowWidth: 900,  // Ancho por defecto
   windowHeight: 670  // Alto por defecto
 }
@@ -2488,9 +2490,11 @@ app.whenReady().then(() => {
     cachedShareServerAddress = loaded.shareServerAddress !== false
     return loaded
   })
-  ipcMain.handle('save-settings', async (event, settings: AppSettings) => {
-    cachedShareServerAddress = settings.shareServerAddress !== false
-    const result = await saveSettings(settings)
+  ipcMain.handle('save-settings', async (event, settings: Partial<AppSettings>) => {
+    const current = await getSettings()
+    const merged: AppSettings = { ...current, ...settings }
+    cachedShareServerAddress = merged.shareServerAddress !== false
+    const result = await saveSettings(merged)
     if (activeSocialGameSessions.size > 0) {
       emitLatestSocialGameActivity(event.sender)
     }
